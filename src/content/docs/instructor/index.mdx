@@ -1,0 +1,75 @@
+---
+title: Instructor Handbook
+description: Teaching notes, pacing schedules, grading rubrics, WSL troubleshooting, and lab answer keys for Networking101.
+---
+
+import { Aside, Card, CardGrid } from '@astrojs/starlight/components';
+
+Welcome to the **Networking101 Instructor Portal**. Every module includes a dedicated instructor guide containing teaching notes, anticipated student questions with RFC references, exact verified `tshark`/`tcpdump` commands, frame numbers, and full solutions for all **Tier 1 (Foundations)**, **Tier 2 (Applied)**, and **Tier 3 (Stretch)** challenges.
+
+<Aside type="note" title="Spoiler Policy">
+Student `lab.mdx` pages intentionally omit Tier 2 and Tier 3 solutions (providing only progressive `<details>` hints). Direct students to those hints first before walking through the complete solutions in the module guides below.
+</Aside>
+
+---
+
+## Module Guides & Answer Keys
+
+<CardGrid>
+  <Card title="Module 1 Guide" icon="document">
+    Framing, EtherTypes, 802.1Q tags, and 1500B MTU fragmentation walkthrough. [Open M01 Guide
+    →](/instructor/m01-guide/)
+  </Card>
+  <Card title="Module 2 Guide" icon="setting">
+    CIDR/VLSM, `/31` links, TCP FSM `SEQ`/`ACK` math, and TTL expiry answers. [Open M02 Guide
+    →](/instructor/m02-guide/)
+  </Card>
+  <Card title="Module 3 Guide" icon="random">
+    ARP, DHCP DORA, DNS NXDOMAIN, HTTP/TLS handshake, SSH, and NTP walkthroughs. [Open M03 Guide
+    →](/instructor/m03-guide/)
+  </Card>
+  <Card title="Module 4 Guide" icon="approve-check">
+    `tshark -z` baseline statistics, cadence metrics, and anomaly threshold design. [Open M04 Guide
+    →](/instructor/m04-guide/)
+  </Card>
+  <Card title="Module 5 Guide" icon="laptop">
+    VLAN tagging, inter-VLAN L2 rewrite, STP election, and ACL shadow debugging. [Open M05 Guide
+    →](/instructor/m05-guide/)
+  </Card>
+  <Card title="Module 6 Guide" icon="warning">
+    SYN/FIN/Xmas/UDP scans, ARP poisoning pairs, SYN flood ratios, and DNS C2 beacons. [Open M06
+    Guide →](/instructor/m06-guide/)
+  </Card>
+  <Card title="Module 7 Guide" icon="magnifier">
+    BPF vs. display filters, mixed-incident timeline reconstruction, and `nftables`/IOS containment.
+    [Open M07 Guide →](/instructor/m07-guide/)
+  </Card>
+</CardGrid>
+
+---
+
+## Suggested Pacing Schedules
+
+| Format                                | Cadence               | Recommended Coverage                                                                                 |
+| :------------------------------------ | :-------------------- | :--------------------------------------------------------------------------------------------------- |
+| **1-Week Intensive Bootcamp**         | 5 days (~3–4 hrs/day) | Day 1: M1 + M2 · Day 2: M3 + M4 · Day 3: M5 · Day 4: M6 · Day 5: M7 Capstone + Debrief               |
+| **7-Week Cohort / University Module** | 1 module/week         | 60 min lecture + interactive widget demos, 60–90 min Tier 1–3 lab, 20 min Tier 3 walkthrough debrief |
+
+---
+
+## Tier 1–3 Grading Rubric
+
+| Tier                           | Weight                | Mastery Criteria                                                                                                                                   |
+| :----------------------------- | :-------------------- | :------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Tier 1 — Core Foundations**  | 50%                   | Correct header field identification, baseline CIDR/TCP calculations, and exact filter counts using guided syntax.                                  |
+| **Tier 2 — Applied Analysis**  | 35%                   | Independent multi-step correlation across packets/flows, accurate separation of BPF vs. display-filter syntax, and clear diagnostic justification. |
+| **Tier 3 — Deep-Dive Stretch** | 15% (or honors/bonus) | Accurate handling of protocol edge cases (`/31`, MTU overhead, shadowed ACLs, jittered beacons, minimal non-disruptive containment rules).         |
+
+---
+
+## Common Misconceptions Among STEM / CS Newcomers
+
+1. **Conflating L2 MAC scope with L3 IP scope:** CS graduates often assume source/destination MACs stay constant end-to-end. Emphasize Module 5's inter-VLAN hop where L2 MACs are rewritten at every router while L3 IPs remain intact.
+2. **Assuming TCP `ACK` counts packets instead of bytes:** Demonstrate with Module 2's `TcpHandshakeWalkthrough` and `m02-tcp-handshake-teardown.pcap` how `SYN` and `FIN` each consume 1 sequence number, while payload segments advance `SEQ`/`ACK` by `len(TCP.payload)`.
+3. **Mixing `tcpdump` BPF syntax with `tshark -Y` display filters:** Students frequently type `ip.addr == ...` into `tcpdump` or `host ...` into `tshark -Y`. Use `FilterSandbox` and Module 7's side-by-side table to drill the distinction early.
+4. **Confusing Cisco wildcard masks with subnet masks:** Point out explicitly that IOS ACL wildcard bits are the bitwise inverse (`~mask & 0xffffffff`) of CIDR masks, whereas Linux `nftables` uses standard `/prefix` notation.

@@ -1,7 +1,9 @@
-import { readdirSync, statSync } from 'node:fs';
-import { join, resolve } from 'node:path';
+import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
+import { dirname, join, resolve } from 'node:path';
 
 const ROOT = resolve(import.meta.dirname, '..');
+const DIST = join(ROOT, 'dist');
+const MANIFEST_PATH = join(ROOT, 'public', 'pcaps', 'manifest.json');
 
 function walkFiles(dir, results = []) {
   for (const entry of readdirSync(dir)) {
@@ -17,11 +19,136 @@ function walkFiles(dir, results = []) {
   return results;
 }
 
-const allFiles = walkFiles(ROOT);
-const pptxFiles = allFiles.filter((f) => f.toLowerCase().endsWith('.pptx'));
+const errors = [];
+const allowForwardLinks = process.argv.includes('--allow-forward-links');
+
+// 1. Assert zero .pptx files anywhere in repository
+const pptxFiles = walkFiles(ROOT).filter((f) => f.toLowerCase().endsWith('.pptx'));
 if (pptxFiles.length > 0) {
-  console.error('Forbidden .pptx files found:', pptxFiles);
+  errors.push(`Forbidden .pptx files found: ${pptxFiles.join(', ')}`);
+}
+
+// 2. Assert dist/ exists
+if (!existsSync(DIST)) {
+  errors.push(`Missing build output directory: ${DIST}`);
+} else {
+  const htmlFiles = walkFiles(DIST).filter((f) => f.endsWith('.html'));
+  const attrRe = /(?:href|src)=["']([^"']+)["']/g;
+
+  for (const htmlPath of htmlFiles) {
+    const html = readFileSync(htmlPath, 'utf-8');
+    for (const match of html.matchAll(attrRe)) {
+      const rawRef = match[1];
+      if (
+        !rawRef ||
+        rawRef.startsWith('http://') ||
+        rawRef.startsWith('https://') ||
+        rawRef.startsWith('mailto:') ||
+        rawRef.startsWith('data:') ||
+        rawRef.startsWith('#') ||
+        rawRef.startsWith('javascript:')
+      ) {
+        continue;
+      }
+      const cleanRef = rawRef.split('#')[0].split('?')[0];
+      if (!cleanRef) continue;
+      if (
+        allowForwardLinks &&
+        (cleanRef.startsWith('/modules/') ||
+          cleanRef.startsWith('/labs/') ||
+          cleanRef.startsWith('/instructor/m'))
+      ) {
+        continue;
+      }
+
+      let targetPath;
+      if (cleanRef.startsWith('/')) {
+        targetPath = join(DIST, cleanRef);
+      } else {
+        targetPath = resolve(dirname(htmlPath), cleanRef);
+      }
+
+      const candidates = [targetPath, join(targetPath, 'index.html'), `${targetPath}.html`];
+      if (!candidates.some((c) => existsSync(c))) {
+        errors.push(`Broken internal reference '${rawRef}' in ${htmlPath.replace(DIST, 'dist')}`);
+      }
+    }
+  }
+}
+
+// 3. Assert manifest PCAPs exist in dist/pcaps/
+if (existsSync(MANIFEST_PATH)) {
+  const manifest = JSON.parse(readFileSync(MANIFEST_PATH, 'utf-8'));
+  for (const cap of manifest.captures ?? []) {
+    const builtPcap = join(DIST, 'pcaps', cap.path);
+    if (!existsSync(builtPcap)) {
+      errors.push(`Missing built PCAP asset from manifest: dist/pcaps/${cap.path}`);
+    } else if (statSync(builtPcap).size !== cap.bytes) {
+      errors.push(`Size mismatch on built PCAP dist/pcaps/${cap.path}`);
+    }
+  }
+} else {
+  errors.push(`Missing PCAP manifest: ${MANIFEST_PATH}`);
+}
+
+// 4. Optional full-course checks when --strict-full is passed (Milestone 4/5)
+if (process.argv.includes('--strict-full')) {
+  const requiredRoutes = [
+    'getting-started/setup/index.html',
+    'labs/index.html',
+    'reference/glossary/index.html',
+    'reference/cheatsheet/index.html',
+    'instructor/index.html',
+    'instructor/m01-guide/index.html',
+    'instructor/m02-guide/index.html',
+    'instructor/m03-guide/index.html',
+    'instructor/m04-guide/index.html',
+    'instructor/m05-guide/index.html',
+    'instructor/m06-guide/index.html',
+    'instructor/m07-guide/index.html',
+    'modules/01-packets-and-framing/index.html',
+    'modules/02-ip-tcp-and-udp/index.html',
+    'modules/03-common-network-protocols/index.html',
+    'modules/04-baseline-normal-traffic/index.html',
+    'modules/05-configuring-routers-and-switches/index.html',
+    'modules/06-abnormal-and-malicious-traffic/index.html',
+    'modules/07-detecting-and-remediating-bad-traffic/index.html',
+  ];
+  for (const route of requiredRoutes) {
+    if (!existsSync(join(DIST, route))) {
+      errors.push(`Missing required built route: dist/${route}`);
+    }
+  }
+
+  const widgetChecks = [
+    {
+      route: 'modules/01-packets-and-framing/encapsulation-and-headers/index.html',
+      selector: 'data-widget="packet-explorer"',
+    },
+    {
+      route: 'modules/02-ip-tcp-and-udp/ipv4-ipv6-and-subnetting/index.html',
+      selector: 'data-widget="subnet-calculator"',
+    },
+    {
+      route: 'modules/02-ip-tcp-and-udp/tcp-handshake-and-state/index.html',
+      selector: 'data-widget="tcp-walkthrough"',
+    },
+    {
+      route: 'modules/07-detecting-and-remediating-bad-traffic/bpf-and-display-filters/index.html',
+      selector: 'data-widget="filter-sandbox"',
+    },
+  ];
+  for (const w of widgetChecks) {
+    const p = join(DIST, w.route);
+    if (!existsSync(p) || !readFileSync(p, 'utf-8').includes(w.selector)) {
+      errors.push(`Widget '${w.selector}' missing from dist/${w.route}`);
+    }
+  }
+}
+
+if (errors.length > 0) {
+  for (const err of errors) console.error('VERIFY ERROR:', err);
   process.exit(1);
 }
 
-console.log('Site verification skeleton OK (0 .pptx files).');
+console.log('Site verification passed cleanly (0 .pptx, valid links, valid PCAP assets).');

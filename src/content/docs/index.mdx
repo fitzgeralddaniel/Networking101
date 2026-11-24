@@ -1,9 +1,58 @@
 ---
 title: Networking101 — Fundamentals Course
-description: Engineering-first networking curriculum with interactive browser widgets and deterministic Scapy + tshark packet labs.
+description: Engineering-first networking curriculum with interactive browser widgets, instructor guides, and deterministic Scapy + tshark packet labs.
 template: splash
 hero:
-  tagline: Master packets, protocols, routing, baselines, anomaly analysis, and traffic remediation through interactive tools and real PCAP labs.
+  tagline: An engineering-first course on packets, protocols, routing, baselines, anomaly detection, and remediation—powered by interactive browser tools and real PCAP labs.
+  actions:
+    - text: Setup & Getting Started
+      link: /getting-started/setup/
+      icon: right-arrow
+    - text: Browse Lab Captures
+      link: /labs/
+      variant: secondary
+    - text: Instructor Resources
+      link: /instructor/
+      variant: minimal
 ---
 
-Course portal bootstrap verified. Full curriculum modules, interactive widgets, lab captures, and instructor guides are built across Milestones 1–4.
+import { Card, CardGrid } from '@astrojs/starlight/components';
+
+## Curriculum Overview
+
+Designed for learners with a technical or STEM background who have not taken a dedicated networking course, Networking101 treats the network stack as concrete byte layouts, state machines, and routing tables rather than hand-wavy analogies. Every module pairs rigorous theory with **three-tier hands-on `.pcap` labs** (Foundations, Applied, and Stretch) plus full **Instructor Guides**.
+
+<CardGrid>
+  <Card title="1. What Is a Packet & Framing" icon="document">
+    Encapsulation, Ethernet II headers, MAC addressing, 802.1Q tags, and IPv4 MTU fragmentation.
+    [Start Module 1 →](/modules/01-packets-and-framing/)
+  </Card>
+  <Card title="2. IP, TCP, and UDP" icon="setting">
+    IPv4/IPv6 headers, CIDR bitmasking, `/31` & VLSM, TCP 3-way handshakes, `SEQ`/`ACK` tracking,
+    and UDP. [Start Module 2 →](/modules/02-ip-tcp-and-udp/)
+  </Card>
+  <Card title="3. Common Network Protocols" icon="random">
+    Wire-level exchanges for ARP, DHCP, DNS, ICMP, HTTP, TLS, SSH, and NTP. [Start Module 3
+    →](/modules/03-common-network-protocols/)
+  </Card>
+  <Card title="4. Baseline Normal Traffic" icon="approve-check">
+    Characterizing healthy LAN cadence, flow symmetry, DNS ratios, and `tshark` summary statistics.
+    [Start Module 4 →](/modules/04-baseline-normal-traffic/)
+  </Card>
+  <Card title="5. Configuring Routers & Switches" icon="laptop">
+    VLANs, trunks, STP/RSTP, inter-VLAN routing, and stateless ACLs across vendor-neutral, IOS, and
+    Linux CLI. [Start Module 5 →](/modules/05-configuring-routers-and-switches/)
+  </Card>
+  <Card title="6. Abnormal & Malicious Traffic" icon="warning">
+    SYN/FIN/Xmas/UDP scans, ARP spoofing, ICMP/SYN floods, DNS tunneling, cleartext creds, and C2
+    beacons. [Start Module 6 →](/modules/06-abnormal-and-malicious-traffic/)
+  </Card>
+  <Card title="7. Detecting & Remediating Bad Traffic" icon="magnifier">
+    BPF vs. Wireshark display filters, incident triage workflows, ACL/`nftables` containment, and
+    verification. [Start Module 7 →](/modules/07-detecting-and-remediating-bad-traffic/)
+  </Card>
+  <Card title="Instructor Guides & Answer Keys" icon="open-book">
+    Pacing plans, grading rubrics, verified CLI walkthroughs, and Tier 1–3 solutions for every lab.
+    [Open Instructor Portal →](/instructor/)
+  </Card>
+</CardGrid>

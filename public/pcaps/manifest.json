@@ -1,0 +1,24 @@
+{
+  "generated_by": "labs/generate_all.py",
+  "capture_count": 1,
+  "captures": [
+    {
+      "module": "01-packets-and-framing",
+      "path": "m01-packets/m01-ethernet-framing-mtu.pcap",
+      "url": "/pcaps/m01-packets/m01-ethernet-framing-mtu.pcap",
+      "packet_count": 11,
+      "description": "Ethernet II framing (ARP, IPv4, IPv6), 802.1Q VLAN tag overhead, and 2000-byte IPv4 MTU fragmentation.",
+      "protocols": [
+        "Ethernet II",
+        "802.1Q",
+        "ARP",
+        "IPv4",
+        "IPv6",
+        "ICMP",
+        "ICMPv6"
+      ],
+      "sha256": "82171194ba63f237c495dedd3e4ea9fd52b7279a3ed68e9cb86f54bc42de49bf",
+      "bytes": 4857
+    }
+  ]
+}

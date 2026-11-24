@@ -1,0 +1,151 @@
+---
+title: Setup & Clone-to-Course Walkthrough
+description: Install prerequisites, run the local course site, open pre-generated PCAP labs, and verify your toolchain on Linux/WSL2, macOS, or Windows.
+---
+
+import { Aside, Steps, Tabs, TabItem } from '@astrojs/starlight/components';
+
+Welcome to **Networking101**. Everything in this repository works offline once installed: the interactive Starlight course site builds locally, and all **13 deterministic `.pcap` lab files** are pre-generated in `public/pcaps/` so students can inspect them immediately.
+
+Choose the track that fits your role:
+
+- **Student Track:** Run the web course locally and inspect `.pcap` captures with Wireshark, `tshark`, or `tcpdump`.
+- **Instructor / Developer Track:** Set up the Python virtual environment to regenerate deterministic `.pcap` files with Scapy and execute all verification suites.
+
+---
+
+## 1. Install System Prerequisites
+
+<Tabs>
+  <TabItem label="Ubuntu / Debian / WSL2">
+    Ensure you have **Node.js `>= 22.12.0`** (even-numbered LTS), **Python 3** with `venv`, and **`tshark` + `tcpdump`**.
+
+    ```bash
+    # 1. Install tshark and tcpdump (DEBIAN_FRONTEND=noninteractive skips the dumpcap prompt;
+    #    offline .pcap analysis does not require non-root live-capture privileges).
+    sudo apt-get update
+    DEBIAN_FRONTEND=noninteractive sudo apt-get install -y tshark tcpdump python3-venv
+
+    # 2. Install Node.js 22 LTS if not already >= 22.12.0
+    curl -fsSL https://deb.nodesource.com/setup_22.x | sudo -E bash -
+    sudo apt-get install -y nodejs
+    ```
+
+  </TabItem>
+  <TabItem label="macOS (Homebrew)">
+    ```bash
+    # 1. Install Node.js 22 LTS, Python 3, and Wireshark/tshark CLI
+    brew install node@22 python wireshark
+
+    # 2. Add node@22 to PATH if prompted by Homebrew, or use nvm
+    node -v
+    tshark --version
+    tcpdump --version
+    ```
+    To also use the Wireshark desktop GUI on macOS: `brew install --cask wireshark`.
+
+  </TabItem>
+  <TabItem label="Windows (WSL2 Recommended)">
+    We strongly recommend running CLI labs (`tshark`, `tcpdump`, Python `scapy`) inside **WSL2 (Ubuntu)** while viewing the Wireshark GUI or browser on Windows:
+
+    ```powershell
+    # In PowerShell (Admin) if WSL2 is not yet installed:
+    wsl --install -d Ubuntu
+    ```
+
+    Then follow the **Ubuntu / Debian / WSL2** tab inside your WSL terminal. Running `npm run dev` inside WSL2 automatically forwards `http://localhost:4321` to your Windows browser. If you prefer native Windows for the web portal only, install **Node.js 22 LTS** and **Wireshark** from their official installers.
+
+  </TabItem>
+</Tabs>
+
+---
+
+## 2. Student Track (Course Portal & Packet Labs)
+
+<Steps>
+
+1. **Clone the repository and enter it:**
+
+   ```bash
+   git clone <your-repo-url> Networking101
+   cd Networking101
+   ```
+
+2. **Install JavaScript dependencies and start the course portal:**
+
+   ```bash
+   npm install
+   npm run dev
+   ```
+
+   Open `http://localhost:4321` in your browser.
+
+3. **Inspect the lab captures:**
+
+   All `.pcap` files live under `public/pcaps/` (and are downloadable directly from `/labs/` in the web UI). You can open them in the Wireshark GUI or inspect them in your terminal:
+
+   ```bash
+   tshark -r public/pcaps/m01-packets/m01-ethernet-framing-mtu.pcap -c 5
+   ```
+
+</Steps>
+
+---
+
+## 3. Instructor & Developer Track (Regenerate PCAPs & Run Tests)
+
+Ubuntu 24.04+/26.04+ enforces PEP 668 (`EXTERNALLY-MANAGED`), so install Python lab dependencies inside a project-local `.venv`:
+
+<Steps>
+
+1. **Create `.venv` and install `scapy` + `pytest`:**
+
+   ```bash
+   python3 -m venv --system-site-packages .venv
+   .venv/bin/pip install -r requirements.txt
+   ```
+
+2. **Regenerate all 13 deterministic `.pcap` captures, `manifest.json`, and widget sample data:**
+
+   ```bash
+   .venv/bin/python labs/generate_all.py
+   ```
+
+3. **Run every automated verification gate:**
+
+   ```bash
+   .venv/bin/python labs/verify_pcaps.py
+   .venv/bin/python labs/verify_lesson_claims.py
+   .venv/bin/pytest labs/tests/test_pcaps.py
+   npm run check
+   npm run lint
+   npm run test
+   npm run build
+   npm run verify:site
+   ```
+
+</Steps>
+
+---
+
+## 4. Verify Your Setup (Smoke Check)
+
+Run these commands from the repository root to verify your local environment is ready:
+
+```bash
+node -v
+tshark --version | head -n 1
+tcpdump --version | head -n 1
+tshark -r public/pcaps/m01-packets/m01-ethernet-framing-mtu.pcap -c 5
+```
+
+---
+
+## 5. Troubleshooting
+
+<Aside type="caution" title="Common Setup Pitfalls">
+- **PEP 668 (`externally-managed-environment`):** Never pass `--break-system-packages` to `pip`. Use `.venv/bin/pip install -r requirements.txt`.
+- **`wireshark-common` debconf prompt:** If `apt-get install tshark` pauses asking whether non-superusers should capture packets, choose **No** (or pass `DEBIAN_FRONTEND=noninteractive`). Offline `.pcap` lab files do not require live capture privileges.
+- **Astro Node version error:** Astro 6 requires **Node.js `>= 22.12.0`**. Check `node -v` and run `nvm use 22` (matching `.nvmrc`) if an older Node version is active.
+- **WSL2 localhost unreachable:** Ensure `npm run dev` is running in WSL2 and visit `http://localhost:4321` (if needed, run `npm run dev -- --host`).
+</Aside>

@@ -1,0 +1,173 @@
+---
+export interface Question {
+  prompt: string;
+  options: string[];
+  correctIndex: number;
+  explanation: string;
+}
+
+interface Props {
+  title?: string;
+  questions: Question[];
+}
+
+const { title = 'Knowledge Check', questions } = Astro.props;
+const quizId = `kc-${Math.random().toString(36).slice(2, 9)}`;
+---
+
+<section class="n101-widget n101-kc" id={quizId} aria-label={title}>
+  <div class="n101-kc-head">
+    <h3>{title}</h3>
+    <span class="n101-badge" data-kc-score>
+      0 / {questions.length} answered correctly
+    </span>
+  </div>
+
+  <div class="n101-kc-list">
+    {questions.map((q, qIdx) => (
+      <fieldset class="n101-kc-item" data-kc-question={qIdx} data-correct={q.correctIndex}>
+        <legend class="n101-kc-prompt">
+          {qIdx + 1}. {q.prompt}
+        </legend>
+        <div class="n101-kc-options">
+          {q.options.map((opt, oIdx) => (
+            <button type="button" class="n101-kc-opt" data-option={oIdx} aria-pressed="false">
+              <span class="n101-kc-letter">{String.fromCharCode(65 + oIdx)}.</span>
+              <span>{opt}</span>
+            </button>
+          ))}
+        </div>
+        <p class="n101-kc-feedback" hidden data-kc-feedback>
+          {q.explanation}
+        </p>
+      </fieldset>
+    ))}
+  </div>
+</section>
+
+<script>
+  document.querySelectorAll('.n101-kc').forEach((root) => {
+    const scoreEl = root.querySelector('[data-kc-score]');
+    const items = Array.from(root.querySelectorAll<HTMLFieldSetElement>('[data-kc-question]'));
+    const state = new Map<number, boolean>();
+
+    const updateScore = () => {
+      const correctCount = Array.from(state.values()).filter(Boolean).length;
+      if (scoreEl) {
+        scoreEl.textContent = `${correctCount} / ${items.length} answered correctly`;
+      }
+    };
+
+    items.forEach((item, idx) => {
+      const correctIdx = Number(item.dataset.correct ?? '-1');
+      const feedback = item.querySelector<HTMLElement>('[data-kc-feedback]');
+      const buttons = Array.from(item.querySelectorAll<HTMLButtonElement>('.n101-kc-opt'));
+
+      buttons.forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const chosen = Number(btn.dataset.option ?? '-1');
+          const isCorrect = chosen === correctIdx;
+          state.set(idx, isCorrect);
+
+          buttons.forEach((b) => {
+            const o = Number(b.dataset.option ?? '-1');
+            b.setAttribute('aria-pressed', String(o === chosen));
+            b.classList.remove('is-correct', 'is-wrong');
+            if (o === chosen) {
+              b.classList.add(isCorrect ? 'is-correct' : 'is-wrong');
+            } else if (!isCorrect && o === correctIdx) {
+              b.classList.add('is-correct');
+            }
+          });
+
+          if (feedback) {
+            feedback.hidden = false;
+            feedback.classList.remove('is-correct', 'is-wrong');
+            feedback.classList.add(isCorrect ? 'is-correct' : 'is-wrong');
+          }
+          updateScore();
+        });
+      });
+    });
+  });
+</script>
+
+<style>
+  .n101-kc-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+    margin-bottom: 1rem;
+  }
+
+  .n101-kc-item {
+    border: 1px solid var(--n101-border);
+    border-radius: 0.5rem;
+    padding: 0.9rem 1rem;
+    margin: 0 0 1rem;
+  }
+
+  .n101-kc-prompt {
+    font-weight: 600;
+    padding: 0 0.35rem;
+  }
+
+  .n101-kc-options {
+    display: grid;
+    gap: 0.45rem;
+    margin-top: 0.6rem;
+  }
+
+  .n101-kc-opt {
+    display: flex;
+    align-items: flex-start;
+    gap: 0.5rem;
+    text-align: left;
+    padding: 0.5rem 0.75rem;
+    border-radius: 0.4rem;
+    border: 1px solid var(--n101-border);
+    background: var(--n101-surface-alt);
+    color: var(--n101-text);
+    cursor: pointer;
+    font-size: 0.92rem;
+  }
+
+  .n101-kc-opt:hover {
+    border-color: var(--n101-accent);
+  }
+
+  .n101-kc-opt.is-correct {
+    border-color: var(--n101-ok);
+    background: var(--n101-ok-bg);
+  }
+
+  .n101-kc-opt.is-wrong {
+    border-color: var(--n101-err);
+    background: var(--n101-err-bg);
+  }
+
+  .n101-kc-letter {
+    font-weight: 700;
+    font-family: var(--sl-font-mono);
+  }
+
+  .n101-kc-feedback {
+    margin: 0.75rem 0 0;
+    padding: 0.55rem 0.75rem;
+    border-radius: 0.4rem;
+    font-size: 0.9rem;
+    border-left: 3px solid var(--n101-border);
+  }
+
+  .n101-kc-feedback.is-correct {
+    border-left-color: var(--n101-ok);
+    background: var(--n101-ok-bg);
+  }
+
+  .n101-kc-feedback.is-wrong {
+    border-left-color: var(--n101-err);
+    background: var(--n101-err-bg);
+  }
+</style>
