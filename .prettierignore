@@ -1,0 +1,8 @@
+dist/
+.astro/
+node_modules/
+.venv/
+public/
+labs/
+package-lock.json
+plan.md

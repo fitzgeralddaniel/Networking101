@@ -1,0 +1,93 @@
+/* Starlight theme extensions and accessible interactive widget tokens */
+:root {
+  --n101-surface: var(--sl-color-bg-nav);
+  --n101-surface-alt: var(--sl-color-gray-6);
+  --n101-border: var(--sl-color-gray-5);
+  --n101-text: var(--sl-color-text);
+  --n101-muted: var(--sl-color-gray-2);
+  --n101-accent: var(--sl-color-accent);
+  --n101-accent-high: var(--sl-color-accent-high);
+  --n101-accent-low: var(--sl-color-accent-low);
+  --n101-ok: #15803d;
+  --n101-ok-bg: rgba(21, 128, 61, 0.14);
+  --n101-warn: #b45309;
+  --n101-warn-bg: rgba(180, 83, 9, 0.14);
+  --n101-err: #b91c1c;
+  --n101-err-bg: rgba(185, 28, 28, 0.14);
+}
+
+:root[data-theme='dark'] {
+  --n101-ok: #4ade80;
+  --n101-ok-bg: rgba(74, 222, 128, 0.14);
+  --n101-warn: #fbbf24;
+  --n101-warn-bg: rgba(251, 191, 36, 0.14);
+  --n101-err: #f87171;
+  --n101-err-bg: rgba(248, 113, 113, 0.14);
+}
+
+.n101-widget {
+  border: 1px solid var(--n101-border);
+  border-radius: 0.6rem;
+  background: var(--n101-surface);
+  padding: 1rem 1.25rem;
+  margin: 1.5rem 0;
+}
+
+.n101-widget h3,
+.n101-widget h4 {
+  margin-top: 0;
+}
+
+.n101-diagram {
+  margin: 1.25rem 0;
+  padding: 0.75rem;
+  border: 1px solid var(--n101-border);
+  border-radius: 0.5rem;
+  background: var(--n101-surface);
+  overflow-x: auto;
+}
+
+.n101-diagram svg {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  margin: 0 auto;
+}
+
+.n101-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.4rem 0.8rem;
+  border-radius: 0.4rem;
+  border: 1px solid var(--n101-border);
+  background: var(--n101-surface-alt);
+  color: var(--n101-text);
+  font-size: 0.875rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.n101-btn:hover {
+  border-color: var(--n101-accent);
+}
+
+.n101-btn[aria-pressed='true'],
+.n101-btn-primary {
+  background: var(--n101-accent-low);
+  border-color: var(--n101-accent);
+  color: var(--n101-accent-high);
+}
+
+.n101-mono {
+  font-family: var(--sl-font-mono);
+}
+
+.n101-badge {
+  display: inline-block;
+  padding: 0.1rem 0.45rem;
+  border-radius: 999px;
+  font-size: 0.75rem;
+  font-weight: 600;
+  border: 1px solid var(--n101-border);
+}
