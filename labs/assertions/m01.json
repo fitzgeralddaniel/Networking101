@@ -25,9 +25,29 @@
       "pcap": "m01-packets/m01-ethernet-framing-mtu.pcap",
       "tool": "tshark",
       "filter": "vlan.id == 10",
-      "fields": ["frame.number", "vlan.id"],
+      "fields": ["frame.number", "frame.len", "eth.type", "vlan.id", "vlan.etype", "ip.len"],
       "expected_count": 1,
-      "expected_rows": ["7|10"]
+      "expected_rows": ["7|69|0x8100|10|0x0800|51"]
+    },
+    {
+      "id": "m01-df-frames",
+      "source_files": ["modules/01-packets-and-framing/lab.mdx", "instructor/m01-guide.mdx"],
+      "pcap": "m01-packets/m01-ethernet-framing-mtu.pcap",
+      "tool": "tshark",
+      "filter": "ip.flags.df == 1",
+      "fields": ["frame.number", "ip.id"],
+      "expected_count": 3,
+      "expected_rows": ["3|0x1001", "4|0x2001", "7|0x1002"]
+    },
+    {
+      "id": "m01-mf-frames",
+      "source_files": ["modules/01-packets-and-framing/lab.mdx", "instructor/m01-guide.mdx"],
+      "pcap": "m01-packets/m01-ethernet-framing-mtu.pcap",
+      "tool": "tshark",
+      "filter": "ip.flags.mf == 1",
+      "fields": ["frame.number", "ip.id"],
+      "expected_count": 2,
+      "expected_rows": ["8|0x1a2b", "10|0x3c4d"]
     },
     {
       "id": "m01-frag-req-1a2b",
@@ -35,9 +55,29 @@
       "pcap": "m01-packets/m01-ethernet-framing-mtu.pcap",
       "tool": "tshark",
       "filter": "ip.id == 0x1a2b",
-      "fields": ["frame.number", "ip.flags.mf", "ip.frag_offset"],
+      "fields": ["frame.number", "frame.len", "ip.len", "ip.flags.mf", "ip.frag_offset"],
       "expected_count": 2,
-      "expected_rows": ["8|True|0", "9|False|185"]
+      "expected_rows": ["8|1514|1500|True|0", "9|562|548|False|185"]
+    },
+    {
+      "id": "m01-frag-offset-gt-0",
+      "source_files": ["modules/01-packets-and-framing/lab.mdx", "instructor/m01-guide.mdx"],
+      "pcap": "m01-packets/m01-ethernet-framing-mtu.pcap",
+      "tool": "tshark",
+      "filter": "ip.frag_offset > 0",
+      "fields": ["frame.number", "ip.id", "ip.frag_offset"],
+      "expected_count": 2,
+      "expected_rows": ["9|0x1a2b|185", "11|0x3c4d|185"]
+    },
+    {
+      "id": "m01-icmp-echo-req",
+      "source_files": ["modules/01-packets-and-framing/lab.mdx", "instructor/m01-guide.mdx"],
+      "pcap": "m01-packets/m01-ethernet-framing-mtu.pcap",
+      "tool": "tshark",
+      "filter": "icmp.type == 8",
+      "fields": ["frame.number", "ip.id"],
+      "expected_count": 3,
+      "expected_rows": ["3|0x1001", "7|0x1002", "9|0x1a2b"]
     },
     {
       "id": "m01-bpf-arp",
@@ -46,6 +86,30 @@
       "tool": "tcpdump",
       "filter": "arp",
       "expected_count": 2
+    },
+    {
+      "id": "m01-bpf-ip6",
+      "source_files": ["modules/01-packets-and-framing/lab.mdx", "instructor/m01-guide.mdx"],
+      "pcap": "m01-packets/m01-ethernet-framing-mtu.pcap",
+      "tool": "tcpdump",
+      "filter": "ip6",
+      "expected_count": 2
+    },
+    {
+      "id": "m01-bpf-icmp-untagged",
+      "source_files": ["modules/01-packets-and-framing/lab.mdx", "instructor/m01-guide.mdx"],
+      "pcap": "m01-packets/m01-ethernet-framing-mtu.pcap",
+      "tool": "tcpdump",
+      "filter": "icmp",
+      "expected_count": 6
+    },
+    {
+      "id": "m01-bpf-vlan-icmp",
+      "source_files": ["modules/01-packets-and-framing/lab.mdx", "instructor/m01-guide.mdx"],
+      "pcap": "m01-packets/m01-ethernet-framing-mtu.pcap",
+      "tool": "tcpdump",
+      "filter": "vlan and icmp",
+      "expected_count": 1
     }
   ]
 }

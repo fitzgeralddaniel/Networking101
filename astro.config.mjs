@@ -7,28 +7,147 @@ export default defineConfig({
     starlight({
       title: 'Networking101 — Fundamentals Course',
       description:
-        'An engineering-first, hands-on networking course with interactive browser widgets and deterministic Scapy + tshark packet labs.',
+        'An engineering-first, hands-on networking course with interactive browser widgets, instructor guides, and deterministic Scapy + tshark packet labs.',
       customCss: ['./src/styles/custom.css'],
       sidebar: [
         {
           label: 'Getting Started',
-          items: [{ autogenerate: { directory: 'getting-started' } }],
+          items: [{ label: 'Setup & Clone Walkthrough', link: '/getting-started/setup/' }],
         },
         {
-          label: 'Course Modules',
-          items: [{ autogenerate: { directory: 'modules' } }],
+          label: '1. What Is a Packet & Framing',
+          items: [
+            { label: 'Overview', link: '/modules/01-packets-and-framing/' },
+            {
+              label: 'Encapsulation & Headers',
+              link: '/modules/01-packets-and-framing/encapsulation-and-headers/',
+            },
+            {
+              label: 'Ethernet, MAC & MTU',
+              link: '/modules/01-packets-and-framing/ethernet-mac-and-mtu/',
+            },
+            { label: 'Lab 1 (Tier 1–3)', link: '/modules/01-packets-and-framing/lab/' },
+          ],
         },
         {
-          label: 'Lab Captures',
-          items: [{ autogenerate: { directory: 'labs' } }],
+          label: '2. IP, TCP, and UDP',
+          items: [
+            { label: 'Overview', link: '/modules/02-ip-tcp-and-udp/' },
+            {
+              label: 'IPv4, IPv6 & Subnetting',
+              link: '/modules/02-ip-tcp-and-udp/ipv4-ipv6-and-subnetting/',
+            },
+            {
+              label: 'TCP Handshake & State',
+              link: '/modules/02-ip-tcp-and-udp/tcp-handshake-and-state/',
+            },
+            {
+              label: 'UDP & Transport Comparison',
+              link: '/modules/02-ip-tcp-and-udp/udp-and-transport-comparison/',
+            },
+            { label: 'Lab 2 (Tier 1–3)', link: '/modules/02-ip-tcp-and-udp/lab/' },
+          ],
         },
         {
-          label: 'Reference',
-          items: [{ autogenerate: { directory: 'reference' } }],
+          label: '3. Common Network Protocols',
+          items: [
+            { label: 'Overview', link: '/modules/03-common-network-protocols/' },
+            {
+              label: 'ARP, DHCP, DNS & ICMP',
+              link: '/modules/03-common-network-protocols/arp-dhcp-dns-icmp/',
+            },
+            {
+              label: 'HTTP, TLS, SSH & NTP',
+              link: '/modules/03-common-network-protocols/http-tls-ssh-ntp/',
+            },
+            { label: 'Lab 3 (Tier 1–3)', link: '/modules/03-common-network-protocols/lab/' },
+          ],
+        },
+        {
+          label: '4. Baseline Normal Traffic',
+          items: [
+            { label: 'Overview', link: '/modules/04-baseline-normal-traffic/' },
+            {
+              label: 'Reading Normal Baselines',
+              link: '/modules/04-baseline-normal-traffic/reading-normal-baselines/',
+            },
+            { label: 'Lab 4 (Tier 1–3)', link: '/modules/04-baseline-normal-traffic/lab/' },
+          ],
+        },
+        {
+          label: '5. Configuring Routers & Switches',
+          items: [
+            { label: 'Overview', link: '/modules/05-configuring-routers-and-switches/' },
+            {
+              label: 'VLANs, Trunks & STP',
+              link: '/modules/05-configuring-routers-and-switches/vlans-trunks-and-stp/',
+            },
+            {
+              label: 'Routing, Inter-VLAN & ACLs',
+              link: '/modules/05-configuring-routers-and-switches/routing-intervlan-and-acls/',
+            },
+            {
+              label: 'Lab 5 (Tier 1–3)',
+              link: '/modules/05-configuring-routers-and-switches/lab/',
+            },
+          ],
+        },
+        {
+          label: '6. Abnormal & Malicious Traffic',
+          items: [
+            { label: 'Overview', link: '/modules/06-abnormal-and-malicious-traffic/' },
+            {
+              label: 'Recon & Layer 2 Attacks',
+              link: '/modules/06-abnormal-and-malicious-traffic/recon-and-l2-attacks/',
+            },
+            {
+              label: 'Floods, DNS Tunneling & Beacons',
+              link: '/modules/06-abnormal-and-malicious-traffic/floods-dns-tunneling-beaconing/',
+            },
+            {
+              label: 'Lab 6 (Tier 1–3)',
+              link: '/modules/06-abnormal-and-malicious-traffic/lab/',
+            },
+          ],
+        },
+        {
+          label: '7. Detecting & Remediating Bad Traffic',
+          items: [
+            { label: 'Overview', link: '/modules/07-detecting-and-remediating-bad-traffic/' },
+            {
+              label: 'BPF vs. Display Filters',
+              link: '/modules/07-detecting-and-remediating-bad-traffic/bpf-and-display-filters/',
+            },
+            {
+              label: 'Triage, Containment & Remediation',
+              link: '/modules/07-detecting-and-remediating-bad-traffic/triage-containment-remediation/',
+            },
+            {
+              label: 'Lab 7 Capstone (Tier 1–3)',
+              link: '/modules/07-detecting-and-remediating-bad-traffic/lab/',
+            },
+          ],
+        },
+        {
+          label: 'Lab Captures & Reference',
+          items: [
+            { label: 'PCAP Lab Catalog (13 Captures)', link: '/labs/' },
+            { label: 'Networking Glossary', link: '/reference/glossary/' },
+            { label: 'Quick Reference Cheatsheet', link: '/reference/cheatsheet/' },
+          ],
         },
         {
           label: 'Instructor Resources',
-          items: [{ autogenerate: { directory: 'instructor' } }],
+          items: [
+            { label: 'Instructor Handbook', link: '/instructor/' },
+            { label: 'Module 1 Guide', link: '/instructor/m01-guide/' },
+            { label: 'Module 2 Guide', link: '/instructor/m02-guide/' },
+            { label: 'Module 3 Guide', link: '/instructor/m03-guide/' },
+            { label: 'Module 4 Guide', link: '/instructor/m04-guide/' },
+            { label: 'Module 5 Guide', link: '/instructor/m05-guide/' },
+            { label: 'Module 6 Guide', link: '/instructor/m06-guide/' },
+            { label: 'Module 7 Guide', link: '/instructor/m07-guide/' },
+          ],
         },
       ],
     }),

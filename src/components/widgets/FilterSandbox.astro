@@ -1,0 +1,993 @@
+---
+import samplePacketsJson from '../../data/sample-packets.json';
+import { SANDBOX_CHALLENGES, type DatasetId } from '../../lib/networking/filterEngine';
+
+interface Props {
+  defaultDataset?: 'baseline' | 'port-scans' | 'dns-beacon' | 'triage';
+  title?: string;
+}
+
+const { defaultDataset = 'baseline', title = 'BPF & Wireshark Display Filter Sandbox' } =
+  Astro.props;
+
+const datasetMeta: Array<{ id: DatasetId; label: string; count: number }> = [
+  {
+    id: 'baseline',
+    label: 'M04 Baseline LAN',
+    count: samplePacketsJson.datasets.baseline.packets.length,
+  },
+  {
+    id: 'port-scans',
+    label: 'M06 Port Scans',
+    count: samplePacketsJson.datasets['port-scans'].packets.length,
+  },
+  {
+    id: 'dns-beacon',
+    label: 'M06 DNS Tunnel & Beacon',
+    count: samplePacketsJson.datasets['dns-beacon'].packets.length,
+  },
+  {
+    id: 'triage',
+    label: 'M07 Incident Triage',
+    count: samplePacketsJson.datasets.triage.packets.length,
+  },
+];
+---
+
+<section
+  class="n101-widget n101-fs"
+  data-widget="filter-sandbox"
+  data-default-dataset={defaultDataset}
+  aria-label={title}
+>
+  <header class="n101-fs-head">
+    <div>
+      <h3>{title}</h3>
+      <p class="n101-fs-sub">
+        Practice real <code class="n101-mono">tshark -Y</code> display filters and{' '}
+        <code class="n101-mono">tcpdump</code> BPF capture filters against course PCAP packet
+        traces.
+      </p>
+    </div>
+    <div class="n101-fs-mode-toggle" role="group" aria-label="Filter Syntax Mode">
+      <button type="button" class="n101-btn" data-fs-mode="display" aria-pressed="true">
+        Display Filter (tshark -Y)
+      </button>
+      <button type="button" class="n101-btn" data-fs-mode="bpf" aria-pressed="false">
+        BPF Capture (tcpdump)
+      </button>
+    </div>
+  </header>
+
+  <div class="n101-fs-datasets" role="group" aria-label="Packet Trace Dataset">
+    <span class="n101-fs-lbl">Dataset:</span>
+    {datasetMeta.map((ds) => (
+      <button
+        type="button"
+        class="n101-btn"
+        data-fs-dataset={ds.id}
+        aria-pressed={ds.id === defaultDataset ? 'true' : 'false'}
+      >
+        <span>{ds.label}</span>
+        <span class="n101-badge n101-mono">{ds.count}</span>
+      </button>
+    ))}
+  </div>
+
+  <div class="n101-fs-input-bar">
+    <label class="n101-fs-input-wrap">
+      <span class="n101-fs-input-lbl" data-fs-mode-label>
+        Display Filter Expression
+      </span>
+      <input
+        type="text"
+        class="n101-mono n101-fs-input"
+        placeholder="e.g. tcp.flags.syn == 1 && tcp.flags.ack == 0"
+        spellcheck="false"
+        autocomplete="off"
+        data-fs-input
+      />
+    </label>
+    <div class="n101-fs-actions">
+      <button type="button" class="n101-btn" data-fs-clear>
+        Clear
+      </button>
+      <label class="n101-fs-check">
+        <input type="checkbox" data-fs-matched-only />
+        <span>Matched only</span>
+      </label>
+      <span class="n101-badge n101-mono n101-fs-count" data-fs-count aria-live="polite">
+        0 / 0 matched
+      </span>
+    </div>
+  </div>
+
+  <div class="n101-fs-error" hidden role="alert" data-fs-error>
+    <strong data-fs-error-msg></strong>
+    <span class="n101-fs-error-hint" data-fs-error-hint></span>
+  </div>
+
+  <div class="n101-fs-presets-row">
+    <span class="n101-fs-lbl">Presets:</span>
+    <div class="n101-fs-presets" data-fs-presets></div>
+  </div>
+
+  <details class="n101-fs-challenges" open>
+    <summary class="n101-fs-challenges-summary">
+      <span>Guided Triage Challenges (Tier 1–3)</span>
+      <span class="n101-badge n101-mono" data-fs-solved-badge>
+        0 / {SANDBOX_CHALLENGES.length} solved
+      </span>
+    </summary>
+    <div class="n101-fs-challenge-body">
+      <div class="n101-fs-challenge-controls">
+        <label class="n101-fs-challenge-select-wrap">
+          <span>Challenge:</span>
+          <select class="n101-fs-select" data-fs-challenge-select>
+            <option value="">-- Free exploration mode --</option>
+            {SANDBOX_CHALLENGES.map((ch) => (
+              <option value={ch.id}>
+                [Tier {ch.tier} · {ch.mode.toUpperCase()} · {ch.dataset}]{' '}
+                {ch.title.replace(/^Tier \d:\s*/, '')}
+              </option>
+            ))}
+          </select>
+        </label>
+        <div class="n101-fs-challenge-btns">
+          <button type="button" class="n101-btn" data-fs-hint-btn disabled>
+            Show Hint
+          </button>
+          <button type="button" class="n101-btn" data-fs-solution-btn disabled>
+            Load Solution
+          </button>
+        </div>
+      </div>
+
+      <div class="n101-fs-challenge-card" hidden data-fs-challenge-card>
+        <div class="n101-fs-challenge-meta">
+          <span class="n101-badge n101-mono" data-fs-ch-meta></span>
+          <span class="n101-badge n101-mono" data-fs-ch-status>
+            In progress
+          </span>
+        </div>
+        <p class="n101-fs-ch-prompt" data-fs-ch-prompt></p>
+        <p class="n101-fs-ch-hint" hidden data-fs-ch-hint></p>
+      </div>
+    </div>
+  </details>
+
+  <div class="n101-fs-workspace">
+    <div class="n101-fs-table-wrap" tabindex="0" aria-label="Captured packets table">
+      <table class="n101-fs-table">
+        <thead>
+          <tr>
+            <th>#</th>
+            <th>Time</th>
+            <th>Source</th>
+            <th>Destination</th>
+            <th>Proto</th>
+            <th>Len</th>
+            <th>Info</th>
+          </tr>
+        </thead>
+        <tbody data-fs-tbody></tbody>
+      </table>
+    </div>
+
+    <aside class="n101-fs-drawer" aria-live="polite" data-fs-drawer>
+      <div class="n101-fs-drawer-head">
+        <h4 data-fs-drawer-title>Packet Inspector</h4>
+        <span class="n101-badge n101-mono" data-fs-drawer-badge>
+          Click a row
+        </span>
+      </div>
+      <div class="n101-fs-drawer-empty" data-fs-drawer-empty>
+        Select any frame from the packet table above to inspect its Ethernet, IPv4, TCP/UDP/ICMP,
+        and application-layer fields.
+      </div>
+      <div class="n101-fs-drawer-grid" hidden data-fs-drawer-grid>
+        <div class="n101-fs-kv">
+          <span>Summary</span>
+          <strong class="n101-mono" data-fs-d="summary">
+            -
+          </strong>
+        </div>
+        <div class="n101-fs-kv">
+          <span>L2 Ethernet</span>
+          <strong class="n101-mono" data-fs-d="l2">
+            -
+          </strong>
+        </div>
+        <div class="n101-fs-kv">
+          <span>L3 Network</span>
+          <strong class="n101-mono" data-fs-d="l3">
+            -
+          </strong>
+        </div>
+        <div class="n101-fs-kv">
+          <span>L4 Transport / Flags</span>
+          <strong class="n101-mono" data-fs-d="l4">
+            -
+          </strong>
+        </div>
+        <div class="n101-fs-kv n101-fs-kv-wide">
+          <span>L7 / Dissector Details</span>
+          <strong class="n101-mono" data-fs-d="l7">
+            -
+          </strong>
+        </div>
+      </div>
+    </aside>
+  </div>
+</section>
+
+<script>
+  import samplePacketsJson from '../../data/sample-packets.json';
+  import {
+    SANDBOX_CHALLENGES,
+    evaluateFilter,
+    type DatasetId,
+    type FilterMode,
+    type SamplePacket,
+  } from '../../lib/networking/filterEngine';
+
+  const datasets = samplePacketsJson.datasets as Record<
+    DatasetId,
+    { pcap: string; packets: SamplePacket[] }
+  >;
+
+  const PRESETS: Record<FilterMode, Array<{ label: string; expr: string }>> = {
+    display: [
+      { label: 'dns', expr: 'dns' },
+      { label: 'http', expr: 'http' },
+      { label: 'tls', expr: 'tls' },
+      { label: 'SYN only', expr: 'tcp.flags.syn == 1 && tcp.flags.ack == 0' },
+      { label: 'RST', expr: 'tcp.flags.reset == 1' },
+      { label: 'Xmas (0x029)', expr: 'tcp.flags == 0x029' },
+      { label: 'ICMP Unreach', expr: 'icmp.type == 3 && icmp.code == 3' },
+      { label: 'DNS tunnel', expr: 'dns.qry.name contains "tunnel.example.net"' },
+      { label: 'ARP Reply', expr: 'arp.opcode == 2' },
+    ],
+    bpf: [
+      { label: 'tcp', expr: 'tcp' },
+      { label: 'udp', expr: 'udp' },
+      { label: 'arp', expr: 'arp' },
+      { label: 'icmp', expr: 'icmp' },
+      { label: 'tcp port 443', expr: 'tcp port 443' },
+      { label: 'udp port 53', expr: 'udp port 53' },
+      { label: 'net 10.10.10.0/24', expr: 'net 10.10.10.0/24' },
+      { label: 'BPF RST', expr: 'tcp[tcpflags] & tcp-rst != 0' },
+      { label: 'BPF Xmas', expr: 'tcp[tcpflags] == (tcp-fin|tcp-push|tcp-urg)' },
+      { label: 'host 198.51.100.77', expr: 'host 198.51.100.77' },
+    ],
+  };
+
+  function isDatasetId(val: string | undefined): val is DatasetId {
+    return val === 'baseline' || val === 'port-scans' || val === 'dns-beacon' || val === 'triage';
+  }
+
+  function formatTcpFlags(pkt: SamplePacket): string {
+    if (!pkt.tcpFlags) return '-';
+    const active: string[] = [];
+    let byteVal = 0;
+    if (pkt.tcpFlags.fin) {
+      active.push('FIN');
+      byteVal |= 0x01;
+    }
+    if (pkt.tcpFlags.syn) {
+      active.push('SYN');
+      byteVal |= 0x02;
+    }
+    if (pkt.tcpFlags.rst) {
+      active.push('RST');
+      byteVal |= 0x04;
+    }
+    if (pkt.tcpFlags.psh) {
+      active.push('PSH');
+      byteVal |= 0x08;
+    }
+    if (pkt.tcpFlags.ack) {
+      active.push('ACK');
+      byteVal |= 0x10;
+    }
+    if (pkt.tcpFlags.urg) {
+      active.push('URG');
+      byteVal |= 0x20;
+    }
+    const hex = `0x${byteVal.toString(16).padStart(3, '0')}`;
+    return active.length > 0 ? `[${active.join(', ')}] (${hex})` : `none (${hex})`;
+  }
+
+  document.querySelectorAll<HTMLElement>('[data-widget="filter-sandbox"]').forEach((root) => {
+    if (root.dataset.initialized === 'true') return;
+    root.dataset.initialized = 'true';
+
+    const defaultDs = root.dataset.defaultDataset;
+    let activeDataset: DatasetId = isDatasetId(defaultDs) ? defaultDs : 'baseline';
+    let activeMode: FilterMode = 'display';
+    let selectedFrame: number | null = null;
+    let activeChallengeId: string = '';
+    const solvedIds = new Set<string>();
+
+    const modeBtns = Array.from(root.querySelectorAll<HTMLButtonElement>('[data-fs-mode]'));
+    const datasetBtns = Array.from(root.querySelectorAll<HTMLButtonElement>('[data-fs-dataset]'));
+    const modeLabelEl = root.querySelector<HTMLElement>('[data-fs-mode-label]');
+    const inputEl = root.querySelector<HTMLInputElement>('[data-fs-input]');
+    const clearBtn = root.querySelector<HTMLButtonElement>('[data-fs-clear]');
+    const matchedOnlyEl = root.querySelector<HTMLInputElement>('[data-fs-matched-only]');
+    const countBadge = root.querySelector<HTMLElement>('[data-fs-count]');
+    const errorBox = root.querySelector<HTMLElement>('[data-fs-error]');
+    const errorMsgEl = root.querySelector<HTMLElement>('[data-fs-error-msg]');
+    const errorHintEl = root.querySelector<HTMLElement>('[data-fs-error-hint]');
+    const presetsEl = root.querySelector<HTMLElement>('[data-fs-presets]');
+    const tbodyEl = root.querySelector<HTMLTableSectionElement>('[data-fs-tbody]');
+
+    const challengeSelect = root.querySelector<HTMLSelectElement>('[data-fs-challenge-select]');
+    const hintBtn = root.querySelector<HTMLButtonElement>('[data-fs-hint-btn]');
+    const solutionBtn = root.querySelector<HTMLButtonElement>('[data-fs-solution-btn]');
+    const solvedBadge = root.querySelector<HTMLElement>('[data-fs-solved-badge]');
+    const challengeCard = root.querySelector<HTMLElement>('[data-fs-challenge-card]');
+    const chMetaEl = root.querySelector<HTMLElement>('[data-fs-ch-meta]');
+    const chStatusEl = root.querySelector<HTMLElement>('[data-fs-ch-status]');
+    const chPromptEl = root.querySelector<HTMLElement>('[data-fs-ch-prompt]');
+    const chHintEl = root.querySelector<HTMLElement>('[data-fs-ch-hint]');
+
+    const drawerTitle = root.querySelector<HTMLElement>('[data-fs-drawer-title]');
+    const drawerBadge = root.querySelector<HTMLElement>('[data-fs-drawer-badge]');
+    const drawerEmpty = root.querySelector<HTMLElement>('[data-fs-drawer-empty]');
+    const drawerGrid = root.querySelector<HTMLElement>('[data-fs-drawer-grid]');
+    const drawerField = (k: string) => root.querySelector<HTMLElement>(`[data-fs-d="${k}"]`);
+
+    const renderPresets = () => {
+      if (!presetsEl) return;
+      presetsEl.replaceChildren();
+      PRESETS[activeMode].forEach((preset) => {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'n101-btn n101-mono n101-fs-preset-btn';
+        btn.textContent = preset.label;
+        btn.title = preset.expr;
+        btn.addEventListener('click', () => {
+          if (inputEl) {
+            inputEl.value = preset.expr;
+            renderAll();
+          }
+        });
+        presetsEl.appendChild(btn);
+      });
+    };
+
+    const renderInspector = (packets: SamplePacket[]) => {
+      const pkt =
+        selectedFrame !== null ? packets.find((p) => p.frame === selectedFrame) : undefined;
+      if (!pkt) {
+        if (drawerTitle) drawerTitle.textContent = 'Packet Inspector';
+        if (drawerBadge) drawerBadge.textContent = 'Click a row';
+        if (drawerEmpty) drawerEmpty.hidden = false;
+        if (drawerGrid) drawerGrid.hidden = true;
+        return;
+      }
+
+      if (drawerTitle) drawerTitle.textContent = `Frame #${pkt.frame} (${pkt.protocol})`;
+      if (drawerBadge) drawerBadge.textContent = `${pkt.length} bytes @ ${pkt.time.toFixed(3)}s`;
+      if (drawerEmpty) drawerEmpty.hidden = true;
+      if (drawerGrid) drawerGrid.hidden = false;
+
+      const summaryEl = drawerField('summary');
+      const l2El = drawerField('l2');
+      const l3El = drawerField('l3');
+      const l4El = drawerField('l4');
+      const l7El = drawerField('l7');
+
+      if (summaryEl) summaryEl.textContent = pkt.info;
+      if (l2El) {
+        const vlanPart = pkt.vlanId !== null ? ` | VLAN ${pkt.vlanId}` : '';
+        l2El.textContent = `${pkt.ethSrc} -> ${pkt.ethDst} (EtherType ${pkt.ethType}${vlanPart})`;
+      }
+      if (l3El) {
+        if (pkt.ipSrc && pkt.ipDst) {
+          const protoPart = pkt.ipProto !== null ? `proto=${pkt.ipProto}` : '';
+          const ttlPart = pkt.ttl !== null ? `TTL=${pkt.ttl}` : '';
+          const icmpPart =
+            pkt.icmpType !== null ? `ICMP type=${pkt.icmpType} code=${pkt.icmpCode ?? 0}` : '';
+          l3El.textContent = [`${pkt.ipSrc} -> ${pkt.ipDst}`, protoPart, ttlPart, icmpPart]
+            .filter(Boolean)
+            .join(' | ');
+        } else if (pkt.arpOpcode !== null) {
+          l3El.textContent = `ARP opcode=${pkt.arpOpcode} (${pkt.arpOpcode === 1 ? 'Request' : 'Reply'})`;
+        } else {
+          l3El.textContent = 'No IPv4/ARP header';
+        }
+      }
+      if (l4El) {
+        if (pkt.transport && pkt.srcPort !== null && pkt.dstPort !== null) {
+          const flagPart = pkt.tcpFlags ? ` | Flags: ${formatTcpFlags(pkt)}` : '';
+          l4El.textContent = `${pkt.transport} ${pkt.srcPort} -> ${pkt.dstPort}${flagPart}`;
+        } else {
+          l4El.textContent = 'None';
+        }
+      }
+      if (l7El) {
+        const parts: string[] = [];
+        if (pkt.dnsQuery) parts.push(`dns.qry.name="${pkt.dnsQuery}"`);
+        if (pkt.httpMethod) parts.push(`http.request.method="${pkt.httpMethod}"`);
+        if (pkt.httpUri) parts.push(`http.request.uri="${pkt.httpUri}"`);
+        if (pkt.tlsHandshakeType !== null) parts.push(`tls.handshake.type=${pkt.tlsHandshakeType}`);
+        l7El.textContent = parts.length > 0 ? parts.join(' | ') : 'No parsed L7 fields';
+      }
+    };
+
+    const updateChallengeStatus = (
+      matchedFrames: number[],
+      valid: boolean,
+      exprTrimmed: string,
+    ) => {
+      const ch = SANDBOX_CHALLENGES.find((c) => c.id === activeChallengeId);
+      if (!ch || !challengeCard) {
+        if (challengeCard) challengeCard.hidden = true;
+        if (hintBtn) hintBtn.disabled = true;
+        if (solutionBtn) solutionBtn.disabled = true;
+        return;
+      }
+
+      challengeCard.hidden = false;
+      if (hintBtn) hintBtn.disabled = false;
+      if (solutionBtn) solutionBtn.disabled = false;
+      if (chMetaEl) {
+        chMetaEl.textContent = `Tier ${ch.tier} · ${ch.mode.toUpperCase()} · ${ch.dataset} · Target: ${ch.expectedCount} packets`;
+      }
+      if (chPromptEl) chPromptEl.textContent = ch.prompt;
+      if (chHintEl) chHintEl.textContent = `Hint: ${ch.hint}`;
+
+      const exactMatch =
+        valid &&
+        exprTrimmed.length > 0 &&
+        matchedFrames.length === ch.expectedFrames.length &&
+        matchedFrames.every((f, idx) => f === ch.expectedFrames[idx]);
+
+      if (chStatusEl) {
+        chStatusEl.classList.remove('is-ok', 'is-warn');
+        if (exactMatch) {
+          solvedIds.add(ch.id);
+          chStatusEl.textContent = `Solved! (${ch.expectedCount} exact frames)`;
+          chStatusEl.classList.add('is-ok');
+        } else if (activeDataset !== ch.dataset || activeMode !== ch.mode) {
+          chStatusEl.textContent = `Switch to ${ch.dataset} + ${ch.mode.toUpperCase()}`;
+          chStatusEl.classList.add('is-warn');
+        } else {
+          chStatusEl.textContent = `Matched ${matchedFrames.length} / target ${ch.expectedCount}`;
+        }
+      }
+      if (solvedBadge) {
+        solvedBadge.textContent = `${solvedIds.size} / ${SANDBOX_CHALLENGES.length} solved`;
+      }
+    };
+
+    const renderAll = () => {
+      const packets = datasets[activeDataset].packets;
+      const expr = inputEl?.value ?? '';
+      const res = evaluateFilter(packets, activeMode, expr);
+      const matchedSet = new Set(res.matchedFrames);
+      const showMatchedOnly = matchedOnlyEl?.checked ?? false;
+
+      if (modeLabelEl) {
+        modeLabelEl.textContent =
+          activeMode === 'display'
+            ? 'Display Filter Expression (tshark -Y)'
+            : 'BPF Capture Filter Expression (tcpdump)';
+      }
+      if (inputEl) {
+        inputEl.placeholder =
+          activeMode === 'display'
+            ? 'e.g. tcp.flags.syn == 1 && tcp.flags.ack == 0'
+            : 'e.g. tcp[tcpflags] & tcp-rst != 0';
+      }
+
+      if (countBadge) {
+        countBadge.classList.remove('is-ok', 'is-warn', 'is-err');
+        if (!res.valid) {
+          countBadge.textContent = 'Syntax error';
+          countBadge.classList.add('is-err');
+        } else {
+          countBadge.textContent = `${res.matchCount} / ${res.totalCount} matched`;
+          countBadge.classList.add(res.matchCount > 0 ? 'is-ok' : 'is-warn');
+        }
+      }
+
+      if (errorBox && errorMsgEl && errorHintEl) {
+        if (!res.valid && res.error) {
+          errorBox.hidden = false;
+          errorMsgEl.textContent = res.error;
+          errorHintEl.textContent = res.hint ? ` Hint: ${res.hint}` : '';
+        } else {
+          errorBox.hidden = true;
+          errorMsgEl.textContent = '';
+          errorHintEl.textContent = '';
+        }
+      }
+
+      if (tbodyEl) {
+        tbodyEl.replaceChildren();
+        const rows = showMatchedOnly && res.valid ? res.matchedPackets : packets;
+        rows.forEach((pkt) => {
+          const isMatched = res.valid && matchedSet.has(pkt.frame);
+          const tr = document.createElement('tr');
+          tr.className = 'n101-fs-row';
+          if (isMatched && expr.trim().length > 0) tr.classList.add('is-matched');
+          if (!isMatched && expr.trim().length > 0) tr.classList.add('is-dim');
+          if (pkt.frame === selectedFrame) tr.classList.add('is-selected');
+          tr.tabIndex = 0;
+          tr.setAttribute('aria-selected', String(pkt.frame === selectedFrame));
+
+          const srcLabel = pkt.ipSrc
+            ? pkt.srcPort !== null
+              ? `${pkt.ipSrc}:${pkt.srcPort}`
+              : pkt.ipSrc
+            : pkt.ethSrc;
+          const dstLabel = pkt.ipDst
+            ? pkt.dstPort !== null
+              ? `${pkt.ipDst}:${pkt.dstPort}`
+              : pkt.ipDst
+            : pkt.ethDst;
+
+          const cells = [
+            String(pkt.frame),
+            pkt.time.toFixed(3),
+            srcLabel,
+            dstLabel,
+            pkt.protocol,
+            String(pkt.length),
+            pkt.info,
+          ];
+          cells.forEach((text, idx) => {
+            const td = document.createElement('td');
+            td.textContent = text;
+            if (idx < 6) td.className = 'n101-mono';
+            if (idx === 6) td.className = 'n101-fs-info-cell';
+            tr.appendChild(td);
+          });
+
+          const selectRow = () => {
+            selectedFrame = pkt.frame;
+            renderAll();
+          };
+          tr.addEventListener('click', selectRow);
+          tr.addEventListener('keydown', (e) => {
+            if (e.key === 'Enter' || e.key === ' ') {
+              e.preventDefault();
+              selectRow();
+            }
+          });
+
+          tbodyEl.appendChild(tr);
+        });
+      }
+
+      renderInspector(packets);
+      updateChallengeStatus(res.matchedFrames, res.valid, expr.trim());
+    };
+
+    const setMode = (mode: FilterMode) => {
+      activeMode = mode;
+      modeBtns.forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.fsMode === mode)));
+      renderPresets();
+      renderAll();
+    };
+
+    const setDataset = (ds: DatasetId) => {
+      activeDataset = ds;
+      selectedFrame = null;
+      datasetBtns.forEach((b) =>
+        b.setAttribute('aria-pressed', String(b.dataset.fsDataset === ds)),
+      );
+      renderAll();
+    };
+
+    modeBtns.forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const m = btn.dataset.fsMode;
+        if (m === 'display' || m === 'bpf') setMode(m);
+      });
+    });
+
+    datasetBtns.forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const ds = btn.dataset.fsDataset;
+        if (isDatasetId(ds)) setDataset(ds);
+      });
+    });
+
+    inputEl?.addEventListener('input', () => renderAll());
+    matchedOnlyEl?.addEventListener('change', () => renderAll());
+
+    clearBtn?.addEventListener('click', () => {
+      if (inputEl) {
+        inputEl.value = '';
+        inputEl.focus();
+      }
+      renderAll();
+    });
+
+    challengeSelect?.addEventListener('change', () => {
+      activeChallengeId = challengeSelect.value;
+      if (chHintEl) chHintEl.hidden = true;
+      const ch = SANDBOX_CHALLENGES.find((c) => c.id === activeChallengeId);
+      if (ch) {
+        activeDataset = ch.dataset;
+        activeMode = ch.mode;
+        selectedFrame = null;
+        datasetBtns.forEach((b) =>
+          b.setAttribute('aria-pressed', String(b.dataset.fsDataset === ch.dataset)),
+        );
+        modeBtns.forEach((b) =>
+          b.setAttribute('aria-pressed', String(b.dataset.fsMode === ch.mode)),
+        );
+        renderPresets();
+      }
+      renderAll();
+    });
+
+    hintBtn?.addEventListener('click', () => {
+      if (chHintEl) chHintEl.hidden = !chHintEl.hidden;
+    });
+
+    solutionBtn?.addEventListener('click', () => {
+      const ch = SANDBOX_CHALLENGES.find((c) => c.id === activeChallengeId);
+      if (ch && inputEl) {
+        setDataset(ch.dataset);
+        setMode(ch.mode);
+        inputEl.value = ch.sampleSolution;
+        renderAll();
+      }
+    });
+
+    renderPresets();
+    renderAll();
+  });
+</script>
+
+<style>
+  .n101-fs-head {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: 0.75rem;
+    margin-bottom: 0.85rem;
+  }
+
+  .n101-fs-sub {
+    margin: 0.25rem 0 0;
+    font-size: 0.9rem;
+    color: var(--n101-muted);
+  }
+
+  .n101-fs-mode-toggle,
+  .n101-fs-datasets {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.4rem;
+  }
+
+  .n101-fs-datasets {
+    margin-bottom: 0.8rem;
+  }
+
+  .n101-fs-lbl {
+    font-size: 0.8rem;
+    font-weight: 600;
+    color: var(--n101-muted);
+  }
+
+  .n101-fs-input-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    gap: 0.65rem;
+    margin-bottom: 0.65rem;
+  }
+
+  .n101-fs-input-wrap {
+    flex: 1 1 320px;
+    display: flex;
+    flex-direction: column;
+    gap: 0.25rem;
+  }
+
+  .n101-fs-input-lbl {
+    font-size: 0.78rem;
+    font-weight: 600;
+    color: var(--n101-muted);
+  }
+
+  .n101-fs-input {
+    width: 100%;
+    padding: 0.5rem 0.65rem;
+    border-radius: 0.4rem;
+    border: 1px solid var(--n101-border);
+    background: var(--n101-surface-alt);
+    color: var(--n101-text);
+    font-size: 0.9rem;
+  }
+
+  .n101-fs-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.55rem;
+  }
+
+  .n101-fs-check {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    font-size: 0.82rem;
+    cursor: pointer;
+  }
+
+  .n101-fs-count.is-ok {
+    background: var(--n101-ok-bg);
+    border-color: var(--n101-ok);
+    color: var(--n101-ok);
+  }
+
+  .n101-fs-count.is-warn {
+    background: var(--n101-warn-bg);
+    border-color: var(--n101-warn);
+    color: var(--n101-warn);
+  }
+
+  .n101-fs-count.is-err {
+    background: var(--n101-err-bg);
+    border-color: var(--n101-err);
+    color: var(--n101-err);
+  }
+
+  .n101-fs-error {
+    padding: 0.55rem 0.75rem;
+    border-radius: 0.4rem;
+    border: 1px solid var(--n101-err);
+    background: var(--n101-err-bg);
+    color: var(--n101-err);
+    font-size: 0.85rem;
+    margin-bottom: 0.65rem;
+  }
+
+  .n101-fs-error-hint {
+    color: var(--n101-text);
+  }
+
+  .n101-fs-presets-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.45rem;
+    margin-bottom: 0.85rem;
+  }
+
+  .n101-fs-presets {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.35rem;
+  }
+
+  :global(.n101-fs-preset-btn) {
+    padding: 0.22rem 0.5rem;
+    font-size: 0.75rem;
+  }
+
+  .n101-fs-challenges {
+    border: 1px solid var(--n101-border);
+    border-radius: 0.45rem;
+    background: var(--n101-surface-alt);
+    padding: 0.55rem 0.75rem;
+    margin-bottom: 0.85rem;
+  }
+
+  .n101-fs-challenges-summary {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 0.5rem;
+    font-weight: 600;
+    font-size: 0.88rem;
+    cursor: pointer;
+  }
+
+  .n101-fs-challenge-body {
+    margin-top: 0.6rem;
+  }
+
+  .n101-fs-challenge-controls {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: center;
+    gap: 0.5rem;
+  }
+
+  .n101-fs-challenge-select-wrap {
+    display: flex;
+    flex: 1 1 300px;
+    align-items: center;
+    gap: 0.45rem;
+    font-size: 0.82rem;
+  }
+
+  .n101-fs-select {
+    flex: 1;
+    min-width: 220px;
+    padding: 0.38rem 0.5rem;
+    border-radius: 0.38rem;
+    border: 1px solid var(--n101-border);
+    background: var(--n101-surface);
+    color: var(--n101-text);
+    font-size: 0.82rem;
+  }
+
+  .n101-fs-challenge-btns {
+    display: flex;
+    gap: 0.35rem;
+  }
+
+  .n101-fs-challenge-card {
+    margin-top: 0.6rem;
+    padding: 0.6rem 0.75rem;
+    border-radius: 0.4rem;
+    border: 1px solid var(--n101-border);
+    background: var(--n101-surface);
+  }
+
+  .n101-fs-challenge-meta {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 0.4rem;
+    margin-bottom: 0.4rem;
+  }
+
+  .n101-fs-challenge-meta .is-ok {
+    background: var(--n101-ok-bg);
+    border-color: var(--n101-ok);
+    color: var(--n101-ok);
+  }
+
+  .n101-fs-challenge-meta .is-warn {
+    background: var(--n101-warn-bg);
+    border-color: var(--n101-warn);
+    color: var(--n101-warn);
+  }
+
+  .n101-fs-ch-prompt {
+    margin: 0;
+    font-size: 0.88rem;
+    font-weight: 600;
+  }
+
+  .n101-fs-ch-hint {
+    margin: 0.4rem 0 0;
+    font-size: 0.82rem;
+    color: var(--n101-muted);
+  }
+
+  .n101-fs-workspace {
+    display: grid;
+    gap: 0.75rem;
+  }
+
+  .n101-fs-table-wrap {
+    max-height: 310px;
+    overflow: auto;
+    border: 1px solid var(--n101-border);
+    border-radius: 0.45rem;
+    background: var(--n101-surface-alt);
+  }
+
+  .n101-fs-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 0.76rem;
+  }
+
+  .n101-fs-table thead th {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    background: var(--n101-surface);
+    border-bottom: 1px solid var(--n101-border);
+    padding: 0.4rem 0.5rem;
+    text-align: left;
+    font-weight: 700;
+    white-space: nowrap;
+  }
+
+  :global(.n101-fs-row) {
+    cursor: pointer;
+    border-bottom: 1px solid var(--n101-border);
+  }
+
+  :global(.n101-fs-row td) {
+    padding: 0.32rem 0.5rem;
+    white-space: nowrap;
+  }
+
+  :global(.n101-fs-info-cell) {
+    max-width: 340px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  :global(.n101-fs-row:hover) {
+    background: var(--n101-accent-low);
+  }
+
+  :global(.n101-fs-row.is-matched) {
+    background: var(--n101-ok-bg);
+  }
+
+  :global(.n101-fs-row.is-dim) {
+    opacity: 0.42;
+  }
+
+  :global(.n101-fs-row.is-selected) {
+    outline: 2px solid var(--n101-accent);
+    outline-offset: -2px;
+  }
+
+  .n101-fs-drawer {
+    border: 1px solid var(--n101-border);
+    border-radius: 0.45rem;
+    background: var(--n101-surface-alt);
+    padding: 0.75rem;
+  }
+
+  .n101-fs-drawer-head {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: center;
+    gap: 0.5rem;
+    margin-bottom: 0.5rem;
+  }
+
+  .n101-fs-drawer-head h4 {
+    margin: 0;
+    font-size: 0.95rem;
+  }
+
+  .n101-fs-drawer-empty {
+    font-size: 0.85rem;
+    color: var(--n101-muted);
+  }
+
+  .n101-fs-drawer-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+    gap: 0.5rem;
+  }
+
+  .n101-fs-kv {
+    padding: 0.45rem 0.6rem;
+    border: 1px solid var(--n101-border);
+    border-radius: 0.38rem;
+    background: var(--n101-surface);
+    display: flex;
+    flex-direction: column;
+    gap: 0.18rem;
+  }
+
+  .n101-fs-kv-wide {
+    grid-column: 1 / -1;
+  }
+
+  .n101-fs-kv span {
+    font-size: 0.72rem;
+    color: var(--n101-muted);
+  }
+
+  .n101-fs-kv strong {
+    font-size: 0.78rem;
+    word-break: break-word;
+  }
+</style>

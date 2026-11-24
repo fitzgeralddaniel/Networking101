@@ -1,0 +1,144 @@
+---
+title: 'Module 7 Capstone Lab: Mixed Incident Triage & Post-Remediation Audit'
+description: Three-tier capstone packet lab using tshark and tcpdump on m07-incident-triage-mixed.pcap (109 frames) and m07-post-remediation-verify.pcap (39 frames).
+sidebar:
+  order: 4
+---
+
+import { Aside, Steps } from '@astrojs/starlight/components';
+
+## Capstone Scenario & Captures
+
+An alert fires for anomalous outbound traffic and intermittent workstation web failures on VLAN 10. You are handed two captures:
+
+| Capture                                | Frames | Purpose                                       | Download                                                            |
+| :------------------------------------- | :----- | :-------------------------------------------- | :------------------------------------------------------------------ |
+| **`m07-incident-triage-mixed.pcap`**   | `109`  | Mixed healthy baseline + 3 concurrent threats | [Download](/pcaps/m07-remediation/m07-incident-triage-mixed.pcap)   |
+| **`m07-post-remediation-verify.pcap`** | `39`   | Post-containment verification capture         | [Download](/pcaps/m07-remediation/m07-post-remediation-verify.pcap) |
+
+<Aside type="tip" title="Capstone Rules">
+  Complete **Tier 1** for quantitative orientation, perform **Tier 2** independent triage without
+  peeking at hints unless blocked, and finish **Tier 3** by writing least-privilege containment
+  rules and auditing the verification PCAP. Full verified outputs and rules are in the [Module 7
+  Instructor Guide →](/instructor/m07-guide/).
+</Aside>
+
+---
+
+## Tier 1 — Core Foundations (Guided)
+
+<Steps>
+
+1. **Generate macro protocol and conversation summaries (`tshark -z`):**
+
+   ```bash
+   tshark -r public/pcaps/m07-remediation/m07-incident-triage-mixed.pcap -q -z io,phs
+   tshark -r public/pcaps/m07-remediation/m07-incident-triage-mixed.pcap -q -z conv,ip
+   ```
+
+   Identify the 10 IPv4 conversations and flag which remote IPs (`198.51.100.77`, `203.0.113.45`, `192.0.2.50`) and internal IPs (`10.10.10.66`, `10.10.10.13`, `10.10.99.10`) look suspicious versus normal.
+
+2. **Run baseline `tshark -Y` and `tcpdump` BPF anomaly counts:**
+
+   ```bash
+   tshark -r public/pcaps/m07-remediation/m07-incident-triage-mixed.pcap -Y "arp.duplicate-address-detected || arp.duplicate-address-frame" | wc -l
+   tshark -r public/pcaps/m07-remediation/m07-incident-triage-mixed.pcap -Y "tcp.flags == 0x029" | wc -l
+   tshark -r public/pcaps/m07-remediation/m07-incident-triage-mixed.pcap -Y 'dns.qry.name contains "exfil.example.net"' | wc -l
+   tshark -r public/pcaps/m07-remediation/m07-incident-triage-mixed.pcap -Y "ip.dst == 198.51.100.77" | wc -l
+   ```
+
+   Compare with `tcpdump`:
+
+   ```bash
+   tcpdump -nr public/pcaps/m07-remediation/m07-incident-triage-mixed.pcap -q "tcp[tcpflags] == 0x29" | wc -l
+   tcpdump -nr public/pcaps/m07-remediation/m07-incident-triage-mixed.pcap -q "host 10.10.10.66" | wc -l
+   tcpdump -nr public/pcaps/m07-remediation/m07-incident-triage-mixed.pcap -q "host 203.0.113.45" | wc -l
+   tcpdump -nr public/pcaps/m07-remediation/m07-incident-triage-mixed.pcap -q "host 198.51.100.77" | wc -l
+   ```
+
+3. **Run the initial negative IoC check on `m07-post-remediation-verify.pcap` (`39` frames):**
+
+   ```bash
+   tshark -r public/pcaps/m07-remediation/m07-post-remediation-verify.pcap \
+     -Y "ip.addr == 10.10.10.66 || ip.addr == 203.0.113.45 || ip.addr == 198.51.100.77" | wc -l
+   tshark -r public/pcaps/m07-remediation/m07-post-remediation-verify.pcap \
+     -Y "eth.addr == 02:00:66:00:00:66" | wc -l
+   ```
+
+</Steps>
+
+---
+
+## Tier 2 — Applied Analysis (Independent)
+
+Reconstruct a complete **Incident Triage Report** from `m07-incident-triage-mixed.pcap`:
+
+1. **Catalogue the Healthy Baseline Traffic (Frames 1–43):**
+   - List every legitimate flow by `(protocol, src -> dst, port, frame range)` so your containment plan will preserve them.
+
+<details>
+  <summary>Hint — Inspect Frames 1–43 by protocol</summary>
+
+Check `tshark -r public/pcaps/m07-remediation/m07-incident-triage-mixed.pcap -Y "frame.number <= 43"` or filter individually for `dns`, `http`, `tls`, `ntp`, and `ssh`.
+
+</details>
+
+2. **Profile Threat (a) — Rogue LAN Host & L2 Hijack:**
+   - What IP and MAC belong to the rogue LAN host?
+   - Which frames prove ARP spoofing, and which frames prove victim `ws1` (`10.10.10.11`) had outbound SYNs hijacked to the attacker's MAC?
+   - What internal scan did the rogue host run, and which ports on `10.10.20.20` responded `SYN, ACK`?
+
+<details>
+  <summary>Hint — Correlate Frames 44–64</summary>
+
+Filter `arp`, `eth.dst == 02:00:66:00:00:66 && ip.src == 10.10.10.11`, and `ip.addr == 10.10.10.66 && tcp`.
+
+</details>
+
+3. **Profile Threat (b) — External Reconnaissance:**
+   - Identify the external scanner IP, both scan techniques used (give exact frame numbers and TCP flags), and which ports responded `SYN, ACK` vs. `RST, ACK` vs. silent drop.
+
+<details>
+  <summary>Hint — Filter by ip.addr == 203.0.113.45</summary>
+
+Compare `tcp.flags == 0x029` (Xmas) against `ip.src == 203.0.113.45 && tcp.flags.syn == 1 && tcp.flags.ack == 0` (SYN).
+
+</details>
+
+4. **Profile Threat (c) — Compromised Internal Host (`ws3`):**
+   - Identify the compromised host's IP/MAC, its DNS exfiltration domain and record type, and its HTTP C2 server IP:port, URI, and exact beaconing interval (`Δt`).
+
+<details>
+  <summary>Hint — Filter for exfil.example.net and GET /checkin</summary>
+
+Run `tshark` on `dns.qry.name contains "exfil.example.net"` and `'http.request.method == "GET" && http.request.uri contains "/checkin"'` with `-e frame.number -e frame.time_relative -e ip.src -e ip.dst -e tcp.dstport -e http.request.uri`.
+
+</details>
+
+---
+
+## Tier 3 — Deep-Dive Stretch
+
+1. **Author Minimal, Non-Disruptive Containment Rules:**
+   - Write both a **Linux `nftables` `forward` chain** (with default `drop`) and a **Cisco IOS-style `WAN_IN` + `VLAN10_CONTAIN_IN` ACL pair** (plus L2 DAI/port-shutdown steps) that:
+     - Neutralize Threat (a) (`10.10.10.66` / `02:00:66:00:00:66`), Threat (b) (`203.0.113.45`), and Threat (c) (`10.10.10.13` / `198.51.100.77` / `exfil.example.net`).
+     - Explicitly **preserve** `ws1`/`ws2` DNS, NTP, HTTP/HTTPS, and `admin` (`10.10.99.10`) SSH to `10.10.20.20:22`.
+
+<details>
+  <summary>Hint — Check rule ordering and interface direction</summary>
+
+Put explicit IoC `drop`/`deny` rules at the top before `accept`/`permit` rules, use `ct state established,related accept` in `nftables`, and apply `VLAN10_CONTAIN_IN` inbound on VLAN 10 so VLAN 99 Admin SSH is untouched.
+
+</details>
+
+2. **Full Post-Remediation Audit (`m07-post-remediation-verify.pcap`):**
+   - Prove with exact `tshark` counts that **all** residual IoCs (`10.10.10.66`, `203.0.113.45`, `198.51.100.77`, `02:00:66:00:00:66`, `exfil`) are `0`, that Frame 1 restores `10.10.10.1`'s true MAC (`02:00:10:00:00:01`), and that DNS, HTTP, TLS, NTP, and Admin SSH (`55922 -> 22`) all complete cleanly.
+
+<details>
+  <summary>Hint — Verify both Frame 1 ARP and healthy L7 protocols</summary>
+
+Check `arp` (`1` frame), `dns` (`4`), `http` (`2`), `tls` (`3`), `ntp` (`2`), and `ssh` (`2`).
+
+</details>
+
+Instructors have complete verified command outputs, conversation tables, and full containment scripts in the [Module 7 Instructor Guide →](/instructor/m07-guide/).

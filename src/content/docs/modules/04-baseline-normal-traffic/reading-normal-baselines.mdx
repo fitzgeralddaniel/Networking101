@@ -1,0 +1,102 @@
+---
+title: '4.1 Reading Normal LAN Baselines'
+description: Baseline metrics using tshark -z statistics, TCP completion symmetry, normal NXDOMAIN typos, unicast ARP/DHCP renewals, TTL invariants, and interactive filter testing.
+sidebar:
+  order: 2
+---
+
+import { Aside } from '@astrojs/starlight/components';
+import FilterSandbox from '../../../../components/widgets/FilterSandbox.astro';
+import KnowledgeCheck from '../../../../components/KnowledgeCheck.astro';
+
+When triaging a live incident in Modules 6 and 7, your fastest weapon is knowing which signals **belong** in a healthy enterprise LAN (`10.10.10.0/24` workstations, `10.10.20.0/24` servers, `10.10.99.0/24` admin VLAN) and which metrics indicate compromise. We establish these metrics directly on `m04-baseline-normal-lan.pcap` (`72` frames spanning `52.54 s`, `5,485 B`).
+
+---
+
+## 1. Macro Telemetry with `tshark -z`
+
+Before reading packet-by-packet, run `tshark`'s built-in `-q -z` summary taps to capture the capture's macro shape:
+
+| Command                            | Baseline Output in `m04-baseline-normal-lan.pcap`                                                                                                    | Diagnostic Signal                                                                                                |
+| :--------------------------------- | :--------------------------------------------------------------------------------------------------------------------------------------------------- | :--------------------------------------------------------------------------------------------------------------- |
+| `tshark -r ... -q -z io,phs`       | `72` frames (`5,485 B`): `tcp` `48`, `udp` `18` (`dns` `10`, `ntp` `6`, `dhcp` `2`), `arp` `4`, `icmp` `2`                                           | Healthy client-server LAN: TCP dominates frame count (`66.7%`), control traffic (`ARP/ICMP`) is sparse (`8.3%`). |
+| `tshark -r ... -q -z endpoints,ip` | Top talker: `10.10.20.20` (`srv_web`, `37` pkts), followed by `10.10.10.12` (`21`), `10.10.10.13` (`19`), `10.10.20.53` (`16`), `10.10.10.11` (`15`) | Traffic concentrates on internal server `srv_web` and DNS/NTP/DHCP server `srv_dns`, not external unknown IPs.   |
+| `tshark -r ... -q -z conv,tcp`     | `4` flows (`80`, `443` × 2, `22`), durations `22–27 ms`, each `11` or `13` frames                                                                    | Every TCP conversation completes cleanly with `FIN` teardown (`SYN == 4`, `SYN+ACK == 4`, `RST == 0`).           |
+
+---
+
+## 2. Five Normal Behaviors Analysts Mistake for Attacks
+
+1. **Isolated `DNS NXDOMAIN` (`RCODE = 3`) Followed by Correction:**
+   - At `t = 10.993 s` (Frames `18–19`), `10.10.10.12` queries `cdm.example.net` and receives `NXDOMAIN`. `1.105 s` later (Frames `20–21`), it queries `cdn.example.net`, gets `192.0.2.50`, and immediately opens TLS `443` with `SNI = cdn.example.net`.
+   - **Baseline rule:** Human typos produce isolated `NXDOMAIN`s followed by valid resolution. Malicious DGA/DNS tunneling produces dozens of pseudorandom `NXDOMAIN` or `TXT` queries to a single apex domain with zero follow-on TCP connections.
+2. **Unicast `ARP Request` Neighbor Refresh (RFC 1122 / Linux `NUD_PROBE`):**
+   - Frame `1` is a broadcast ARP (`ff:ff:ff:ff:ff:ff`), whereas Frame `37` (`t = 26.944 s`) is a **unicast** ARP Request (`02:00:10:00:00:12 -> 02:00:10:00:00:01`) refreshing `10.10.10.1`. Modern OSes send unicast ARP probes before expiring cached gateway entries; unlike ARP spoofing, there are **no unsolicited `op=2` replies** and **no duplicate IP-to-MAC mappings**.
+3. **Unicast `DHCP Request / ACK` Renewal (`RENEWING`):**
+   - Frames `35–36` (`t = 20.438 s`) show `10.10.10.12 -> 10.10.20.53` (`UDP 68 -> 67`, `Request` then `ACK`) without `Discover`/`Offer`. Per **RFC 2131**, clients renew at `T1` (`50%` of lease) via **unicast** directly to the server ID.
+4. **Periodic `NTPv4` Polling (`UDP 123`):**
+   - Three workstations sync time (`Mode 3 -> Mode 4`, `90 B` pairs) to either internal `10.10.20.53` (`stratum = 2`) or external `192.0.2.123` (`stratum = 1`). Fixed `90 B` `1`-RTT UDP pairs at low cadence are normal—unlike periodic C2 beaconing over HTTP/HTTPS or raw TCP.
+5. **Authorized VLAN 99 Administrative `SSH` (`TCP 22`):**
+   - Frames `56–68` show `10.10.99.10` (`admin` VLAN) running an ICMP health check followed by `SSH` to `10.10.20.20:22`. Baseline policy allows `10.10.99.0/24 -> 10.10.20.20:22`, whereas `SSH` from workstation VLAN `10.10.10.0/24` would violate policy.
+
+---
+
+## 3. L3 TTL Invariants & DNS ↔ TLS Correlation
+
+- **Internal cross-VLAN traffic:** `ws1`/`ws2`/`ws3`/`admin` send with `TTL = 64`; replies from `srv_web` / `srv_dns` (across `1` router hop) arrive with **`TTL = 63`**.
+- **External WAN traffic:** Replies from `192.0.2.50` (CDN) and `192.0.2.123` (external Stratum-1 NTP) arrive with **`TTL = 56`** (`8` hops from `64`), matching `ip.ttl < 60` (`7` frames). Sudden shifts in a peer's observed `TTL` can indicate asymmetric routing or off-path spoofing.
+
+---
+
+## 4. Interactive Baseline Filter Sandbox
+
+Test `tshark` display filters and `tcpdump` BPF expressions live against the Module 4 baseline dataset:
+
+<FilterSandbox defaultDataset="baseline" title="Module 4 Baseline Filter Sandbox" />
+
+---
+
+<KnowledgeCheck
+  title="Check Your Understanding: Normal LAN Baselines"
+  questions={[
+    {
+      prompt:
+        'Which TCP flag ratio in tshark indicates healthy connection completion across all 4 flows in m04-baseline-normal-lan.pcap?',
+      options: [
+        '4 SYN, 0 SYN+ACK, 4 RST',
+        '4 SYN, 4 SYN+ACK, 0 RST, 8 FIN',
+        '4 SYN, 4 SYN+ACK, 4 RST, 0 FIN',
+        '12 SYN, 4 SYN+ACK, 0 RST',
+      ],
+      correctIndex: 1,
+      explanation:
+        'All 4 flows open symmetrically (4 SYN, 4 SYN+ACK), experience 0 resets (RST=0), and close cleanly in both directions (2 FINs per flow = 8 FINs).',
+    },
+    {
+      prompt:
+        'Why do Frames 35–36 of the baseline capture show DHCP Request/ACK between 10.10.10.12 and 10.10.20.53 over unicast instead of 255.255.255.255 broadcast?',
+      options: [
+        'The client is executing a rogue DHCP starvation attack',
+        'RFC 2131 specifies unicast DHCPREQUEST to the server IP during the T1 RENEWING state while the client still holds its valid lease',
+        'DHCP Offer packets are always unicast on VLAN 10',
+        'Broadcasts are blocked on UDP port 68',
+      ],
+      correctIndex: 1,
+      explanation:
+        'In RENEWING state (RFC 2131), a client with an active IP unicasts DHCPREQUEST directly to its DHCP server and receives unicast DHCPACK.',
+    },
+    {
+      prompt:
+        'In m04-baseline-normal-lan.pcap, why do packets from 192.0.2.50 and 192.0.2.123 arrive with ip.ttl == 56 while 10.10.20.20 arrives with ip.ttl == 63?',
+      options: [
+        'External hosts start with TTL=56 by default',
+        'External packets traversed 8 router hops from an initial TTL of 64, whereas internal VLAN 20 servers are only 1 router hop away',
+        'TCP sets TTL=56 and UDP sets TTL=63',
+        'Wireshark subtracts 8 from external IPv4 TTLs',
+      ],
+      correctIndex: 1,
+      explanation:
+        'Both servers start at TTL=64; 10.10.20.20 crosses 1 router hop (63), while external 192.0.2.x hosts cross 8 hops (56).',
+    },
+  ]}
+/>

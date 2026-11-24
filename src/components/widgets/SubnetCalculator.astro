@@ -1,0 +1,921 @@
+---
+interface Props {
+  initialCidr?: string;
+  initialTab?: 'analyzer' | 'vlsm' | 'practice';
+}
+
+const { initialCidr = '192.168.1.50/24', initialTab = 'analyzer' } = Astro.props;
+---
+
+<section
+  class="n101-widget n101-sc"
+  data-widget="subnet-calculator"
+  data-initial-cidr={initialCidr}
+  data-initial-tab={initialTab}
+  aria-label="Interactive IPv4 CIDR, VLSM, and Practice Subnet Calculator"
+>
+  <header class="n101-sc-head">
+    <div>
+      <h3>IPv4 CIDR &amp; VLSM Subnet Calculator</h3>
+      <p class="n101-sc-sub">
+        Explore 32-bit network/host boundaries, wildcard ACL masks, RFC 3021 /31 edge cases, VLSM
+        planning, and graded subnetting drills.
+      </p>
+    </div>
+    <div class="n101-sc-mode-tabs" role="tablist" aria-label="Calculator Mode">
+      <button
+        type="button"
+        role="tab"
+        class="n101-btn"
+        data-sc-mode="analyzer"
+        aria-pressed={initialTab === 'analyzer' ? 'true' : 'false'}
+      >
+        CIDR Analyzer
+      </button>
+      <button
+        type="button"
+        role="tab"
+        class="n101-btn"
+        data-sc-mode="vlsm"
+        aria-pressed={initialTab === 'vlsm' ? 'true' : 'false'}
+      >
+        VLSM Planner
+      </button>
+      <button
+        type="button"
+        role="tab"
+        class="n101-btn"
+        data-sc-mode="practice"
+        aria-pressed={initialTab === 'practice' ? 'true' : 'false'}
+      >
+        Graded Practice
+      </button>
+    </div>
+  </header>
+
+  <!-- Panel 1: CIDR Analyzer -->
+  <div data-sc-panel="analyzer" hidden={initialTab !== 'analyzer'}>
+    <div class="n101-sc-input-row">
+      <label class="n101-sc-cidr-label">
+        <span>IPv4 / Prefix (CIDR)</span>
+        <input
+          type="text"
+          class="n101-mono n101-sc-input"
+          value={initialCidr}
+          placeholder="192.168.1.50/24"
+          data-sc-cidr-input
+        />
+      </label>
+
+      <label class="n101-sc-slider-label">
+        <span>
+          Prefix Length:{' '}
+          <strong class="n101-mono" data-sc-prefix-readout>
+            /24
+          </strong>
+        </span>
+        <input type="range" min="0" max="32" value="24" data-sc-prefix-slider />
+      </label>
+    </div>
+
+    <div class="n101-sc-presets">
+      <span class="n101-sc-preset-lbl">Prefix Presets:</span>
+      <button type="button" class="n101-btn" data-sc-prefix-preset="24">
+        /24
+      </button>
+      <button type="button" class="n101-btn" data-sc-prefix-preset="26">
+        /26
+      </button>
+      <button type="button" class="n101-btn" data-sc-prefix-preset="30">
+        /30
+      </button>
+      <button type="button" class="n101-btn" data-sc-prefix-preset="31">
+        /31 (RFC 3021)
+      </button>
+      <button type="button" class="n101-btn" data-sc-prefix-preset="32">
+        /32 (Host)
+      </button>
+      <button type="button" class="n101-btn" data-sc-cidr-preset="10.0.0.1/8">
+        10.0.0.1/8
+      </button>
+      <button type="button" class="n101-btn" data-sc-cidr-preset="100.64.5.1/10">
+        100.64.5.1/10
+      </button>
+      <button type="button" class="n101-btn" data-sc-cidr-preset="169.254.1.20/16">
+        169.254.1.20/16
+      </button>
+      <button type="button" class="n101-btn" data-sc-cidr-preset="0.0.0.0/0">
+        0.0.0.0/0
+      </button>
+    </div>
+
+    <p class="n101-sc-error" hidden data-sc-error role="alert"></p>
+
+    <div class="n101-sc-results" data-sc-results>
+      <div class="n101-sc-stat">
+        <span>Network Address</span>
+        <strong class="n101-mono" data-sc-out="network">
+          -
+        </strong>
+      </div>
+      <div class="n101-sc-stat">
+        <span>Broadcast Address</span>
+        <strong class="n101-mono" data-sc-out="broadcast">
+          -
+        </strong>
+      </div>
+      <div class="n101-sc-stat">
+        <span>Subnet Mask</span>
+        <strong class="n101-mono" data-sc-out="netmask">
+          -
+        </strong>
+      </div>
+      <div class="n101-sc-stat">
+        <span>Wildcard Mask (ACL)</span>
+        <strong class="n101-mono" data-sc-out="wildcard">
+          -
+        </strong>
+      </div>
+      <div class="n101-sc-stat">
+        <span>Total / Usable Hosts</span>
+        <strong class="n101-mono" data-sc-out="hosts">
+          -
+        </strong>
+      </div>
+      <div class="n101-sc-stat">
+        <span>Usable Host Range</span>
+        <strong class="n101-mono" data-sc-out="range">
+          -
+        </strong>
+      </div>
+    </div>
+
+    <div class="n101-sc-rfc-box">
+      <span class="n101-badge" data-sc-out="rfcClass">
+        -
+      </span>
+      <span data-sc-out="rfcNote">-</span>
+    </div>
+
+    <div class="n101-sc-binary-wrap">
+      <div class="n101-sc-binary-head">
+        <span>32-Bit Network vs. Host Boundary</span>
+        <span class="n101-mono" data-sc-out="boundary">
+          Boundary: bit 24
+        </span>
+      </div>
+      <div class="n101-sc-octets" data-sc-binary-grid></div>
+      <div class="n101-sc-legend">
+        <span>
+          <i class="n101-sc-swatch is-net"></i> Network bits
+        </span>
+        <span>
+          <i class="n101-sc-swatch is-host"></i> Host bits
+        </span>
+      </div>
+    </div>
+  </div>
+
+  <!-- Panel 2: VLSM Planner -->
+  <div data-sc-panel="vlsm" hidden={initialTab !== 'vlsm'}>
+    <div class="n101-sc-vlsm-top">
+      <label class="n101-sc-cidr-label">
+        <span>Base CIDR Block</span>
+        <input
+          type="text"
+          class="n101-mono n101-sc-input"
+          value="192.168.10.0/24"
+          data-sc-vlsm-base
+        />
+      </label>
+      <label class="n101-sc-check">
+        <input type="checkbox" data-sc-vlsm-rfc3021 />
+        <span>Allow RFC 3021 /31 &amp; /32</span>
+      </label>
+      <button type="button" class="n101-btn" data-sc-vlsm-add>
+        + Add Subnet
+      </button>
+    </div>
+
+    <div class="n101-sc-vlsm-reqs" data-sc-vlsm-reqs></div>
+    <p class="n101-sc-error" hidden data-sc-vlsm-error role="alert"></p>
+    <div class="n101-sc-vlsm-summary n101-mono" data-sc-vlsm-summary></div>
+    <div class="n101-sc-vlsm-table-wrap">
+      <table class="n101-sc-table">
+        <thead>
+          <tr>
+            <th>Subnet</th>
+            <th>Req</th>
+            <th>Allocated CIDR</th>
+            <th>Usable Range</th>
+            <th>Mask / Wildcard</th>
+            <th>Usable</th>
+          </tr>
+        </thead>
+        <tbody data-sc-vlsm-tbody></tbody>
+      </table>
+    </div>
+  </div>
+
+  <!-- Panel 3: Graded Practice Mode -->
+  <div data-sc-panel="practice" hidden={initialTab !== 'practice'}>
+    <div class="n101-sc-practice-bar">
+      <div class="n101-sc-tier-btns" role="group" aria-label="Practice Difficulty Tier">
+        <button type="button" class="n101-btn" data-sc-tier="1" aria-pressed="true">
+          Tier 1: Foundations
+        </button>
+        <button type="button" class="n101-btn" data-sc-tier="2" aria-pressed="false">
+          Tier 2: Cross-Octet &amp; RFC 3021
+        </button>
+        <button type="button" class="n101-btn" data-sc-tier="3" aria-pressed="false">
+          Tier 3: VLSM
+        </button>
+      </div>
+      <span class="n101-badge n101-mono" data-sc-score>
+        Score: 0 / 0
+      </span>
+    </div>
+
+    <div class="n101-sc-qbox">
+      <p class="n101-sc-qprompt" data-sc-qprompt></p>
+      <div class="n101-sc-qform">
+        <input
+          type="text"
+          class="n101-mono n101-sc-input"
+          placeholder="Type answer..."
+          data-sc-qinput
+        />
+        <button type="button" class="n101-btn n101-btn-primary" data-sc-qcheck>
+          Check Answer
+        </button>
+        <button type="button" class="n101-btn" data-sc-qhint-btn>
+          Show Hint
+        </button>
+        <button type="button" class="n101-btn" data-sc-qnext>
+          Next Question
+        </button>
+      </div>
+      <p class="n101-sc-qhint" hidden data-sc-qhint></p>
+      <p class="n101-sc-qfeedback" hidden data-sc-qfeedback></p>
+    </div>
+  </div>
+</section>
+
+<script>
+  import {
+    allocateVlsm,
+    analyzeCidr,
+    checkPracticeAnswer,
+    generatePracticeQuestion,
+    type PracticeTier,
+    type SubnetPracticeQuestion,
+    type VlsmRequirement,
+  } from '../../lib/networking/subnetting';
+
+  document.querySelectorAll<HTMLElement>('[data-widget="subnet-calculator"]').forEach((root) => {
+    if (root.dataset.initialized === 'true') return;
+    root.dataset.initialized = 'true';
+
+    // Tab switching
+    const modeBtns = Array.from(root.querySelectorAll<HTMLButtonElement>('[data-sc-mode]'));
+    const panels = Array.from(root.querySelectorAll<HTMLElement>('[data-sc-panel]'));
+    const setMode = (mode: string) => {
+      modeBtns.forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.scMode === mode)));
+      panels.forEach((p) => {
+        p.hidden = p.dataset.scPanel !== mode;
+      });
+    };
+    modeBtns.forEach((btn) => {
+      btn.addEventListener('click', () => {
+        if (btn.dataset.scMode) setMode(btn.dataset.scMode);
+      });
+    });
+
+    // CIDR Analyzer
+    const cidrInput = root.querySelector<HTMLInputElement>('[data-sc-cidr-input]');
+    const prefixSlider = root.querySelector<HTMLInputElement>('[data-sc-prefix-slider]');
+    const prefixReadout = root.querySelector<HTMLElement>('[data-sc-prefix-readout]');
+    const errorEl = root.querySelector<HTMLElement>('[data-sc-error]');
+    const binaryGridEl = root.querySelector<HTMLElement>('[data-sc-binary-grid]');
+
+    const outEl = (name: string) => root.querySelector<HTMLElement>(`[data-sc-out="${name}"]`);
+
+    const renderCidr = (raw: string) => {
+      try {
+        const res = analyzeCidr(raw);
+        if (errorEl) {
+          errorEl.hidden = true;
+          errorEl.textContent = '';
+        }
+        if (prefixSlider) prefixSlider.value = String(res.prefixLength);
+        if (prefixReadout) prefixReadout.textContent = `/${res.prefixLength}`;
+
+        const netEl = outEl('network');
+        const bcastEl = outEl('broadcast');
+        const maskEl = outEl('netmask');
+        const wildEl = outEl('wildcard');
+        const hostsEl = outEl('hosts');
+        const rangeEl = outEl('range');
+        const rfcClassEl = outEl('rfcClass');
+        const rfcNoteEl = outEl('rfcNote');
+        const boundaryEl = outEl('boundary');
+
+        if (netEl) netEl.textContent = `${res.networkAddress}/${res.prefixLength}`;
+        if (bcastEl) {
+          bcastEl.textContent = res.isPointToPoint
+            ? `${res.broadcastAddress} (P2P, no bcast)`
+            : res.isHostRoute
+              ? `${res.broadcastAddress} (Host route)`
+              : res.broadcastAddress;
+        }
+        if (maskEl) maskEl.textContent = res.netmask;
+        if (wildEl) wildEl.textContent = res.wildcardMask;
+        if (hostsEl) {
+          hostsEl.textContent = `${res.totalAddresses.toLocaleString()} / ${res.usableHostCount.toLocaleString()}`;
+        }
+        if (rangeEl) rangeEl.textContent = `${res.firstUsable} – ${res.lastUsable}`;
+        if (rfcClassEl) rfcClassEl.textContent = res.rfcClass;
+        if (rfcNoteEl) rfcNoteEl.textContent = res.rangeNote;
+        if (boundaryEl) {
+          boundaryEl.textContent = `Boundary: ${res.bitBoundaryIndex} network bits | ${32 - res.bitBoundaryIndex} host bits`;
+        }
+
+        if (binaryGridEl) {
+          binaryGridEl.replaceChildren();
+          res.binaryOctets.forEach((octet) => {
+            const octetCard = document.createElement('div');
+            octetCard.className = 'n101-sc-octet';
+
+            const octHead = document.createElement('div');
+            octHead.className = 'n101-sc-octet-head n101-mono';
+            octHead.textContent = `Octet ${octet.octetIndex + 1} (${octet.decimal})`;
+
+            const bitsRow = document.createElement('div');
+            bitsRow.className = 'n101-sc-bits-row';
+
+            for (let b = 0; b < 8; b++) {
+              const globalBit = octet.octetIndex * 8 + b;
+              const bitEl = document.createElement('span');
+              const isNet = globalBit < res.bitBoundaryIndex;
+              bitEl.className = `n101-sc-bit n101-mono ${isNet ? 'is-net' : 'is-host'}`;
+              if (globalBit === res.bitBoundaryIndex && res.bitBoundaryIndex > 0) {
+                bitEl.classList.add('is-boundary');
+              }
+              bitEl.textContent = octet.bits[b] ?? '0';
+              bitEl.title = `Bit ${globalBit + 1}: ${isNet ? 'Network' : 'Host'}`;
+              bitsRow.appendChild(bitEl);
+            }
+
+            octetCard.append(octHead, bitsRow);
+            binaryGridEl.appendChild(octetCard);
+          });
+        }
+      } catch (err) {
+        if (errorEl) {
+          errorEl.hidden = false;
+          errorEl.textContent = err instanceof Error ? err.message : 'Invalid CIDR input';
+        }
+      }
+    };
+
+    cidrInput?.addEventListener('input', () => {
+      renderCidr(cidrInput.value);
+    });
+
+    prefixSlider?.addEventListener('input', () => {
+      if (!cidrInput) return;
+      const ipPart = cidrInput.value.split('/')[0]?.trim() || '192.168.1.50';
+      const next = `${ipPart}/${prefixSlider.value}`;
+      cidrInput.value = next;
+      renderCidr(next);
+    });
+
+    root.querySelectorAll<HTMLButtonElement>('[data-sc-prefix-preset]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        if (!cidrInput) return;
+        const prefix = btn.dataset.scPrefixPreset ?? '24';
+        const ipPart = cidrInput.value.split('/')[0]?.trim() || '192.168.1.50';
+        const next = `${ipPart}/${prefix}`;
+        cidrInput.value = next;
+        renderCidr(next);
+      });
+    });
+
+    root.querySelectorAll<HTMLButtonElement>('[data-sc-cidr-preset]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        if (!cidrInput) return;
+        const next = btn.dataset.scCidrPreset ?? '192.168.1.50/24';
+        cidrInput.value = next;
+        renderCidr(next);
+      });
+    });
+
+    renderCidr(cidrInput?.value ?? '192.168.1.50/24');
+
+    // VLSM Planner
+    const vlsmBaseInput = root.querySelector<HTMLInputElement>('[data-sc-vlsm-base]');
+    const vlsmRfc3021 = root.querySelector<HTMLInputElement>('[data-sc-vlsm-rfc3021]');
+    const vlsmReqsEl = root.querySelector<HTMLElement>('[data-sc-vlsm-reqs]');
+    const vlsmErrEl = root.querySelector<HTMLElement>('[data-sc-vlsm-error]');
+    const vlsmSummaryEl = root.querySelector<HTMLElement>('[data-sc-vlsm-summary]');
+    const vlsmTbody = root.querySelector<HTMLElement>('[data-sc-vlsm-tbody]');
+
+    const vlsmItems: VlsmRequirement[] = [
+      { name: 'Engineering', hosts: 60 },
+      { name: 'Guest-WiFi', hosts: 25 },
+      { name: 'Ops-Mgmt', hosts: 12 },
+      { name: 'WAN-Link', hosts: 2 },
+    ];
+
+    const renderVlsmTable = () => {
+      if (!vlsmBaseInput || !vlsmTbody || !vlsmSummaryEl || !vlsmErrEl) return;
+      try {
+        const res = allocateVlsm(vlsmBaseInput.value, vlsmItems, {
+          allowRfc3021: Boolean(vlsmRfc3021?.checked),
+        });
+        vlsmErrEl.hidden = res.fits;
+        vlsmErrEl.textContent = res.error ?? '';
+
+        vlsmSummaryEl.textContent =
+          `Base: ${res.base.networkAddress}/${res.base.prefixLength} (${res.base.totalAddresses} IPs) | ` +
+          `Allocated: ${res.totalAllocatedAddresses} | Remaining: ${res.remainingAddresses} | ` +
+          `Utilization: ${res.utilizationPercent}%`;
+
+        vlsmTbody.replaceChildren();
+        res.allocations.forEach((alloc) => {
+          const tr = document.createElement('tr');
+          const cells = [
+            alloc.name,
+            String(alloc.requestedHosts),
+            alloc.cidr,
+            `${alloc.firstUsable} – ${alloc.lastUsable}`,
+            `${alloc.netmask} / ${alloc.wildcardMask}`,
+            String(alloc.usableHostCount),
+          ];
+          cells.forEach((val, idx) => {
+            const td = document.createElement('td');
+            if (idx >= 2) td.className = 'n101-mono';
+            td.textContent = val;
+            tr.appendChild(td);
+          });
+          vlsmTbody.appendChild(tr);
+        });
+      } catch (err) {
+        vlsmErrEl.hidden = false;
+        vlsmErrEl.textContent = err instanceof Error ? err.message : 'Invalid VLSM configuration';
+        vlsmTbody.replaceChildren();
+        vlsmSummaryEl.textContent = '';
+      }
+    };
+
+    const renderVlsmReqInputs = () => {
+      if (!vlsmReqsEl) return;
+      vlsmReqsEl.replaceChildren();
+      vlsmItems.forEach((item, idx) => {
+        const row = document.createElement('div');
+        row.className = 'n101-sc-vlsm-row';
+
+        const nameIn = document.createElement('input');
+        nameIn.type = 'text';
+        nameIn.value = item.name;
+        nameIn.className = 'n101-sc-input';
+        nameIn.ariaLabel = `Subnet ${idx + 1} name`;
+        nameIn.addEventListener('input', () => {
+          vlsmItems[idx].name = nameIn.value;
+          renderVlsmTable();
+        });
+
+        const hostsIn = document.createElement('input');
+        hostsIn.type = 'number';
+        hostsIn.min = '1';
+        hostsIn.max = '16777214';
+        hostsIn.value = String(item.hosts);
+        hostsIn.className = 'n101-mono n101-sc-input';
+        hostsIn.ariaLabel = `Subnet ${idx + 1} host count`;
+        hostsIn.addEventListener('input', () => {
+          const parsed = Number(hostsIn.value);
+          if (Number.isInteger(parsed) && parsed >= 1) {
+            vlsmItems[idx].hosts = parsed;
+            renderVlsmTable();
+          }
+        });
+
+        const removeBtn = document.createElement('button');
+        removeBtn.type = 'button';
+        removeBtn.className = 'n101-btn';
+        removeBtn.textContent = 'Remove';
+        removeBtn.disabled = vlsmItems.length <= 1;
+        removeBtn.addEventListener('click', () => {
+          vlsmItems.splice(idx, 1);
+          renderVlsmReqInputs();
+          renderVlsmTable();
+        });
+
+        row.append(nameIn, hostsIn, removeBtn);
+        vlsmReqsEl.appendChild(row);
+      });
+    };
+
+    root.querySelector<HTMLButtonElement>('[data-sc-vlsm-add]')?.addEventListener('click', () => {
+      vlsmItems.push({ name: `Subnet-${vlsmItems.length + 1}`, hosts: 14 });
+      renderVlsmReqInputs();
+      renderVlsmTable();
+    });
+    vlsmBaseInput?.addEventListener('input', renderVlsmTable);
+    vlsmRfc3021?.addEventListener('change', renderVlsmTable);
+
+    renderVlsmReqInputs();
+    renderVlsmTable();
+
+    // Graded Practice Mode
+    let activeTier: PracticeTier = 1;
+    let seed = 101;
+    let currentQ: SubnetPracticeQuestion = generatePracticeQuestion(activeTier, seed);
+    let answeredCorrect = 0;
+    let answeredTotal = 0;
+    let scoredCurrent = false;
+
+    const tierBtns = Array.from(root.querySelectorAll<HTMLButtonElement>('[data-sc-tier]'));
+    const scoreEl = root.querySelector<HTMLElement>('[data-sc-score]');
+    const qPromptEl = root.querySelector<HTMLElement>('[data-sc-qprompt]');
+    const qInput = root.querySelector<HTMLInputElement>('[data-sc-qinput]');
+    const qHintEl = root.querySelector<HTMLElement>('[data-sc-qhint]');
+    const qFeedbackEl = root.querySelector<HTMLElement>('[data-sc-qfeedback]');
+
+    const renderQuestion = () => {
+      scoredCurrent = false;
+      currentQ = generatePracticeQuestion(activeTier, seed);
+      if (qPromptEl) qPromptEl.textContent = currentQ.prompt;
+      if (qInput) {
+        qInput.value = '';
+        qInput.placeholder = currentQ.placeholder;
+      }
+      if (qHintEl) {
+        qHintEl.hidden = true;
+        qHintEl.textContent = currentQ.hint;
+      }
+      if (qFeedbackEl) {
+        qFeedbackEl.hidden = true;
+        qFeedbackEl.classList.remove('is-ok', 'is-err');
+        qFeedbackEl.textContent = '';
+      }
+    };
+
+    tierBtns.forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const tierNum = Number(btn.dataset.scTier ?? '1') as PracticeTier;
+        activeTier = tierNum;
+        tierBtns.forEach((b) =>
+          b.setAttribute('aria-pressed', String(Number(b.dataset.scTier) === activeTier)),
+        );
+        seed += 7;
+        renderQuestion();
+      });
+    });
+
+    root.querySelector<HTMLButtonElement>('[data-sc-qhint-btn]')?.addEventListener('click', () => {
+      if (qHintEl) qHintEl.hidden = false;
+    });
+
+    root.querySelector<HTMLButtonElement>('[data-sc-qcheck]')?.addEventListener('click', () => {
+      if (!qInput || !qFeedbackEl) return;
+      const result = checkPracticeAnswer(currentQ, qInput.value);
+      qFeedbackEl.hidden = false;
+      qFeedbackEl.classList.remove('is-ok', 'is-err');
+      qFeedbackEl.classList.add(result.correct ? 'is-ok' : 'is-err');
+      qFeedbackEl.textContent = result.feedback;
+
+      if (!scoredCurrent) {
+        scoredCurrent = true;
+        answeredTotal += 1;
+        if (result.correct) answeredCorrect += 1;
+        if (scoreEl) scoreEl.textContent = `Score: ${answeredCorrect} / ${answeredTotal}`;
+      }
+    });
+
+    root.querySelector<HTMLButtonElement>('[data-sc-qnext]')?.addEventListener('click', () => {
+      seed += 13;
+      renderQuestion();
+    });
+
+    renderQuestion();
+  });
+</script>
+
+<style>
+  .n101-sc-head {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: 0.75rem;
+    margin-bottom: 0.85rem;
+  }
+
+  .n101-sc-sub {
+    margin: 0.25rem 0 0;
+    color: var(--n101-muted);
+    font-size: 0.9rem;
+  }
+
+  .n101-sc-mode-tabs {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.4rem;
+  }
+
+  .n101-sc-input-row {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+    gap: 0.85rem;
+    margin-bottom: 0.75rem;
+  }
+
+  .n101-sc-cidr-label,
+  .n101-sc-slider-label {
+    display: flex;
+    flex-direction: column;
+    gap: 0.3rem;
+    font-size: 0.85rem;
+    font-weight: 600;
+  }
+
+  .n101-sc-input {
+    padding: 0.45rem 0.65rem;
+    border-radius: 0.4rem;
+    border: 1px solid var(--n101-border);
+    background: var(--n101-surface-alt);
+    color: var(--n101-text);
+    font-size: 0.92rem;
+  }
+
+  .n101-sc-presets {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.35rem;
+    margin-bottom: 0.85rem;
+  }
+
+  .n101-sc-preset-lbl {
+    font-size: 0.8rem;
+    color: var(--n101-muted);
+  }
+
+  .n101-sc-presets .n101-btn {
+    padding: 0.25rem 0.55rem;
+    font-size: 0.78rem;
+  }
+
+  .n101-sc-error {
+    padding: 0.55rem 0.75rem;
+    border-radius: 0.4rem;
+    border: 1px solid var(--n101-err);
+    background: var(--n101-err-bg);
+    color: var(--n101-err);
+    font-size: 0.86rem;
+    margin: 0.5rem 0;
+  }
+
+  .n101-sc-results {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(185px, 1fr));
+    gap: 0.6rem;
+    margin-bottom: 0.8rem;
+  }
+
+  .n101-sc-stat {
+    padding: 0.55rem 0.7rem;
+    border: 1px solid var(--n101-border);
+    border-radius: 0.45rem;
+    background: var(--n101-surface-alt);
+    display: flex;
+    flex-direction: column;
+    gap: 0.2rem;
+  }
+
+  .n101-sc-stat span {
+    font-size: 0.75rem;
+    color: var(--n101-muted);
+  }
+
+  .n101-sc-stat strong {
+    font-size: 0.88rem;
+    word-break: break-word;
+  }
+
+  .n101-sc-rfc-box {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.55rem;
+    padding: 0.6rem 0.75rem;
+    border-radius: 0.45rem;
+    border: 1px solid var(--n101-border);
+    background: var(--n101-surface-alt);
+    font-size: 0.86rem;
+    margin-bottom: 0.85rem;
+  }
+
+  .n101-sc-binary-wrap {
+    padding: 0.75rem;
+    border-radius: 0.5rem;
+    border: 1px solid var(--n101-border);
+    background: var(--n101-surface-alt);
+  }
+
+  .n101-sc-binary-head {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 0.5rem;
+    font-size: 0.82rem;
+    font-weight: 600;
+    margin-bottom: 0.6rem;
+  }
+
+  .n101-sc-octets {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+    gap: 0.6rem;
+  }
+
+  :global(.n101-sc-octet) {
+    border: 1px solid var(--n101-border);
+    border-radius: 0.4rem;
+    padding: 0.45rem;
+    background: var(--n101-surface);
+  }
+
+  :global(.n101-sc-octet-head) {
+    font-size: 0.72rem;
+    color: var(--n101-muted);
+    margin-bottom: 0.35rem;
+  }
+
+  :global(.n101-sc-bits-row) {
+    display: grid;
+    grid-template-columns: repeat(8, minmax(0, 1fr));
+    gap: 2px;
+  }
+
+  :global(.n101-sc-bit) {
+    text-align: center;
+    padding: 0.2rem 0;
+    border-radius: 0.2rem;
+    font-size: 0.8rem;
+    font-weight: 700;
+  }
+
+  :global(.n101-sc-bit.is-net) {
+    background: var(--n101-accent-low);
+    color: var(--n101-accent-high);
+  }
+
+  :global(.n101-sc-bit.is-host) {
+    background: var(--n101-ok-bg);
+    color: var(--n101-ok);
+  }
+
+  :global(.n101-sc-bit.is-boundary) {
+    border-left: 2px solid var(--n101-warn);
+  }
+
+  .n101-sc-legend {
+    display: flex;
+    gap: 1rem;
+    margin-top: 0.6rem;
+    font-size: 0.78rem;
+    color: var(--n101-muted);
+  }
+
+  .n101-sc-swatch {
+    display: inline-block;
+    width: 0.7rem;
+    height: 0.7rem;
+    border-radius: 0.15rem;
+    vertical-align: middle;
+    margin-right: 0.25rem;
+  }
+
+  .n101-sc-swatch.is-net {
+    background: var(--n101-accent-low);
+    border: 1px solid var(--n101-accent);
+  }
+
+  .n101-sc-swatch.is-host {
+    background: var(--n101-ok-bg);
+    border: 1px solid var(--n101-ok);
+  }
+
+  .n101-sc-vlsm-top {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    gap: 0.75rem;
+    margin-bottom: 0.75rem;
+  }
+
+  .n101-sc-check {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    font-size: 0.85rem;
+  }
+
+  .n101-sc-vlsm-reqs {
+    display: grid;
+    gap: 0.45rem;
+    margin-bottom: 0.75rem;
+  }
+
+  :global(.n101-sc-vlsm-row) {
+    display: grid;
+    grid-template-columns: 1.4fr 0.8fr auto;
+    gap: 0.5rem;
+    align-items: center;
+  }
+
+  .n101-sc-vlsm-summary {
+    font-size: 0.8rem;
+    padding: 0.5rem 0.65rem;
+    border-radius: 0.4rem;
+    border: 1px solid var(--n101-border);
+    background: var(--n101-surface-alt);
+    margin-bottom: 0.65rem;
+  }
+
+  .n101-sc-vlsm-table-wrap {
+    overflow-x: auto;
+  }
+
+  .n101-sc-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 0.82rem;
+  }
+
+  .n101-sc-table th,
+  .n101-sc-table td {
+    padding: 0.45rem 0.55rem;
+    border: 1px solid var(--n101-border);
+    text-align: left;
+  }
+
+  .n101-sc-practice-bar {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: center;
+    gap: 0.6rem;
+    margin-bottom: 0.85rem;
+  }
+
+  .n101-sc-tier-btns {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.35rem;
+  }
+
+  .n101-sc-qbox {
+    padding: 0.85rem;
+    border-radius: 0.5rem;
+    border: 1px solid var(--n101-border);
+    background: var(--n101-surface-alt);
+  }
+
+  .n101-sc-qprompt {
+    margin: 0 0 0.7rem;
+    font-weight: 600;
+  }
+
+  .n101-sc-qform {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.45rem;
+    align-items: center;
+  }
+
+  .n101-sc-qhint {
+    margin: 0.65rem 0 0;
+    font-size: 0.85rem;
+    color: var(--n101-muted);
+  }
+
+  .n101-sc-qfeedback {
+    margin: 0.65rem 0 0;
+    padding: 0.55rem 0.7rem;
+    border-radius: 0.4rem;
+    font-size: 0.86rem;
+  }
+
+  .n101-sc-qfeedback.is-ok {
+    background: var(--n101-ok-bg);
+    border-left: 3px solid var(--n101-ok);
+  }
+
+  .n101-sc-qfeedback.is-err {
+    background: var(--n101-err-bg);
+    border-left: 3px solid var(--n101-err);
+  }
+</style>

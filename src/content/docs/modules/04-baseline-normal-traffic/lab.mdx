@@ -1,0 +1,102 @@
+---
+title: 'Module 4 Lab: Baseline Characterization & Thresholds'
+description: Three-tier packet analysis lab computing protocol hierarchy, TCP flow symmetry, DNS/ARP/DHCP/NTP cadence, and TTL invariants on m04-baseline-normal-lan.pcap.
+sidebar:
+  order: 3
+---
+
+import { Aside, Steps } from '@astrojs/starlight/components';
+
+## Lab Capture & Objective
+
+Download or open the deterministic Module 4 capture:
+
+- **PCAP Download:** [`m04-baseline-normal-lan.pcap`](/pcaps/m04-baseline/m04-baseline-normal-lan.pcap) (`72` frames, `52.54 s`)
+- **Local CLI Path:** `public/pcaps/m04-baseline/m04-baseline-normal-lan.pcap`
+
+<Aside type="note" title="Spoiler Policy">
+**Tier 1** is guided. **Tier 2** and **Tier 3** provide progressive `<details>` hints only—full walkthroughs, `tshark -z` outputs, and detection threshold recommendations live in the [Module 4 Instructor Guide](/instructor/m04-guide/).
+</Aside>
+
+---
+
+## Tier 1 — Core Foundations (Guided)
+
+<Steps>
+
+1. **Generate the Protocol Hierarchy & Endpoint Inventory:**
+
+   ```bash
+   tshark -r public/pcaps/m04-baseline/m04-baseline-normal-lan.pcap -q -z io,phs
+   tshark -r public/pcaps/m04-baseline/m04-baseline-normal-lan.pcap -q -z endpoints,ip
+   ```
+
+   Record the total frame count (`72`), total bytes (`5,485`), TCP vs. UDP frame counts, and top IPv4 talker (`10.10.20.20`).
+
+2. **Audit TCP Connection Symmetry (`SYN`, `SYN+ACK`, `RST`):**
+
+   ```bash
+   tshark -r public/pcaps/m04-baseline/m04-baseline-normal-lan.pcap -q -z conv,tcp
+   tshark -r public/pcaps/m04-baseline/m04-baseline-normal-lan.pcap -Y "tcp.flags.syn == 1 && tcp.flags.ack == 0" -T fields -e frame.number -e ip.src -e ip.dst -e tcp.dstport
+   tshark -r public/pcaps/m04-baseline/m04-baseline-normal-lan.pcap -Y "tcp.flags.reset == 1"
+   ```
+
+   Verify `4` `SYN` frames, `4` `SYN+ACK` frames, and `0` `RST` frames across ports `80`, `443`, and `22`.
+
+3. **Audit All DNS Queries & Responses:**
+
+   ```bash
+   tshark -r public/pcaps/m04-baseline/m04-baseline-normal-lan.pcap \
+     -Y "dns" -T fields -E header=y \
+     -e frame.number -e ip.src -e dns.qry.name -e dns.flags.response -e dns.flags.rcode
+   ```
+
+   Confirm `10` DNS frames (`5` queries, `5` responses) and identify the single `NXDOMAIN` (`rcode = 3`).
+
+</Steps>
+
+---
+
+## Tier 2 — Applied Analysis (Independent)
+
+1. **DNS → TLS SNI Correlation:**
+   Correlate the DNS `NXDOMAIN` typo in Frame `18–19` with the immediately following DNS resolution and TLS `ClientHello` (`tls.handshake.extensions_server_name`). Which workstation resolved `cdn.example.net` and `docs.example.com`, and which destination IPs did each connect to on TCP `443`?
+2. **Unicast ARP Refresh & Unicast DHCP Renewal:**
+   - Filter for `arp` and compare Frame `1` vs. Frame `37` (`eth.dst`, `arp.opcode`, `frame.time_relative`). Why is Frame `37` unicast?
+   - Filter for `dhcp` and explain why Frames `35–36` use unicast IP addresses instead of `255.255.255.255`.
+3. **NTP Cadence & Stratum Inventory:**
+   Filter for `ntp` and list all `6` frames with their timestamps, client/server IPs, `ntp.flags.mode`, and `ntp.stratum`. Why do `10.10.10.11` and `10.10.10.13` see `stratum = 2` while `10.10.10.12` sees `stratum = 1`?
+
+<details>
+<summary>Hint 1 (Tier 2 — SNI, ARP, DHCP Fields)</summary>
+
+Run `tshark` with `-Y "tls.handshake.extensions_server_name" -T fields -e frame.number -e ip.src -e ip.dst -e tls.handshake.extensions_server_name`, `-Y "arp" -T fields -e frame.number -e frame.time_relative -e eth.dst -e arp.opcode`, and `-Y "dhcp" -T fields -e frame.number -e ip.src -e ip.dst -e dhcp.option.dhcp`.
+
+</details>
+
+<details>
+<summary>Hint 2 (Tier 2 — NTP Fields)</summary>
+
+Run `tshark -r public/pcaps/m04-baseline/m04-baseline-normal-lan.pcap -Y "ntp" -T fields -e frame.number -e frame.time_relative -e ip.src -e ip.dst -e ntp.flags.mode -e ntp.stratum`.
+
+</details>
+
+---
+
+## Tier 3 — Advanced / Deep-Dive Stretch
+
+1. **Separating Internal vs. External Flows by TTL:**
+   Write a `tshark` display filter using `ip.ttl < 60` on `m04-baseline-normal-lan.pcap`. How many frames match (`7`), which two source IPs do they come from, and how many router hops away are those external servers assuming initial `TTL = 64`?
+2. **BPF Equivalence Verification (`tcpdump`):**
+   Write two `tcpdump` BPF filters against `m04-baseline-normal-lan.pcap`:
+   - One matching all ARP and NTP frames (`arp or udp port 123` → `10` frames).
+   - One matching only the DHCP renewal (`udp port 67 or udp port 68` → `2` frames).
+3. **Designing Quantitative Anomaly Thresholds:**
+   Using this healthy baseline (`72` frames over `52.54 s`), propose concrete numeric alert thresholds for Module 6 detection across: (a) TCP `SYN : SYN+ACK` or `RST` ratio, (b) ARP reply-to-request ratio and MAC-per-IP count, (c) DNS `NXDOMAIN` rate per minute, and (d) authorized SSH source subnet (`10.10.99.0/24` vs. `10.10.10.0/24`).
+
+<details>
+<summary>Hint 1 (Tier 3 — TTL & Threshold Design)</summary>
+
+External servers `192.0.2.50` and `192.0.2.123` arrive with `ip.ttl == 56` (`64 - 56 = 8` hops). For anomaly thresholds, contrast `SYN=4 / RST=0` against a port scan (`RST >> SYN+ACK` or `SYN >> SYN+ACK`) and `1` isolated `NXDOMAIN` against sustained high-entropy DGA bursts.
+
+</details>

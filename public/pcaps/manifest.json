@@ -1,6 +1,6 @@
 {
   "generated_by": "labs/generate_all.py",
-  "capture_count": 1,
+  "capture_count": 13,
   "captures": [
     {
       "module": "01-packets-and-framing",
@@ -19,6 +19,226 @@
       ],
       "sha256": "82171194ba63f237c495dedd3e4ea9fd52b7279a3ed68e9cb86f54bc42de49bf",
       "bytes": 4857
+    },
+    {
+      "module": "02-ip-tcp-udp",
+      "path": "m02-ip-tcp-udp/m02-tcp-handshake-teardown.pcap",
+      "url": "/pcaps/m02-ip-tcp-udp/m02-tcp-handshake-teardown.pcap",
+      "packet_count": 13,
+      "description": "TCP 3-way handshake, exact RFC 9293 64B/128B SEQ/ACK data exchange, 4-way FIN teardown, and closed-port RST+ACK.",
+      "protocols": [
+        "Ethernet II",
+        "IPv4",
+        "TCP"
+      ],
+      "sha256": "f222e27456998618a9e44cb6ec1b181bd2e7906e0048576fc092a6fcc5d32664",
+      "bytes": 1126
+    },
+    {
+      "module": "02-ip-tcp-udp",
+      "path": "m02-ip-tcp-udp/m02-udp-vs-tcp-ttl.pcap",
+      "url": "/pcaps/m02-ip-tcp-udp/m02-udp-vs-tcp-ttl.pcap",
+      "packet_count": 13,
+      "description": "Connectionless UDP exchange vs stateful TCP flow, plus TTL=1 UDP probe triggering ICMP Time Exceeded (Type 11 Code 0).",
+      "protocols": [
+        "Ethernet II",
+        "IPv4",
+        "UDP",
+        "TCP",
+        "ICMP"
+      ],
+      "sha256": "45b8ef6445282d08b19f5090bc737f4abc77d72c03a48999e9be42c7f731df0d",
+      "bytes": 1062
+    },
+    {
+      "module": "03-protocols",
+      "path": "m03-protocols/m03-arp-dhcp-dns-icmp.pcap",
+      "url": "/pcaps/m03-protocols/m03-arp-dhcp-dns-icmp.pcap",
+      "packet_count": 16,
+      "description": "ARP resolution, 4-packet DHCP DORA lease, DNS A/AAAA/NXDOMAIN queries, and ICMP Echo + Host Unreachable (Type 3 Code 1).",
+      "protocols": [
+        "Ethernet II",
+        "ARP",
+        "IPv4",
+        "UDP",
+        "DHCP",
+        "DNS",
+        "ICMP"
+      ],
+      "sha256": "d87357aa36af30957bbd6fe745f785058a39b0b19e2050aceae530e7f75995d1",
+      "bytes": 2366
+    },
+    {
+      "module": "03-protocols",
+      "path": "m03-protocols/m03-http-tls-ssh-ntp.pcap",
+      "url": "/pcaps/m03-protocols/m03-http-tls-ssh-ntp.pcap",
+      "packet_count": 37,
+      "description": "HTTP/1.1 GET/200 OK, TLS ClientHello/ServerHello/ApplicationData, SSHv2 OpenSSH banner exchange, and NTPv4 client/server sync.",
+      "protocols": [
+        "Ethernet II",
+        "IPv4",
+        "TCP",
+        "UDP",
+        "HTTP",
+        "TLS",
+        "SSH",
+        "NTP"
+      ],
+      "sha256": "e53d8c385b4d50bf59cab7e776a1001775de4f7a0b35c567a399e1e5b8f11dfd",
+      "bytes": 3132
+    },
+    {
+      "module": "04-baseline",
+      "path": "m04-baseline/m04-baseline-normal-lan.pcap",
+      "url": "/pcaps/m04-baseline/m04-baseline-normal-lan.pcap",
+      "packet_count": 72,
+      "description": "Healthy ~52s enterprise LAN baseline across ARP, DHCP renewal, DNS, HTTP/TLS, NTP, ICMP, and admin SSH.",
+      "protocols": [
+        "Ethernet II",
+        "ARP",
+        "IPv4",
+        "UDP",
+        "TCP",
+        "DHCP",
+        "DNS",
+        "HTTP",
+        "TLS",
+        "SSH",
+        "NTP",
+        "ICMP"
+      ],
+      "sha256": "3d09344c34bb4cb452b8e41a4b790effe783006a96b34fa30de4dcc8d71ee0a9",
+      "bytes": 6661
+    },
+    {
+      "module": "05-routers-switches",
+      "path": "m05-routers-switches/m05-vlan-trunk-intervlan.pcap",
+      "url": "/pcaps/m05-routers-switches/m05-vlan-trunk-intervlan.pcap",
+      "packet_count": 49,
+      "description": "802.1Q trunk carrying VLAN 10/20/99, intra-VLAN switching vs inter-VLAN routing (MAC rewrite + TTL 64->63), and ACL-blocked VLAN 10->99 SSH SYN.",
+      "protocols": [
+        "Ethernet II",
+        "802.1Q",
+        "ARP",
+        "IPv4",
+        "ICMP",
+        "TCP",
+        "HTTP",
+        "SSH"
+      ],
+      "sha256": "ca72b0f311fd621d5769c52967c043406876ade1d07e593d0f82911f7fab5641",
+      "bytes": 4012
+    },
+    {
+      "module": "06-abnormal",
+      "path": "m06-abnormal/m06-port-scans.pcap",
+      "url": "/pcaps/m06-abnormal/m06-port-scans.pcap",
+      "packet_count": 57,
+      "description": "TCP SYN half-open (12 ports), FIN (6 ports), Xmas (6 ports), and UDP sweep with ICMP Port Unreachable (6 ports).",
+      "protocols": [
+        "Ethernet II",
+        "IPv4",
+        "TCP",
+        "UDP",
+        "ICMP"
+      ],
+      "sha256": "09356bb2339755a19346a13e1d14e6dc9e0e6ded9508cbb4cece241164994977",
+      "bytes": 4098
+    },
+    {
+      "module": "06-abnormal",
+      "path": "m06-abnormal/m06-arp-spoofing.pcap",
+      "url": "/pcaps/m06-abnormal/m06-arp-spoofing.pcap",
+      "packet_count": 13,
+      "description": "Legitimate ARP gateway binding followed by rogue ARP spoofing and victim L2 traffic hijacked to attacker MAC.",
+      "protocols": [
+        "Ethernet II",
+        "ARP",
+        "IPv4",
+        "UDP",
+        "DNS",
+        "TCP",
+        "HTTP",
+        "ICMP"
+      ],
+      "sha256": "77284918ba4a662b91b198d2913b7cbe03095f2c3278693e5ea623ddde56ac2c",
+      "bytes": 1049
+    },
+    {
+      "module": "06-abnormal",
+      "path": "m06-abnormal/m06-icmp-syn-floods.pcap",
+      "url": "/pcaps/m06-abnormal/m06-icmp-syn-floods.pcap",
+      "packet_count": 80,
+      "description": "Normal baseline contrasted with 30-packet ICMP Echo flood (incl. 1400B probes) and 40-packet spoofed-source TCP SYN flood.",
+      "protocols": [
+        "Ethernet II",
+        "IPv4",
+        "ICMP",
+        "TCP",
+        "HTTP"
+      ],
+      "sha256": "fad9921bb7ae9033adea60cf90bfb56ce5482f73956fc8a45e47b25808ed6aa5",
+      "bytes": 20575
+    },
+    {
+      "module": "06-abnormal",
+      "path": "m06-abnormal/m06-dns-tunneling-beaconing.pcap",
+      "url": "/pcaps/m06-abnormal/m06-dns-tunneling-beaconing.pcap",
+      "packet_count": 118,
+      "description": "High-entropy DNS tunneling (12 TXT/A queries), cleartext HTTP Basic Auth, 8 exact-5.0s C2 beacons, and 4 jittered C2 beacons.",
+      "protocols": [
+        "Ethernet II",
+        "IPv4",
+        "UDP",
+        "TCP",
+        "DNS",
+        "TLS",
+        "HTTP"
+      ],
+      "sha256": "2405c1cf9a7c7d6b77acab8d3f783cdc6941dfb5767178252e1f36638465c5c5",
+      "bytes": 12753
+    },
+    {
+      "module": "07-remediation",
+      "path": "m07-remediation/m07-incident-triage-mixed.pcap",
+      "url": "/pcaps/m07-remediation/m07-incident-triage-mixed.pcap",
+      "packet_count": 109,
+      "description": "Capstone incident triage mixing healthy VLAN 10/20/99 baseline with ARP spoofing, internal/external scans, DNS exfiltration, and HTTP C2 beacons.",
+      "protocols": [
+        "Ethernet II",
+        "ARP",
+        "IPv4",
+        "UDP",
+        "TCP",
+        "DNS",
+        "HTTP",
+        "TLS",
+        "NTP",
+        "SSH"
+      ],
+      "sha256": "7bf81b428eddcb967562a7edb87e374ca9649978a8364e064a8e255685c24dd9",
+      "bytes": 9376
+    },
+    {
+      "module": "07-remediation",
+      "path": "m07-remediation/m07-post-remediation-verify.pcap",
+      "url": "/pcaps/m07-remediation/m07-post-remediation-verify.pcap",
+      "packet_count": 39,
+      "description": "Post-remediation verification capture: clean ARP restoration, zero rogue/scan/C2/exfil hosts, healthy DNS/HTTP/TLS/NTP/SSH.",
+      "protocols": [
+        "Ethernet II",
+        "ARP",
+        "IPv4",
+        "UDP",
+        "TCP",
+        "DNS",
+        "HTTP",
+        "TLS",
+        "NTP",
+        "SSH"
+      ],
+      "sha256": "ef79e03da1c04a686675e6b7e539bc1b8e594b9f6b023bb0417488611aad9d07",
+      "bytes": 3317
     }
   ]
 }

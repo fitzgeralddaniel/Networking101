@@ -1,0 +1,239 @@
+{
+  "module": "06-abnormal-and-malicious-traffic",
+  "assertions": [
+    {
+      "id": "m06-scans-total",
+      "source_files": ["modules/06-abnormal-and-malicious-traffic/lab.mdx", "instructor/m06-guide.mdx"],
+      "pcap": "m06-abnormal/m06-port-scans.pcap",
+      "tool": "tshark",
+      "filter": "frame.number > 0",
+      "expected_count": 57
+    },
+    {
+      "id": "m06-scans-syn",
+      "source_files": ["modules/06-abnormal-and-malicious-traffic/lab.mdx", "instructor/m06-guide.mdx"],
+      "pcap": "m06-abnormal/m06-port-scans.pcap",
+      "tool": "tshark",
+      "filter": "tcp.flags.syn == 1 && tcp.flags.ack == 0",
+      "expected_count": 12
+    },
+    {
+      "id": "m06-scans-synack-open",
+      "source_files": ["modules/06-abnormal-and-malicious-traffic/lab.mdx", "instructor/m06-guide.mdx"],
+      "pcap": "m06-abnormal/m06-port-scans.pcap",
+      "tool": "tshark",
+      "filter": "tcp.flags.syn == 1 && tcp.flags.ack == 1",
+      "fields": ["frame.number", "tcp.srcport"],
+      "expected_count": 3,
+      "expected_rows": ["4|22", "11|80", "18|443"]
+    },
+    {
+      "id": "m06-scans-fin",
+      "source_files": ["modules/06-abnormal-and-malicious-traffic/lab.mdx", "instructor/m06-guide.mdx"],
+      "pcap": "m06-abnormal/m06-port-scans.pcap",
+      "tool": "tshark",
+      "filter": "tcp.flags == 0x001",
+      "expected_count": 6
+    },
+    {
+      "id": "m06-scans-xmas",
+      "source_files": ["modules/06-abnormal-and-malicious-traffic/lab.mdx", "instructor/m06-guide.mdx"],
+      "pcap": "m06-abnormal/m06-port-scans.pcap",
+      "tool": "tshark",
+      "filter": "tcp.flags == 0x029",
+      "expected_count": 6
+    },
+    {
+      "id": "m06-scans-rst-all",
+      "source_files": ["modules/06-abnormal-and-malicious-traffic/lab.mdx", "instructor/m06-guide.mdx"],
+      "pcap": "m06-abnormal/m06-port-scans.pcap",
+      "tool": "tshark",
+      "filter": "tcp.flags.reset == 1",
+      "expected_count": 18
+    },
+    {
+      "id": "m06-scans-udp-unreach",
+      "source_files": ["modules/06-abnormal-and-malicious-traffic/lab.mdx", "instructor/m06-guide.mdx"],
+      "pcap": "m06-abnormal/m06-port-scans.pcap",
+      "tool": "tshark",
+      "filter": "icmp.type == 3 && icmp.code == 3",
+      "expected_count": 6
+    },
+    {
+      "id": "m06-scans-rogue-inner-trap",
+      "source_files": ["modules/06-abnormal-and-malicious-traffic/lab.mdx", "instructor/m06-guide.mdx"],
+      "pcap": "m06-abnormal/m06-port-scans.pcap",
+      "tool": "tshark",
+      "filter": "ip.src == 10.10.10.66",
+      "expected_count": 18
+    },
+    {
+      "id": "m06-scans-rogue-no-icmp",
+      "source_files": ["modules/06-abnormal-and-malicious-traffic/lab.mdx", "instructor/m06-guide.mdx"],
+      "pcap": "m06-abnormal/m06-port-scans.pcap",
+      "tool": "tshark",
+      "filter": "ip.src == 10.10.10.66 && !icmp",
+      "expected_count": 12
+    },
+    {
+      "id": "m06-scans-bpf-xmas",
+      "source_files": ["modules/06-abnormal-and-malicious-traffic/lab.mdx", "instructor/m06-guide.mdx"],
+      "pcap": "m06-abnormal/m06-port-scans.pcap",
+      "tool": "tcpdump",
+      "filter": "tcp[tcpflags] == 0x29",
+      "expected_count": 6
+    },
+    {
+      "id": "m06-arp-total",
+      "source_files": ["modules/06-abnormal-and-malicious-traffic/lab.mdx", "instructor/m06-guide.mdx"],
+      "pcap": "m06-abnormal/m06-arp-spoofing.pcap",
+      "tool": "tshark",
+      "filter": "frame.number > 0",
+      "expected_count": 13
+    },
+    {
+      "id": "m06-arp-dup",
+      "source_files": ["modules/06-abnormal-and-malicious-traffic/lab.mdx", "instructor/m06-guide.mdx"],
+      "pcap": "m06-abnormal/m06-arp-spoofing.pcap",
+      "tool": "tshark",
+      "filter": "arp.duplicate-address-detected || arp.duplicate-address-frame",
+      "fields": ["frame.number", "arp.src.hw_mac", "arp.src.proto_ipv4"],
+      "expected_count": 3,
+      "expected_rows": [
+        "8|02:00:66:00:00:66|10.10.10.1",
+        "9|02:00:66:00:00:66|10.10.10.1",
+        "10|02:00:66:00:00:66|10.10.10.1"
+      ]
+    },
+    {
+      "id": "m06-arp-hijacked-dst",
+      "source_files": ["modules/06-abnormal-and-malicious-traffic/lab.mdx", "instructor/m06-guide.mdx"],
+      "pcap": "m06-abnormal/m06-arp-spoofing.pcap",
+      "tool": "tshark",
+      "filter": "eth.dst == 02:00:66:00:00:66",
+      "fields": ["frame.number", "ip.src", "ip.dst"],
+      "expected_count": 3,
+      "expected_rows": ["11|10.10.10.11|192.0.2.50", "12|10.10.10.11|192.0.2.50", "13|10.10.10.11|192.0.2.50"]
+    },
+    {
+      "id": "m06-arp-basic-auth",
+      "source_files": ["modules/06-abnormal-and-malicious-traffic/lab.mdx", "instructor/m06-guide.mdx"],
+      "pcap": "m06-abnormal/m06-arp-spoofing.pcap",
+      "tool": "tshark",
+      "filter": "http.authorization",
+      "fields": ["frame.number", "http.authorization"],
+      "expected_count": 1,
+      "expected_rows": ["11|Basic dXNlcjpwYXNz"]
+    },
+    {
+      "id": "m06-floods-total",
+      "source_files": ["modules/06-abnormal-and-malicious-traffic/lab.mdx", "instructor/m06-guide.mdx"],
+      "pcap": "m06-abnormal/m06-icmp-syn-floods.pcap",
+      "tool": "tshark",
+      "filter": "frame.number > 0",
+      "expected_count": 80
+    },
+    {
+      "id": "m06-floods-icmp-echo",
+      "source_files": ["modules/06-abnormal-and-malicious-traffic/lab.mdx", "instructor/m06-guide.mdx"],
+      "pcap": "m06-abnormal/m06-icmp-syn-floods.pcap",
+      "tool": "tshark",
+      "filter": "icmp.type == 8",
+      "expected_count": 31
+    },
+    {
+      "id": "m06-floods-icmp-oversized",
+      "source_files": ["modules/06-abnormal-and-malicious-traffic/lab.mdx", "instructor/m06-guide.mdx"],
+      "pcap": "m06-abnormal/m06-icmp-syn-floods.pcap",
+      "tool": "tshark",
+      "filter": "icmp && frame.len > 1000",
+      "expected_count": 10
+    },
+    {
+      "id": "m06-floods-syn",
+      "source_files": ["modules/06-abnormal-and-malicious-traffic/lab.mdx", "instructor/m06-guide.mdx"],
+      "pcap": "m06-abnormal/m06-icmp-syn-floods.pcap",
+      "tool": "tshark",
+      "filter": "tcp.flags.syn == 1 && tcp.flags.ack == 0",
+      "expected_count": 41
+    },
+    {
+      "id": "m06-floods-synack",
+      "source_files": ["modules/06-abnormal-and-malicious-traffic/lab.mdx", "instructor/m06-guide.mdx"],
+      "pcap": "m06-abnormal/m06-icmp-syn-floods.pcap",
+      "tool": "tshark",
+      "filter": "tcp.flags.syn == 1 && tcp.flags.ack == 1",
+      "expected_count": 1
+    },
+    {
+      "id": "m06-floods-spoof-subnet",
+      "source_files": ["modules/06-abnormal-and-malicious-traffic/lab.mdx", "instructor/m06-guide.mdx"],
+      "pcap": "m06-abnormal/m06-icmp-syn-floods.pcap",
+      "tool": "tshark",
+      "filter": "ip.src >= 198.51.100.0 && ip.src <= 198.51.100.255",
+      "expected_count": 40
+    },
+    {
+      "id": "m06-beacon-total",
+      "source_files": ["modules/06-abnormal-and-malicious-traffic/lab.mdx", "instructor/m06-guide.mdx"],
+      "pcap": "m06-abnormal/m06-dns-tunneling-beaconing.pcap",
+      "tool": "tshark",
+      "filter": "frame.number > 0",
+      "expected_count": 118
+    },
+    {
+      "id": "m06-beacon-txt-queries",
+      "source_files": ["modules/06-abnormal-and-malicious-traffic/lab.mdx", "instructor/m06-guide.mdx"],
+      "pcap": "m06-abnormal/m06-dns-tunneling-beaconing.pcap",
+      "tool": "tshark",
+      "filter": "dns.qry.type == 16 && dns.flags.response == 0",
+      "expected_count": 8
+    },
+    {
+      "id": "m06-beacon-tunnel-domain",
+      "source_files": ["modules/06-abnormal-and-malicious-traffic/lab.mdx", "instructor/m06-guide.mdx"],
+      "pcap": "m06-abnormal/m06-dns-tunneling-beaconing.pcap",
+      "tool": "tshark",
+      "filter": "dns.qry.name contains \"tunnel.example.net\"",
+      "expected_count": 24
+    },
+    {
+      "id": "m06-beacon-http-auth",
+      "source_files": ["modules/06-abnormal-and-malicious-traffic/lab.mdx", "instructor/m06-guide.mdx"],
+      "pcap": "m06-abnormal/m06-dns-tunneling-beaconing.pcap",
+      "tool": "tshark",
+      "filter": "http.authorization",
+      "fields": ["frame.number", "ip.src", "http.authorization"],
+      "expected_count": 1,
+      "expected_rows": ["18|10.10.10.12|Basic YWRtaW46U3VwZXJTZWNyZXQxMjM="]
+    },
+    {
+      "id": "m06-beacon-periodic-get",
+      "source_files": ["modules/06-abnormal-and-malicious-traffic/lab.mdx", "instructor/m06-guide.mdx"],
+      "pcap": "m06-abnormal/m06-dns-tunneling-beaconing.pcap",
+      "tool": "tshark",
+      "filter": "http.request.method == \"GET\" && http.request.uri contains \"/beacon\"",
+      "fields": ["frame.number", "frame.time_relative", "ip.src", "ip.dst", "tcp.dstport"],
+      "expected_count": 8,
+      "expected_rows": [
+        "50|4.149000000|10.10.10.13|198.51.100.77|8080",
+        "92|39.149000000|10.10.10.13|198.51.100.77|8080"
+      ]
+    },
+    {
+      "id": "m06-beacon-jittered-poll",
+      "source_files": ["modules/06-abnormal-and-malicious-traffic/lab.mdx", "instructor/m06-guide.mdx"],
+      "pcap": "m06-abnormal/m06-dns-tunneling-beaconing.pcap",
+      "tool": "tshark",
+      "filter": "http.request.method == \"GET\" && http.request.uri contains \"/poll\"",
+      "fields": ["frame.number", "frame.time_relative", "ip.src", "ip.dst", "tcp.dstport"],
+      "expected_count": 4,
+      "expected_rows": [
+        "98|46.376000000|10.10.10.66|198.51.100.77|8443",
+        "104|54.503000000|10.10.10.66|198.51.100.77|8443",
+        "110|61.930000000|10.10.10.66|198.51.100.77|8443",
+        "116|70.257000000|10.10.10.66|198.51.100.77|8443"
+      ]
+    }
+  ]
+}

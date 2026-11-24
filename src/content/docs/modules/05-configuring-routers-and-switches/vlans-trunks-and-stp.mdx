@@ -1,0 +1,248 @@
+---
+title: '5.1 VLANs, Trunks & Spanning Tree (STP / RSTP)'
+description: L2 CAM table mechanics, IEEE 802.1Q 4-byte VLAN tagging, native VLAN mismatches, and IEEE 802.1D/802.1w loop prevention across Linux and Cisco IOS-style CLI.
+sidebar:
+  order: 2
+---
+
+import { Aside, Tabs, TabItem } from '@astrojs/starlight/components';
+
+## 1. Layer 2 Forwarding: CAM Tables, Learning & Flooding
+
+A Layer 2 switch is an Ethernet frame forwarder operating on 48-bit MAC addresses (`IEEE 802.3` / `IEEE 802.1Q`). Unlike a legacy repeater hub (which shares a single collision domain and blindly repeats bits out every port), a switch treats **each port as an independent collision domain** and maintains a **Content Addressable Memory (CAM) table**—also called a **Forwarding Database (FDB)**—mapping `(VLAN ID, MAC address) -> ingress port` with an aging timer (commonly `300 s`).
+
+For every arriving frame on port `p` in VLAN `v`, the switch executes three deterministic steps:
+
+1. **Source Learning:** Record or refresh `(v, frame.src_mac) -> p` in the FDB.
+2. **Destination Lookup:** Search the FDB for `(v, frame.dst_mac)`:
+   - **Known Unicast Hit** (entry found on port `q ≠ p`): Forward the frame _only_ out port `q`.
+   - **Filtered** (entry found on port `q = p`): Drop silently (sender and receiver are on the same local segment).
+   - **Unknown Unicast / Broadcast (`ff:ff:ff:ff:ff:ff`) / Multicast:** **Flood** the frame out _all_ active ports in VLAN `v` except ingress port `p`.
+3. **Aging:** Evict entries not refreshed within the aging interval so moved hosts do not stay pinned to stale ports.
+
+Notice the scaling boundary: **a VLAN is a single Layer 2 broadcast domain**. Every ARP request (`ff:ff:ff:ff:ff:ff`), DHCP Discover, or unknown-unicast frame floods to every port in that VLAN. Dividing a switch into VLANs partitions one physical switch into multiple isolated broadcast domains.
+
+---
+
+## 2. IEEE 802.1Q VLAN Tagging & Trunks
+
+Without VLANs, separating User, Server, and Management subnets requires three separate physical switches and three uplinks to a router. **IEEE 802.1Q** solves this by inserting a **4-byte VLAN tag** between the Ethernet `Source MAC` and the original `EtherType` on **trunk links** (switch-to-switch or switch-to-router), while **access ports** carry untagged frames for a single VLAN.
+
+<div class="n101-diagram" role="img" aria-label="IEEE 802.1Q 4-byte tag inserted inside an Ethernet II frame">
+  <svg viewBox="0 0 860 220" xmlns="http://www.w3.org/2000/svg" font-family="var(--sl-font-mono)">
+    <text x="430" y="24" text-anchor="middle" fill="var(--n101-text)" font-size="14" font-weight="700">
+      IEEE 802.1Q Tagged Ethernet Frame (4-Byte Shim Inserted Before Inner EtherType)
+    </text>
+
+    {/* Outer Ethernet fields */}
+    <rect x="20" y="45" width="140" height="48" rx="4" fill="var(--n101-surface-alt)" stroke="var(--n101-border)" />
+    <text x="90" y="66" text-anchor="middle" fill="var(--n101-text)" font-size="12" font-weight="700">Dst MAC (6 B)</text>
+    <text x="90" y="83" text-anchor="middle" fill="var(--n101-muted)" font-size="10">02:00:10:00:00:01</text>
+
+    <rect x="164" y="45" width="140" height="48" rx="4" fill="var(--n101-surface-alt)" stroke="var(--n101-border)" />
+    <text x="234" y="66" text-anchor="middle" fill="var(--n101-text)" font-size="12" font-weight="700">Src MAC (6 B)</text>
+    <text x="234" y="83" text-anchor="middle" fill="var(--n101-muted)" font-size="10">02:00:10:00:00:11</text>
+
+    <rect x="308" y="45" width="210" height="48" rx="4" fill="var(--n101-accent-low)" stroke="var(--n101-accent)" stroke-width="2" />
+    <text x="413" y="66" text-anchor="middle" fill="var(--n101-accent-high)" font-size="12" font-weight="700">802.1Q Tag (4 B)</text>
+    <text x="413" y="83" text-anchor="middle" fill="var(--n101-text)" font-size="10">TPID 0x8100 + TCI (2 B)</text>
+
+    <rect x="522" y="45" width="110" height="48" rx="4" fill="var(--n101-surface-alt)" stroke="var(--n101-border)" />
+    <text x="577" y="66" text-anchor="middle" fill="var(--n101-text)" font-size="12" font-weight="700">EtherType (2 B)</text>
+    <text x="577" y="83" text-anchor="middle" fill="var(--n101-muted)" font-size="10">0x0800 (IPv4)</text>
+
+    <rect x="636" y="45" width="134" height="48" rx="4" fill="var(--n101-surface-alt)" stroke="var(--n101-border)" />
+    <text x="703" y="66" text-anchor="middle" fill="var(--n101-text)" font-size="12" font-weight="700">Payload</text>
+    <text x="703" y="83" text-anchor="middle" fill="var(--n101-muted)" font-size="10">46–1500 B</text>
+
+    <rect x="774" y="45" width="66" height="48" rx="4" fill="var(--n101-surface-alt)" stroke="var(--n101-border)" />
+    <text x="807" y="66" text-anchor="middle" fill="var(--n101-text)" font-size="12" font-weight="700">FCS</text>
+    <text x="807" y="83" text-anchor="middle" fill="var(--n101-muted)" font-size="10">4 B</text>
+
+    {/* Zoom lines */}
+    <line x1="308" y1="93" x2="120" y2="128" stroke="var(--n101-accent)" stroke-dasharray="4 3" />
+    <line x1="518" y1="93" x2="740" y2="128" stroke="var(--n101-accent)" stroke-dasharray="4 3" />
+
+    {/* 802.1Q Tag Breakdown */}
+    <rect x="120" y="130" width="240" height="58" rx="4" fill="var(--n101-surface-alt)" stroke="var(--n101-accent)" />
+    <text x="240" y="153" text-anchor="middle" fill="var(--n101-text)" font-size="12" font-weight="700">TPID (16 bits)</text>
+    <text x="240" y="172" text-anchor="middle" fill="var(--n101-accent-high)" font-size="11">0x8100 (802.1Q) | 0x88a8 (Q-in-Q)</text>
+
+    <rect x="364" y="130" width="90" height="58" rx="4" fill="var(--n101-surface-alt)" stroke="var(--n101-accent)" />
+    <text x="409" y="153" text-anchor="middle" fill="var(--n101-text)" font-size="12" font-weight="700">PCP (3b)</text>
+    <text x="409" y="172" text-anchor="middle" fill="var(--n101-muted)" font-size="10">802.1p CoS</text>
+
+    <rect x="458" y="130" width="76" height="58" rx="4" fill="var(--n101-surface-alt)" stroke="var(--n101-accent)" />
+    <text x="496" y="153" text-anchor="middle" fill="var(--n101-text)" font-size="12" font-weight="700">DEI (1b)</text>
+    <text x="496" y="172" text-anchor="middle" fill="var(--n101-muted)" font-size="10">Drop Elig.</text>
+
+    <rect x="538" y="130" width="202" height="58" rx="4" fill="var(--n101-ok-bg)" stroke="var(--n101-ok)" />
+    <text x="639" y="153" text-anchor="middle" fill="var(--n101-ok)" font-size="12" font-weight="700">VID (12 bits)</text>
+    <text x="639" y="172" text-anchor="middle" fill="var(--n101-text)" font-size="10">1..4094 (0 &amp; 4095 reserved)</text>
+
+    <text x="430" y="210" text-anchor="middle" fill="var(--n101-muted)" font-size="11">
+      Wire size increases by 4 bytes (1518 B untagged max -&gt; 1522 B tagged max; FCS is recomputed).
+    </text>
+
+  </svg>
+</div>
+
+### Key 802.1Q Engineering Details
+
+- **TPID (`0x8100`):** Tells the receiver's NIC/switch parser that the next 2 bytes are a **Tag Control Information (TCI)** header rather than the inner Layer 3 EtherType. (Service-provider **Q-in-Q** stacking per **IEEE 802.1ad** uses outer TPID `0x88a8`.)
+- **PCP (3 bits) & DEI (1 bit):** `PCP` encodes 8 Class-of-Service priorities (`0–7`, IEEE 802.1p); `DEI` (formerly `CFI`) marks frames eligible to be dropped first under congestion.
+- **VID (12 bits):** `2^12 = 4096` values. `0` means priority-tagged only (no VLAN ID), and `4095` (`0xfff`) is reserved by IEEE 802.1Q—leaving **4,094 usable VLANs (`1–4094`)**.
+- **Native / Untagged VLAN & Mismatch Hazard:** On an 802.1Q trunk, one VLAN may be designated as **native (untagged)**. If Switch A sets native VLAN 10 and Switch B sets native VLAN 99 on the same trunk cable, untagged frames from VLAN 10 leak directly into VLAN 99 without an L3 router or ACL ever inspecting them (**VLAN hopping / cross-VLAN leakage**). Best practice is to set an unused dedicated native VLAN or tag all frames (`tag-native` / no `untagged` VID on trunks).
+
+---
+
+## 3. Loop Prevention: Spanning Tree Protocol (STP & RSTP)
+
+Redundant switch uplinks are mandatory for availability, yet a physical triangle of L2 switches creates a **catastrophic failure mode**:
+
+1. **Broadcast Storms:** Because Ethernet headers have **no TTL field**, a single broadcast frame (`ff:ff:ff:ff:ff:ff`) circulates around the loop indefinitely, multiplying at every switch until 100% of link bandwidth and CPU is exhausted.
+2. **MAC/CAM Thrashing:** A frame from Host A arrives on two different trunk ports from opposite directions, causing the switch FDB to continuously overwrite `(VLAN, MAC_A)` between ports.
+
+**IEEE 802.1D (STP)** and its faster successor **IEEE 802.1w (RSTP)** solve this by electing a loop-free spanning tree overlaid on the physical topology, logically **blocking** redundant links while keeping them ready for failover.
+
+<div class="n101-diagram" role="img" aria-label="3-switch RSTP topology showing Root Bridge, Root Ports, Designated Ports, and Alternate Blocked Port">
+  <svg viewBox="0 0 820 270" xmlns="http://www.w3.org/2000/svg" font-family="var(--sl-font-mono)">
+    <text x="410" y="24" text-anchor="middle" fill="var(--n101-text)" font-size="14" font-weight="700">
+      RSTP (IEEE 802.1w) Loop Prevention Over a Redundant Switch Triangle
+    </text>
+
+    {/* Links */}
+    <line x1="355" y1="95" x2="195" y2="190" stroke="var(--n101-ok)" stroke-width="3" />
+    <line x1="465" y1="95" x2="625" y2="190" stroke="var(--n101-ok)" stroke-width="3" />
+    <line x1="250" y1="215" x2="570" y2="215" stroke="var(--n101-err)" stroke-width="3" stroke-dasharray="7 5" />
+
+    {/* Root Bridge */}
+    <rect x="305" y="42" width="210" height="62" rx="6" fill="var(--n101-accent-low)" stroke="var(--n101-accent)" stroke-width="2" />
+    <text x="410" y="66" text-anchor="middle" fill="var(--n101-accent-high)" font-size="13" font-weight="700">SW1 — Root Bridge</text>
+    <text x="410" y="84" text-anchor="middle" fill="var(--n101-text)" font-size="11">Priority 4096 | MAC ...00:01</text>
+    <text x="410" y="98" text-anchor="middle" fill="var(--n101-muted)" font-size="10">Lowest Bridge ID (BID)</text>
+
+    {/* SW2 */}
+    <rect x="70" y="182" width="180" height="64" rx="6" fill="var(--n101-surface-alt)" stroke="var(--n101-border)" stroke-width="1.5" />
+    <text x="160" y="206" text-anchor="middle" fill="var(--n101-text)" font-size="13" font-weight="700">SW2</text>
+    <text x="160" y="224" text-anchor="middle" fill="var(--n101-muted)" font-size="11">Priority 32768 | ...00:02</text>
+    <text x="160" y="238" text-anchor="middle" fill="var(--n101-muted)" font-size="10">Root Cost: 20,000 (1G)</text>
+
+    {/* SW3 */}
+    <rect x="570" y="182" width="180" height="64" rx="6" fill="var(--n101-surface-alt)" stroke="var(--n101-border)" stroke-width="1.5" />
+    <text x="660" y="206" text-anchor="middle" fill="var(--n101-text)" font-size="13" font-weight="700">SW3</text>
+    <text x="660" y="224" text-anchor="middle" fill="var(--n101-muted)" font-size="11">Priority 32768 | ...00:03</text>
+    <text x="660" y="238" text-anchor="middle" fill="var(--n101-muted)" font-size="10">Root Cost: 20,000 (1G)</text>
+
+    {/* Port Labels */}
+    <rect x="282" y="110" width="38" height="20" rx="3" fill="var(--n101-ok-bg)" stroke="var(--n101-ok)" />
+    <text x="301" y="124" text-anchor="middle" fill="var(--n101-ok)" font-size="11" font-weight="700">DP</text>
+
+    <rect x="500" y="110" width="38" height="20" rx="3" fill="var(--n101-ok-bg)" stroke="var(--n101-ok)" />
+    <text x="519" y="124" text-anchor="middle" fill="var(--n101-ok)" font-size="11" font-weight="700">DP</text>
+
+    <rect x="195" y="155" width="38" height="20" rx="3" fill="var(--n101-ok-bg)" stroke="var(--n101-ok)" />
+    <text x="214" y="169" text-anchor="middle" fill="var(--n101-ok)" font-size="11" font-weight="700">RP</text>
+
+    <rect x="587" y="155" width="38" height="20" rx="3" fill="var(--n101-ok-bg)" stroke="var(--n101-ok)" />
+    <text x="606" y="169" text-anchor="middle" fill="var(--n101-ok)" font-size="11" font-weight="700">RP</text>
+
+    <rect x="266" y="205" width="38" height="20" rx="3" fill="var(--n101-ok-bg)" stroke="var(--n101-ok)" />
+    <text x="285" y="219" text-anchor="middle" fill="var(--n101-ok)" font-size="11" font-weight="700">DP</text>
+
+    <rect x="492" y="205" width="66" height="20" rx="3" fill="var(--n101-err-bg)" stroke="var(--n101-err)" />
+    <text x="525" y="219" text-anchor="middle" fill="var(--n101-err)" font-size="11" font-weight="700">ALT/BLK</text>
+
+    <text x="410" y="256" text-anchor="middle" fill="var(--n101-muted)" font-size="11">
+      SW2 beats SW3 on SW2-SW3 link because SW2 has lower BID (...00:02 &lt; ...00:03), so SW3 blocks its port.
+    </text>
+
+  </svg>
+</div>
+
+### How STP/RSTP Converges
+
+1. **Root Bridge Election:** Switches exchange **BPDUs** (Bridge Protocol Data Units) containing an 8-byte **Bridge ID (BID)**: `[4-bit Priority (multiple of 4096) | 12-bit Extended System ID (VLAN) | 48-bit MAC]`. The switch with the **lowest BID** becomes the Root Bridge. _Operational rule:_ Never leave Root election to default priority `32768`, or the oldest switch with the lowest factory MAC becomes Root!
+2. **Root Port (RP) Selection:** Every non-root switch picks **one** Root Port with the lowest cumulative **Root Path Cost** back to the Root Bridge (using **IEEE 802.1w/802.1t** 32-bit costs: `10 Gbps = 2,000`, `1 Gbps = 20,000`, `100 Mbps = 200,000`). Ties break by: (1) lowest upstream sender BID, (2) lowest upstream port priority/ID, (3) lowest local port ID.
+3. **Designated Port (DP) & Blocked (Alternate) Ports:** On each shared link segment, the switch advertising the lowest Root Path Cost (or lowest BID on tie) becomes the **Designated Port (Forwarding)**; the other end transitions to **Alternate / Discarding** (RSTP 802.1w) so no loop closes.
+4. **Why RSTP (`802.1w`) Replaced Classic STP (`802.1D`):** Classic 802.1D waited through passive timers (`Max Age 20s + Listening 15s + Learning 15s = 50s` outage). RSTP collapses states to **Discarding, Learning, Forwarding** and uses an active **Proposal/Agreement** handshake on point-to-point links to converge in **sub-second (~tens of ms)** timescales.
+5. **Edge Ports (`PortFast`) + BPDU Guard:** Host access ports should never participate in switch-to-switch elections. Marking them as **edge (`PortFast`)** skips the delay so DHCP doesn't time out; enabling **BPDU Guard** immediately err-disables the port if someone plugs a rogue switch or loops a patch cable.
+
+---
+
+## 4. Multi-Platform CLI: VLANs, Trunks & STP
+
+Compare how the same L2 data-plane model maps onto vendor-neutral primitives, Linux `iproute2` VLAN-aware bridges, and Cisco IOS-style switches:
+
+<Tabs>
+  <TabItem label="Vendor-Neutral Concept">
+    - Create VLAN objects (`10`, `20`, `99`) in the switch database so frames tagged with those VIDs are accepted rather than silently dropped.
+    - Configure **access ports** to accept untagged ingress frames, classify them into a single PVID (e.g., `10`), and strip the 802.1Q tag on egress.
+    - Configure **trunk ports** with an explicit **allowed VLAN list** (`10,20,99`) to preserve 4-byte `0x8100` tags in both directions.
+    - Enable **RSTP (`802.1w`)** on all inter-switch trunks, set explicit Root Bridge priority (`4096`) on the core/distribution switch, and enable **Edge + BPDU Guard** on host ports.
+  </TabItem>
+  <TabItem label="Linux (iproute2 bridge)">
+    Modern Linux kernels (via `iproute2`) implement a native **VLAN-aware Layer 2 bridge** without needing separate legacy bridges per VLAN:
+
+    ```bash
+    # 1. Create a VLAN-aware L2 bridge (default_pvid 0 prevents accidental native VLAN 1 leaks)
+    sudo ip link add name br0 type bridge vlan_filtering 1 vlan_default_pvid 0 stp_state 1
+    sudo ip link set br0 up
+
+    # 2. Attach host access port eth1 to VLAN 10 (PVID = untagged ingress, untagged egress)
+    sudo ip link set eth1 master br0 up
+    sudo bridge vlan add dev eth1 vid 10 pvid untagged
+
+    # 3. Attach trunk port eth0 carrying tagged VLANs 10, 20, and 99
+    sudo ip link set eth0 master br0 up
+    sudo bridge vlan add dev eth0 vid 10
+    sudo bridge vlan add dev eth0 vid 20
+    sudo bridge vlan add dev eth0 vid 99
+
+    # 4. Inspect the bridge VLAN table and FDB (CAM table)
+    bridge vlan show
+    bridge fdb show br br0
+    ```
+
+    *Kernel note:* Linux `stp_state 1` runs classic `802.1D` STP in-kernel; production Linux switches (Cumulus/SONiC/`mstpd`) run userspace `mstpd` for `802.1w` RSTP/MSTP.
+
+  </TabItem>
+  <TabItem label="Cisco IOS-style (Illustrative)">
+    *Platform caveat:* Older Catalyst platforms (e.g., 3560/3750) support ISL and require `switchport trunk encapsulation dot1q` before `switchport mode trunk`. Newer Catalyst 2960/9200/9300 platforms support only 802.1Q and reject or omit that command.
+
+    ```text
+    ! 1. Define VLANs and set Rapid-PVST+ root priority for VLANs 10,20,99
+    vlan 10
+     name USER_LAN
+    vlan 20
+     name SERVER_DMZ
+    vlan 99
+     name MGMT
+    spanning-tree mode rapid-pvst
+    spanning-tree vlan 10,20,99 priority 4096
+
+    ! 2. Access port for ws1 on VLAN 10 with PortFast + BPDU Guard
+    interface GigabitEthernet1/0/1
+     switchport mode access
+     switchport access vlan 10
+     spanning-tree portfast
+     spanning-tree bpduguard enable
+
+    ! 3. 802.1Q trunk to router / peer switch (explicit allowed VLANs, unused native VLAN)
+    interface GigabitEthernet1/0/24
+     ! switchport trunk encapsulation dot1q   ! Required only on legacy ISL-capable switches
+     switchport mode trunk
+     switchport trunk native vlan 999
+     switchport trunk allowed vlan 10,20,99
+    ```
+
+  </TabItem>
+</Tabs>
+
+---
+
+## 5. Authoritative References
+
+- **IEEE 802.1Q-2022:** _Bridges and Bridged Networks_ (4-byte VLAN tag format, TPID `0x8100`, VID `1–4094`, ingress filtering).
+- **IEEE 802.1D-2004 / IEEE 802.1w:** _Media Access Control (MAC) Bridges_ & _Rapid Reconfiguration of Spanning Tree_ (BPDU election, 32-bit path costs, Discarding/Learning/Forwarding).
+- **Linux `bridge(8)` and `ip-link(8)`:** `iproute2` VLAN-aware bridge configuration (`vlan_filtering`, `pvid`, `untagged`).

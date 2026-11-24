@@ -1,0 +1,806 @@
+---
+import {
+  ENCAPSULATION_STACK,
+  PROTOCOL_SPECS,
+  TCP_CONTROL_FLAGS,
+  type ProtocolId,
+} from '../../lib/networking/packetSpecs';
+
+interface Props {
+  initialProtocol?: ProtocolId;
+}
+
+const { initialProtocol = 'ipv4' } = Astro.props;
+const tabOrder: ProtocolId[] = [
+  'ethernet',
+  'ethernet_8021q',
+  'arp',
+  'ipv4',
+  'tcp',
+  'udp',
+  'icmpv4',
+];
+---
+
+<section
+  class="n101-widget n101-pe"
+  data-widget="packet-explorer"
+  data-initial-protocol={initialProtocol}
+  aria-label="Interactive Packet Header and Flag Explorer"
+>
+  <header class="n101-pe-header">
+    <div>
+      <h3>Interactive Packet &amp; Protocol Explorer</h3>
+      <p class="n101-pe-sub">
+        Inspect RFC byte/bit layouts, encapsulation overhead, live hex/binary dumps, IPv4
+        fragmentation flags, and TCP control bits.
+      </p>
+    </div>
+    <span class="n101-badge n101-mono" data-pe-rfc>
+      RFC 791
+    </span>
+  </header>
+
+  <div class="n101-pe-stack" aria-label="Encapsulation stack L2 to L7">
+    <div class="n101-pe-stack-label">Encapsulation Stack (click a layer header to inspect):</div>
+    <div class="n101-pe-stack-row">
+      {[...ENCAPSULATION_STACK].reverse().map((item) => (
+        <button
+          type="button"
+          class="n101-pe-stack-item"
+          data-pe-jump={item.protocolId ?? ''}
+          disabled={!item.protocolId}
+        >
+          <span class="n101-pe-layer-tag">{item.layer}</span>
+          <strong>{item.pduName}</strong>
+          <span class="n101-mono n101-pe-stack-bytes">{item.protocol}</span>
+        </button>
+      ))}
+    </div>
+  </div>
+
+  <div class="n101-pe-tabs" role="tablist" aria-label="Protocol Headers">
+    {tabOrder.map((pid) => (
+      <button
+        type="button"
+        role="tab"
+        class="n101-btn"
+        data-pe-tab={pid}
+        aria-pressed={pid === initialProtocol ? 'true' : 'false'}
+      >
+        {PROTOCOL_SPECS[pid].name} ({PROTOCOL_SPECS[pid].headerBytes}B)
+      </button>
+    ))}
+  </div>
+
+  <p class="n101-pe-summary" data-pe-summary></p>
+
+  <div class="n101-pe-layout">
+    <div class="n101-pe-diagram-wrap">
+      <div class="n101-pe-bit-ruler n101-mono" aria-hidden="true">
+        <span>0</span>
+        <span>8</span>
+        <span>16</span>
+        <span>24</span>
+        <span>31</span>
+      </div>
+      <div class="n101-pe-bit-grid" data-pe-grid></div>
+    </div>
+
+    <aside class="n101-pe-inspector" aria-live="polite">
+      <h4 data-pe-field-title>Select a header field</h4>
+      <dl class="n101-pe-meta">
+        <div>
+          <dt>Byte Offset</dt>
+          <dd class="n101-mono" data-pe-field-byte>
+            -
+          </dd>
+        </div>
+        <div>
+          <dt>Bit Offset</dt>
+          <dd class="n101-mono" data-pe-field-bit>
+            -
+          </dd>
+        </div>
+        <div>
+          <dt>Bit Width</dt>
+          <dd class="n101-mono" data-pe-field-width>
+            -
+          </dd>
+        </div>
+        <div>
+          <dt>RFC Ref</dt>
+          <dd class="n101-mono" data-pe-field-rfc>
+            -
+          </dd>
+        </div>
+        <div>
+          <dt>Sample Hex</dt>
+          <dd class="n101-mono" data-pe-field-hex>
+            -
+          </dd>
+        </div>
+        <div>
+          <dt>Sample Binary</dt>
+          <dd class="n101-mono n101-pe-bin" data-pe-field-bin>
+            -
+          </dd>
+        </div>
+      </dl>
+      <p class="n101-pe-meaning">
+        <strong>Sample Meaning:</strong>
+        <span data-pe-field-meaning>-</span>
+      </p>
+      <p class="n101-pe-desc" data-pe-field-desc>
+        -
+      </p>
+    </aside>
+  </div>
+
+  <div class="n101-pe-hexdump-wrap">
+    <div class="n101-pe-hexdump-title">
+      Sample Header Bytes (highlighted bytes match selected field)
+    </div>
+    <div class="n101-pe-hexdump n101-mono" data-pe-hexdump></div>
+  </div>
+
+  <div class="n101-pe-tools">
+    <section class="n101-pe-tool-card" aria-label="IPv4 Flags and Fragment Offset Calculator">
+      <h4>IPv4 Flags &amp; Fragment Offset Calculator</h4>
+      <div class="n101-pe-controls">
+        <label class="n101-pe-check">
+          <input type="checkbox" data-pe-ip-df checked />
+          <span>
+            <strong>DF</strong> (Don’t Fragment)
+          </span>
+        </label>
+        <label class="n101-pe-check">
+          <input type="checkbox" data-pe-ip-mf />
+          <span>
+            <strong>MF</strong> (More Fragments)
+          </span>
+        </label>
+        <label class="n101-pe-num">
+          <span>Byte Offset (multiple of 8):</span>
+          <input type="number" min="0" max="65528" step="8" value="0" data-pe-ip-offset />
+        </label>
+      </div>
+      <div class="n101-pe-presets">
+        <button type="button" class="n101-btn" data-pe-ip-preset="df">
+          Unfragmented DF=1 (0B)
+        </button>
+        <button type="button" class="n101-btn" data-pe-ip-preset="frag1">
+          Frag #1 MF=1 (0B)
+        </button>
+        <button type="button" class="n101-btn" data-pe-ip-preset="frag2">
+          Frag #2 MF=1 (1480B)
+        </button>
+      </div>
+      <div class="n101-pe-readout n101-mono" data-pe-ip-readout></div>
+    </section>
+
+    <section class="n101-pe-tool-card" aria-label="TCP 8-bit Control Flags Calculator">
+      <h4>TCP Control Flags Byte Calculator</h4>
+      <div class="n101-pe-flag-grid" data-pe-tcp-flags>
+        {TCP_CONTROL_FLAGS.map((flag) => (
+          <button
+            type="button"
+            class="n101-btn n101-pe-flag-btn"
+            data-pe-tcp-flag={flag.name}
+            aria-pressed={flag.name === 'SYN' ? 'true' : 'false'}
+            title={`${flag.name} (0x${flag.mask.toString(16).padStart(2, '0')}): ${flag.summary}`}
+          >
+            <span class="n101-mono">{flag.name}</span>
+            <small class="n101-mono">0x{flag.mask.toString(16).padStart(2, '0')}</small>
+          </button>
+        ))}
+      </div>
+      <div class="n101-pe-presets">
+        <button type="button" class="n101-btn" data-pe-tcp-preset="SYN">
+          SYN (0x02)
+        </button>
+        <button type="button" class="n101-btn" data-pe-tcp-preset="SYN,ACK">
+          SYN+ACK (0x12)
+        </button>
+        <button type="button" class="n101-btn" data-pe-tcp-preset="PSH,ACK">
+          PSH+ACK (0x18)
+        </button>
+        <button type="button" class="n101-btn" data-pe-tcp-preset="FIN,ACK">
+          FIN+ACK (0x11)
+        </button>
+        <button type="button" class="n101-btn" data-pe-tcp-preset="RST,ACK">
+          RST+ACK (0x14)
+        </button>
+        <button type="button" class="n101-btn" data-pe-tcp-preset="FIN,PSH,URG">
+          Xmas (0x29)
+        </button>
+      </div>
+      <div class="n101-pe-readout n101-mono" data-pe-tcp-readout></div>
+    </section>
+  </div>
+</section>
+
+<script>
+  import {
+    PROTOCOL_SPECS,
+    encodeIpv4FlagsAndOffset,
+    encodeTcpControlFlags,
+    extractFieldBits,
+    type PacketFieldSpec,
+    type ProtocolId,
+    type TcpFlagName,
+  } from '../../lib/networking/packetSpecs';
+
+  document.querySelectorAll<HTMLElement>('[data-widget="packet-explorer"]').forEach((root) => {
+    if (root.dataset.initialized === 'true') return;
+    root.dataset.initialized = 'true';
+
+    const initialRaw = root.dataset.initialProtocol as ProtocolId | undefined;
+    let activeProtocol: ProtocolId =
+      initialRaw && initialRaw in PROTOCOL_SPECS ? initialRaw : 'ipv4';
+    let selectedFieldId: string | null = PROTOCOL_SPECS[activeProtocol].fields[0]?.id ?? null;
+
+    const rfcBadge = root.querySelector<HTMLElement>('[data-pe-rfc]');
+    const summaryEl = root.querySelector<HTMLElement>('[data-pe-summary]');
+    const gridEl = root.querySelector<HTMLElement>('[data-pe-grid]');
+    const hexdumpEl = root.querySelector<HTMLElement>('[data-pe-hexdump]');
+    const tabButtons = Array.from(root.querySelectorAll<HTMLButtonElement>('[data-pe-tab]'));
+    const jumpButtons = Array.from(root.querySelectorAll<HTMLButtonElement>('[data-pe-jump]'));
+
+    const fieldTitle = root.querySelector<HTMLElement>('[data-pe-field-title]');
+    const fieldByte = root.querySelector<HTMLElement>('[data-pe-field-byte]');
+    const fieldBit = root.querySelector<HTMLElement>('[data-pe-field-bit]');
+    const fieldWidth = root.querySelector<HTMLElement>('[data-pe-field-width]');
+    const fieldRfc = root.querySelector<HTMLElement>('[data-pe-field-rfc]');
+    const fieldHex = root.querySelector<HTMLElement>('[data-pe-field-hex]');
+    const fieldBin = root.querySelector<HTMLElement>('[data-pe-field-bin]');
+    const fieldMeaning = root.querySelector<HTMLElement>('[data-pe-field-meaning]');
+    const fieldDesc = root.querySelector<HTMLElement>('[data-pe-field-desc]');
+
+    const renderInspector = (field: PacketFieldSpec | undefined) => {
+      const spec = PROTOCOL_SPECS[activeProtocol];
+      if (!field) return;
+
+      const extracted = extractFieldBits(spec.sampleBytes, field.bitOffset, field.bitWidth);
+      if (fieldTitle) fieldTitle.textContent = field.name;
+      if (fieldByte) {
+        const endByte = Math.floor((field.bitOffset + field.bitWidth - 1) / 8);
+        fieldByte.textContent =
+          field.byteOffset === endByte
+            ? `Byte ${field.byteOffset}`
+            : `Bytes ${field.byteOffset}–${endByte}`;
+      }
+      if (fieldBit) {
+        fieldBit.textContent = `${field.bitOffset}..${field.bitOffset + field.bitWidth - 1}`;
+      }
+      if (fieldWidth) fieldWidth.textContent = `${field.bitWidth} bits`;
+      if (fieldRfc) fieldRfc.textContent = field.rfc;
+      if (fieldHex) fieldHex.textContent = extracted.hex;
+      if (fieldBin) fieldBin.textContent = extracted.binary;
+      if (fieldMeaning) fieldMeaning.textContent = field.sampleMeaning;
+      if (fieldDesc) fieldDesc.textContent = field.description;
+    };
+
+    const renderHexdump = (field: PacketFieldSpec | undefined) => {
+      if (!hexdumpEl) return;
+      const spec = PROTOCOL_SPECS[activeProtocol];
+      hexdumpEl.replaceChildren();
+
+      const startByte = field ? field.byteOffset : -1;
+      const endByte = field ? Math.floor((field.bitOffset + field.bitWidth - 1) / 8) : -1;
+
+      spec.sampleBytes.forEach((byteVal, idx) => {
+        const cell = document.createElement('span');
+        cell.className = 'n101-pe-hexbyte';
+        if (idx >= startByte && idx <= endByte) {
+          cell.classList.add('is-active');
+        }
+        cell.title = `Byte ${idx}: 0x${byteVal.toString(16).padStart(2, '0')} (${byteVal})`;
+        cell.textContent = byteVal.toString(16).padStart(2, '0');
+        hexdumpEl.appendChild(cell);
+      });
+    };
+
+    const renderGrid = () => {
+      if (!gridEl) return;
+      const spec = PROTOCOL_SPECS[activeProtocol];
+      gridEl.replaceChildren();
+
+      for (const field of spec.fields) {
+        let remaining = field.bitWidth;
+        let cursorBit = field.bitOffset;
+        let partIndex = 0;
+
+        while (remaining > 0) {
+          const bitInWord = cursorBit % 32;
+          const roomInWord = 32 - bitInWord;
+          const sliceBits = Math.min(remaining, roomInWord);
+
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = 'n101-pe-field';
+          if (field.id === selectedFieldId) {
+            btn.classList.add('is-selected');
+          }
+          btn.style.gridColumn = `span ${sliceBits}`;
+          btn.dataset.fieldId = field.id;
+          btn.setAttribute('aria-pressed', String(field.id === selectedFieldId));
+
+          const label = document.createElement('span');
+          label.className = 'n101-pe-field-label';
+          label.textContent = partIndex === 0 ? field.shortName : `${field.shortName} (cont.)`;
+
+          const bitsTag = document.createElement('small');
+          bitsTag.className = 'n101-mono n101-pe-field-bits';
+          bitsTag.textContent = `${sliceBits}b`;
+
+          btn.append(label, bitsTag);
+          btn.addEventListener('click', () => {
+            selectedFieldId = field.id;
+            renderProtocol();
+          });
+
+          gridEl.appendChild(btn);
+          remaining -= sliceBits;
+          cursorBit += sliceBits;
+          partIndex += 1;
+        }
+      }
+    };
+
+    const renderProtocol = () => {
+      const spec = PROTOCOL_SPECS[activeProtocol];
+      if (!spec.fields.some((f) => f.id === selectedFieldId)) {
+        selectedFieldId = spec.fields[0]?.id ?? null;
+      }
+      const activeField = spec.fields.find((f) => f.id === selectedFieldId);
+
+      tabButtons.forEach((btn) => {
+        btn.setAttribute('aria-pressed', String(btn.dataset.peTab === activeProtocol));
+      });
+      if (rfcBadge) rfcBadge.textContent = spec.rfc;
+      if (summaryEl) summaryEl.textContent = spec.summary;
+
+      renderGrid();
+      renderInspector(activeField);
+      renderHexdump(activeField);
+    };
+
+    tabButtons.forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const pid = btn.dataset.peTab as ProtocolId | undefined;
+        if (pid && pid in PROTOCOL_SPECS) {
+          activeProtocol = pid;
+          selectedFieldId = PROTOCOL_SPECS[pid].fields[0]?.id ?? null;
+          renderProtocol();
+        }
+      });
+    });
+
+    jumpButtons.forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const pid = btn.dataset.peJump as ProtocolId | undefined;
+        if (pid && pid in PROTOCOL_SPECS) {
+          activeProtocol = pid;
+          selectedFieldId = PROTOCOL_SPECS[pid].fields[0]?.id ?? null;
+          renderProtocol();
+        }
+      });
+    });
+
+    // IPv4 Flags & Fragment Offset calculator
+    const dfInput = root.querySelector<HTMLInputElement>('[data-pe-ip-df]');
+    const mfInput = root.querySelector<HTMLInputElement>('[data-pe-ip-mf]');
+    const offsetInput = root.querySelector<HTMLInputElement>('[data-pe-ip-offset]');
+    const ipReadout = root.querySelector<HTMLElement>('[data-pe-ip-readout]');
+
+    const updateIpv4Tool = () => {
+      if (!dfInput || !mfInput || !offsetInput || !ipReadout) return;
+      const rawOffset = Number(offsetInput.value || '0');
+      try {
+        const res = encodeIpv4FlagsAndOffset({
+          df: dfInput.checked,
+          mf: mfInput.checked,
+          byteOffset: rawOffset,
+        });
+        ipReadout.classList.remove('is-error');
+        ipReadout.textContent =
+          `Flags: ${res.flagsBits3} | Offset Units: ${res.fragOffsetUnits} (x8 = ${res.byteOffset}B) | ` +
+          `16b Word: ${res.word16Hex} (${res.word16Binary}) | Filter: ${res.tsharkFilterHint}`;
+      } catch (err) {
+        ipReadout.classList.add('is-error');
+        ipReadout.textContent = err instanceof Error ? err.message : 'Invalid fragment offset';
+      }
+    };
+
+    dfInput?.addEventListener('change', updateIpv4Tool);
+    mfInput?.addEventListener('change', updateIpv4Tool);
+    offsetInput?.addEventListener('input', updateIpv4Tool);
+
+    root.querySelectorAll<HTMLButtonElement>('[data-pe-ip-preset]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        if (!dfInput || !mfInput || !offsetInput) return;
+        const preset = btn.dataset.peIpPreset;
+        if (preset === 'df') {
+          dfInput.checked = true;
+          mfInput.checked = false;
+          offsetInput.value = '0';
+        } else if (preset === 'frag1') {
+          dfInput.checked = false;
+          mfInput.checked = true;
+          offsetInput.value = '0';
+        } else if (preset === 'frag2') {
+          dfInput.checked = false;
+          mfInput.checked = true;
+          offsetInput.value = '1480';
+        }
+        updateIpv4Tool();
+      });
+    });
+
+    // TCP 8-bit control flags calculator
+    const activeTcpFlags = new Set<TcpFlagName>(['SYN']);
+    const tcpFlagBtns = Array.from(root.querySelectorAll<HTMLButtonElement>('[data-pe-tcp-flag]'));
+    const tcpReadout = root.querySelector<HTMLElement>('[data-pe-tcp-readout]');
+
+    const updateTcpTool = () => {
+      tcpFlagBtns.forEach((btn) => {
+        const name = btn.dataset.peTcpFlag as TcpFlagName | undefined;
+        if (name) {
+          btn.setAttribute('aria-pressed', String(activeTcpFlags.has(name)));
+        }
+      });
+      if (!tcpReadout) return;
+      const res = encodeTcpControlFlags(Array.from(activeTcpFlags));
+      tcpReadout.textContent = `Byte: ${res.hex} (${res.byteValue}) | Bits: ${res.binary} | Meaning: ${res.presetLabel} | Filter: ${res.tsharkFilterHint}`;
+    };
+
+    tcpFlagBtns.forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const name = btn.dataset.peTcpFlag as TcpFlagName | undefined;
+        if (!name) return;
+        if (activeTcpFlags.has(name)) {
+          activeTcpFlags.delete(name);
+        } else {
+          activeTcpFlags.add(name);
+        }
+        updateTcpTool();
+      });
+    });
+
+    root.querySelectorAll<HTMLButtonElement>('[data-pe-tcp-preset]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const raw = btn.dataset.peTcpPreset ?? '';
+        activeTcpFlags.clear();
+        raw
+          .split(',')
+          .map((s) => s.trim())
+          .filter(Boolean)
+          .forEach((name) => activeTcpFlags.add(name as TcpFlagName));
+        updateTcpTool();
+      });
+    });
+
+    renderProtocol();
+    updateIpv4Tool();
+    updateTcpTool();
+  });
+</script>
+
+<style>
+  .n101-pe-header {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: 0.75rem;
+    margin-bottom: 0.75rem;
+  }
+
+  .n101-pe-sub {
+    margin: 0.25rem 0 0;
+    color: var(--n101-muted);
+    font-size: 0.9rem;
+  }
+
+  .n101-pe-stack {
+    margin-bottom: 0.9rem;
+    padding: 0.7rem 0.85rem;
+    border-radius: 0.5rem;
+    background: var(--n101-surface-alt);
+    border: 1px solid var(--n101-border);
+  }
+
+  .n101-pe-stack-label {
+    font-size: 0.8rem;
+    font-weight: 600;
+    color: var(--n101-muted);
+    margin-bottom: 0.5rem;
+  }
+
+  .n101-pe-stack-row {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(145px, 1fr));
+    gap: 0.5rem;
+  }
+
+  .n101-pe-stack-item {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0.2rem;
+    padding: 0.5rem 0.65rem;
+    border: 1px solid var(--n101-border);
+    border-radius: 0.45rem;
+    background: var(--n101-surface);
+    color: var(--n101-text);
+    text-align: left;
+    cursor: pointer;
+    font-size: 0.82rem;
+  }
+
+  .n101-pe-stack-item:disabled {
+    cursor: default;
+    opacity: 0.85;
+  }
+
+  .n101-pe-stack-item:not(:disabled):hover {
+    border-color: var(--n101-accent);
+  }
+
+  .n101-pe-layer-tag {
+    font-size: 0.72rem;
+    font-weight: 700;
+    color: var(--n101-accent-high);
+  }
+
+  .n101-pe-stack-bytes {
+    font-size: 0.74rem;
+    color: var(--n101-muted);
+  }
+
+  .n101-pe-tabs {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.4rem;
+    margin-bottom: 0.75rem;
+  }
+
+  .n101-pe-summary {
+    margin: 0 0 0.85rem;
+    font-size: 0.9rem;
+    color: var(--n101-muted);
+  }
+
+  .n101-pe-layout {
+    display: grid;
+    grid-template-columns: minmax(0, 1.45fr) minmax(0, 1fr);
+    gap: 1rem;
+    align-items: start;
+  }
+
+  @media (max-width: 820px) {
+    .n101-pe-layout {
+      grid-template-columns: 1fr;
+    }
+  }
+
+  .n101-pe-diagram-wrap {
+    border: 1px solid var(--n101-border);
+    border-radius: 0.5rem;
+    padding: 0.65rem;
+    background: var(--n101-surface-alt);
+  }
+
+  .n101-pe-bit-ruler {
+    display: flex;
+    justify-content: space-between;
+    font-size: 0.72rem;
+    color: var(--n101-muted);
+    margin-bottom: 0.35rem;
+  }
+
+  .n101-pe-bit-grid {
+    display: grid;
+    grid-template-columns: repeat(32, minmax(0, 1fr));
+    gap: 2px;
+  }
+
+  :global(.n101-pe-field) {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    min-height: 2.8rem;
+    padding: 0.25rem 0.2rem;
+    border: 1px solid var(--n101-border);
+    border-radius: 0.25rem;
+    background: var(--n101-surface);
+    color: var(--n101-text);
+    cursor: pointer;
+    font-size: 0.75rem;
+    line-height: 1.15;
+    overflow: hidden;
+    text-align: center;
+  }
+
+  :global(.n101-pe-field:hover) {
+    border-color: var(--n101-accent);
+  }
+
+  :global(.n101-pe-field.is-selected) {
+    background: var(--n101-accent-low);
+    border-color: var(--n101-accent);
+    color: var(--n101-accent-high);
+    font-weight: 700;
+  }
+
+  :global(.n101-pe-field-label) {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    max-width: 100%;
+    white-space: nowrap;
+  }
+
+  :global(.n101-pe-field-bits) {
+    font-size: 0.68rem;
+    color: var(--n101-muted);
+  }
+
+  .n101-pe-inspector {
+    border: 1px solid var(--n101-border);
+    border-radius: 0.5rem;
+    padding: 0.85rem;
+    background: var(--n101-surface-alt);
+  }
+
+  .n101-pe-meta {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.5rem 0.75rem;
+    margin: 0.5rem 0 0.75rem;
+  }
+
+  .n101-pe-meta dt {
+    font-size: 0.72rem;
+    color: var(--n101-muted);
+    text-transform: uppercase;
+  }
+
+  .n101-pe-meta dd {
+    margin: 0.1rem 0 0;
+    font-size: 0.85rem;
+    word-break: break-all;
+  }
+
+  .n101-pe-bin {
+    font-size: 0.78rem;
+  }
+
+  .n101-pe-meaning,
+  .n101-pe-desc {
+    margin: 0.45rem 0 0;
+    font-size: 0.86rem;
+  }
+
+  .n101-pe-hexdump-wrap {
+    margin-top: 0.9rem;
+    padding: 0.65rem 0.8rem;
+    border: 1px solid var(--n101-border);
+    border-radius: 0.5rem;
+    background: var(--n101-surface-alt);
+  }
+
+  .n101-pe-hexdump-title {
+    font-size: 0.78rem;
+    color: var(--n101-muted);
+    margin-bottom: 0.4rem;
+  }
+
+  .n101-pe-hexdump {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.3rem;
+  }
+
+  :global(.n101-pe-hexbyte) {
+    padding: 0.18rem 0.35rem;
+    border-radius: 0.25rem;
+    border: 1px solid var(--n101-border);
+    background: var(--n101-surface);
+    font-size: 0.8rem;
+  }
+
+  :global(.n101-pe-hexbyte.is-active) {
+    border-color: var(--n101-accent);
+    background: var(--n101-accent-low);
+    color: var(--n101-accent-high);
+    font-weight: 700;
+  }
+
+  .n101-pe-tools {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(290px, 1fr));
+    gap: 0.9rem;
+    margin-top: 1rem;
+  }
+
+  .n101-pe-tool-card {
+    border: 1px solid var(--n101-border);
+    border-radius: 0.5rem;
+    padding: 0.85rem;
+    background: var(--n101-surface-alt);
+  }
+
+  .n101-pe-controls {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.75rem;
+    align-items: center;
+    margin-bottom: 0.65rem;
+    font-size: 0.86rem;
+  }
+
+  .n101-pe-check {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    cursor: pointer;
+  }
+
+  .n101-pe-num {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+  }
+
+  .n101-pe-num input {
+    width: 5.5rem;
+    padding: 0.25rem 0.4rem;
+    border: 1px solid var(--n101-border);
+    border-radius: 0.35rem;
+    background: var(--n101-surface);
+    color: var(--n101-text);
+  }
+
+  .n101-pe-flag-grid {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 0.35rem;
+    margin-bottom: 0.65rem;
+  }
+
+  .n101-pe-flag-btn {
+    flex-direction: column;
+    justify-content: center;
+    gap: 0.1rem;
+    padding: 0.35rem 0.25rem;
+  }
+
+  .n101-pe-presets {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.35rem;
+    margin-bottom: 0.65rem;
+  }
+
+  .n101-pe-presets .n101-btn {
+    font-size: 0.76rem;
+    padding: 0.28rem 0.55rem;
+  }
+
+  .n101-pe-readout {
+    padding: 0.55rem 0.65rem;
+    border-radius: 0.4rem;
+    border: 1px solid var(--n101-border);
+    background: var(--n101-surface);
+    font-size: 0.8rem;
+    word-break: break-word;
+  }
+
+  .n101-pe-readout.is-error {
+    border-color: var(--n101-err);
+    background: var(--n101-err-bg);
+    color: var(--n101-err);
+  }
+</style>

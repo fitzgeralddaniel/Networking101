@@ -1,0 +1,115 @@
+{
+  "module": "02-ip-tcp-and-udp",
+  "assertions": [
+    {
+      "id": "m02-handshake-total",
+      "source_files": ["modules/02-ip-tcp-and-udp/lab.mdx", "instructor/m02-guide.mdx"],
+      "pcap": "m02-ip-tcp-udp/m02-tcp-handshake-teardown.pcap",
+      "tool": "tshark",
+      "filter": "frame.number > 0",
+      "expected_count": 13
+    },
+    {
+      "id": "m02-syn-only",
+      "source_files": ["modules/02-ip-tcp-and-udp/lab.mdx", "instructor/m02-guide.mdx"],
+      "pcap": "m02-ip-tcp-udp/m02-tcp-handshake-teardown.pcap",
+      "tool": "tshark",
+      "filter": "tcp.flags.syn == 1 && tcp.flags.ack == 0",
+      "fields": ["frame.number", "tcp.srcport", "tcp.dstport"],
+      "expected_count": 2,
+      "expected_rows": ["1|51000|80", "12|51001|8443"]
+    },
+    {
+      "id": "m02-syn-ack",
+      "source_files": ["modules/02-ip-tcp-and-udp/lab.mdx", "instructor/m02-guide.mdx"],
+      "pcap": "m02-ip-tcp-udp/m02-tcp-handshake-teardown.pcap",
+      "tool": "tshark",
+      "filter": "tcp.flags == 0x12",
+      "fields": ["frame.number", "tcp.srcport", "tcp.dstport"],
+      "expected_count": 1,
+      "expected_rows": ["2|80|51000"]
+    },
+    {
+      "id": "m02-rst-flag",
+      "source_files": ["modules/02-ip-tcp-and-udp/lab.mdx", "instructor/m02-guide.mdx"],
+      "pcap": "m02-ip-tcp-udp/m02-tcp-handshake-teardown.pcap",
+      "tool": "tshark",
+      "filter": "tcp.flags.reset == 1",
+      "fields": ["frame.number", "tcp.srcport", "tcp.dstport"],
+      "expected_count": 1,
+      "expected_rows": ["13|8443|51001"]
+    },
+    {
+      "id": "m02-fin-segments",
+      "source_files": ["modules/02-ip-tcp-and-udp/lab.mdx", "instructor/m02-guide.mdx"],
+      "pcap": "m02-ip-tcp-udp/m02-tcp-handshake-teardown.pcap",
+      "tool": "tshark",
+      "filter": "tcp.flags.fin == 1",
+      "fields": ["frame.number", "tcp.srcport", "tcp.dstport"],
+      "expected_count": 2,
+      "expected_rows": ["8|51000|80", "10|80|51000"]
+    },
+    {
+      "id": "m02-psh-ack-payload",
+      "source_files": ["modules/02-ip-tcp-and-udp/lab.mdx", "instructor/m02-guide.mdx"],
+      "pcap": "m02-ip-tcp-udp/m02-tcp-handshake-teardown.pcap",
+      "tool": "tshark",
+      "filter": "tcp.flags == 0x18 && tcp.len > 0",
+      "fields": ["frame.number", "tcp.len"],
+      "expected_count": 2,
+      "expected_rows": ["4|64", "6|128"]
+    },
+    {
+      "id": "m02-bpf-syn-or-rst",
+      "source_files": ["modules/02-ip-tcp-and-udp/lab.mdx", "instructor/m02-guide.mdx"],
+      "pcap": "m02-ip-tcp-udp/m02-tcp-handshake-teardown.pcap",
+      "tool": "tcpdump",
+      "filter": "tcp[tcpflags] & (tcp-syn|tcp-rst) != 0",
+      "expected_count": 4
+    },
+    {
+      "id": "m02-ttl-total",
+      "source_files": ["modules/02-ip-tcp-and-udp/lab.mdx", "instructor/m02-guide.mdx"],
+      "pcap": "m02-ip-tcp-udp/m02-udp-vs-tcp-ttl.pcap",
+      "tool": "tshark",
+      "filter": "frame.number > 0",
+      "expected_count": 13
+    },
+    {
+      "id": "m02-udp-tshark-includes-quoted-icmp",
+      "source_files": ["modules/02-ip-tcp-and-udp/lab.mdx", "instructor/m02-guide.mdx"],
+      "pcap": "m02-ip-tcp-udp/m02-udp-vs-tcp-ttl.pcap",
+      "tool": "tshark",
+      "filter": "udp",
+      "fields": ["frame.number"],
+      "expected_count": 4,
+      "expected_rows": ["1", "2", "12", "13"]
+    },
+    {
+      "id": "m02-icmp-ttl-exceeded",
+      "source_files": ["modules/02-ip-tcp-and-udp/lab.mdx", "instructor/m02-guide.mdx"],
+      "pcap": "m02-ip-tcp-udp/m02-udp-vs-tcp-ttl.pcap",
+      "tool": "tshark",
+      "filter": "icmp.type == 11",
+      "fields": ["frame.number", "icmp.type", "icmp.code"],
+      "expected_count": 1,
+      "expected_rows": ["13|11|0"]
+    },
+    {
+      "id": "m02-bpf-udp-33434",
+      "source_files": ["modules/02-ip-tcp-and-udp/lab.mdx", "instructor/m02-guide.mdx"],
+      "pcap": "m02-ip-tcp-udp/m02-udp-vs-tcp-ttl.pcap",
+      "tool": "tcpdump",
+      "filter": "udp port 33434",
+      "expected_count": 1
+    },
+    {
+      "id": "m02-bpf-ip-ttl-1",
+      "source_files": ["modules/02-ip-tcp-and-udp/lab.mdx", "instructor/m02-guide.mdx"],
+      "pcap": "m02-ip-tcp-udp/m02-udp-vs-tcp-ttl.pcap",
+      "tool": "tcpdump",
+      "filter": "ip[8] == 1",
+      "expected_count": 1
+    }
+  ]
+}

@@ -76,9 +76,11 @@ if (!existsSync(DIST)) {
   }
 }
 
-// 3. Assert manifest PCAPs exist in dist/pcaps/
+// 3. Assert manifest PCAPs exist in dist/pcaps/ and are linked on /labs/
 if (existsSync(MANIFEST_PATH)) {
   const manifest = JSON.parse(readFileSync(MANIFEST_PATH, 'utf-8'));
+  const labsHtmlPath = join(DIST, 'labs', 'index.html');
+  const labsHtml = existsSync(labsHtmlPath) ? readFileSync(labsHtmlPath, 'utf-8') : '';
   for (const cap of manifest.captures ?? []) {
     const builtPcap = join(DIST, 'pcaps', cap.path);
     if (!existsSync(builtPcap)) {
@@ -86,13 +88,16 @@ if (existsSync(MANIFEST_PATH)) {
     } else if (statSync(builtPcap).size !== cap.bytes) {
       errors.push(`Size mismatch on built PCAP dist/pcaps/${cap.path}`);
     }
+    if (labsHtml && !labsHtml.includes(`/pcaps/${cap.path}`)) {
+      errors.push(`PCAP '/pcaps/${cap.path}' is not linked in dist/labs/index.html`);
+    }
   }
 } else {
   errors.push(`Missing PCAP manifest: ${MANIFEST_PATH}`);
 }
 
-// 4. Optional full-course checks when --strict-full is passed (Milestone 4/5)
-if (process.argv.includes('--strict-full')) {
+// 4. Full-course completeness checks (enabled by default; skip only when --allow-forward-links is passed)
+if (!allowForwardLinks) {
   const requiredRoutes = [
     'getting-started/setup/index.html',
     'labs/index.html',
@@ -107,12 +112,19 @@ if (process.argv.includes('--strict-full')) {
     'instructor/m06-guide/index.html',
     'instructor/m07-guide/index.html',
     'modules/01-packets-and-framing/index.html',
+    'modules/01-packets-and-framing/lab/index.html',
     'modules/02-ip-tcp-and-udp/index.html',
+    'modules/02-ip-tcp-and-udp/lab/index.html',
     'modules/03-common-network-protocols/index.html',
+    'modules/03-common-network-protocols/lab/index.html',
     'modules/04-baseline-normal-traffic/index.html',
+    'modules/04-baseline-normal-traffic/lab/index.html',
     'modules/05-configuring-routers-and-switches/index.html',
+    'modules/05-configuring-routers-and-switches/lab/index.html',
     'modules/06-abnormal-and-malicious-traffic/index.html',
+    'modules/06-abnormal-and-malicious-traffic/lab/index.html',
     'modules/07-detecting-and-remediating-bad-traffic/index.html',
+    'modules/07-detecting-and-remediating-bad-traffic/lab/index.html',
   ];
   for (const route of requiredRoutes) {
     if (!existsSync(join(DIST, route))) {

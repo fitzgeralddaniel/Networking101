@@ -13,10 +13,24 @@ if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
 from labs.common import MANIFEST_PATH, PCAP_ROOT, SAMPLE_PACKETS_PATH, sha256_file
-from labs.generators import m01_framing
+from labs.generators import (
+    m01_framing,
+    m02_ip_tcp_udp,
+    m03_protocols,
+    m04_baseline,
+    m05_routers_switches,
+    m06_abnormal,
+    m07_remediation,
+)
 
-GENERATORS: list[Callable[[], dict]] = [
+GENERATORS: list[Callable[[], dict | list[dict]]] = [
     m01_framing.generate,
+    m02_ip_tcp_udp.generate,
+    m03_protocols.generate,
+    m04_baseline.generate,
+    m05_routers_switches.generate,
+    m06_abnormal.generate,
+    m07_remediation.generate,
 ]
 
 
@@ -140,11 +154,13 @@ def main() -> None:
 
     captures = []
     for gen in GENERATORS:
-        meta = gen()
-        file_path = Path(meta.pop("file"))
-        meta["sha256"] = sha256_file(file_path)
-        meta["bytes"] = file_path.stat().st_size
-        captures.append(meta)
+        result = gen()
+        items = result if isinstance(result, list) else [result]
+        for meta in items:
+            file_path = Path(meta.pop("file"))
+            meta["sha256"] = sha256_file(file_path)
+            meta["bytes"] = file_path.stat().st_size
+            captures.append(meta)
 
     manifest = {
         "generated_by": "labs/generate_all.py",

@@ -1,0 +1,123 @@
+---
+title: '6.1 Reconnaissance Scans & Layer 2 Attacks'
+description: TCP SYN, FIN, Xmas, and UDP port scan state-machine behavior alongside ARP cache spoofing mechanics and interactive FilterSandbox practice.
+sidebar:
+  order: 2
+---
+
+import { Aside } from '@astrojs/starlight/components';
+import FilterSandbox from '../../../../components/widgets/FilterSandbox.astro';
+
+## 1. Port Scanning Through the Lens of `RFC 9293`
+
+Port scanners exploit the deterministic error-handling branches of the TCP and UDP specifications (`RFC 9293` §3.10.7 and `RFC 792`) to infer whether a port is **open (listening)**, **closed (no socket)**, or **filtered (firewall drop)**:
+
+| Scan Type         | Probe Flags / Proto     | Open Port Reply (RFC 9293 / POSIX)                                      | Closed Port Reply                       | `tshark -Y` Display Filter                 | `tcpdump` BPF Filter                          |
+| :---------------- | :---------------------- | :---------------------------------------------------------------------- | :-------------------------------------- | :----------------------------------------- | :-------------------------------------------- |
+| **SYN Half-Open** | `SYN` (`0x002`)         | `SYN, ACK` (`0x012`), scanner replies `RST` (`0x004`)                   | `RST, ACK` (`0x014`)                    | `tcp.flags.syn == 1 && tcp.flags.ack == 0` | `tcp[tcpflags] == tcp-syn`                    |
+| **FIN Scan**      | `FIN` (`0x001`)         | **Silent drop** (per RFC 9293: non-SYN without ACK on `LISTEN` ignored) | `RST, ACK` (`0x014`)                    | `tcp.flags == 0x001`                       | `tcp[tcpflags] == tcp-fin`                    |
+| **Xmas Scan**     | `FIN+PSH+URG` (`0x029`) | **Silent drop** (RFC-compliant stacks ignore invalid flags on `LISTEN`) | `RST, ACK` (`0x014`)                    | `tcp.flags == 0x029`                       | `tcp[tcpflags] == 0x29`                       |
+| **UDP Sweep**     | UDP datagram            | App reply or **silent**                                                 | `ICMP Type 3 Code 3` (Port Unreachable) | `icmp.type == 3 && icmp.code == 3`         | `icmp[icmptype] == 3 and icmp[icmpcode] == 3` |
+
+### Why Xmas (`0x029`) and FIN (`0x001`) Scans Exist—and Their Blind Spot
+
+Look at the TCP flags byte (bits `7..0` = `CWR | ECE | URG | ACK | PSH | RST | SYN | FIN`):
+
+```text
+  Bit:    7     6     5     4     3     2     1     0
+        +-----+-----+-----+-----+-----+-----+-----+-----+
+  Flag: | CWR | ECE | URG | ACK | PSH | RST | SYN | FIN |
+        +-----+-----+-----+-----+-----+-----+-----+-----+
+  FIN:     0     0     0     0     0     0     0     1   = 0x01
+  Xmas:    0     0     1     0     1     0     0     1   = 0x29 (32 + 8 + 1 = 41)
+  RST+ACK: 0     0     0     1     0     1     0     0   = 0x14 (16 + 4 = 20)
+```
+
+Under **RFC 9293 §3.10.7.4**, if a segment arrives at a **`CLOSED`** port (and does not itself contain `RST`), the stack _must_ send `RST` (`RST, ACK` with `ACK = seg.seq + 1`). If it arrives at a **`LISTEN`** port without `SYN` (and without `RST` or `ACK`), an RFC-compliant stack silently discards it. Thus, **no response** on a FIN/Xmas probe suggests `open|filtered`—though stateful firewalls and non-RFC OS stacks (such as Windows sending `RST, ACK` even for open ports on FIN/Xmas) break that inference.
+
+<Aside type="caution" title="Embedded IP Headers Inside ICMP Port Unreachable">
+Per **RFC 792**, an `ICMP Type 3 Code 3` (Port Unreachable) message embeds the offending packet's **IPv4 header + first 8 bytes of transport payload** inside the ICMP body. Consequently, Wireshark/TShark dissects **both** the outer IP header (`srv_web -> rogue_lan`) and the inner IP header (`rogue_lan -> srv_web`). Filtering `ip.src == 10.10.10.66` in `tshark` matches the 6 UDP probes, the 6 TCP FIN probes, **and** the 6 ICMP replies whose embedded inner header has `ip.src == 10.10.10.66` (`18` total frames)!
+</Aside>
+
+### Interactive Filter Sandbox: Port Scans
+
+Test your display-filter intuition on the Module 6 port-scan dataset directly in the browser:
+
+<FilterSandbox defaultDataset="port-scans" title="Interactive Filter Sandbox — Port Scans" />
+
+---
+
+## 2. Layer 2 Attack: ARP Cache Spoofing (Man-in-the-Middle)
+
+**ARP (`RFC 826`) is stateless and unauthenticated.** Any host on a broadcast domain can send an unsolicited **ARP Reply (`opcode == 2`)**—unicast or broadcast **Gratuitous ARP** (`psrc == pdst`)—and a victim host without ARP inspection will overwrite its ARP cache `(10.10.10.1 -> old_MAC)` with `(10.10.10.1 -> attacker_MAC)`.
+
+<div class="n101-diagram" role="img" aria-label="ARP cache poisoning timeline showing legitimate binding, spoofed ARP replies, and hijacked victim frames">
+  <svg viewBox="0 0 860 250" xmlns="http://www.w3.org/2000/svg" font-family="var(--sl-font-mono)">
+    <text x="430" y="24" text-anchor="middle" fill="var(--n101-text)" font-size="14" font-weight="700">
+      ARP Spoofing Attack Chain (m06-arp-spoofing.pcap)
+    </text>
+
+    {/* Actors */}
+    <rect x="30" y="42" width="180" height="44" rx="5" fill="var(--n101-surface-alt)" stroke="var(--n101-border)" />
+    <text x="120" y="61" text-anchor="middle" fill="var(--n101-text)" font-size="12" font-weight="700">ws1 (Victim)</text>
+    <text x="120" y="77" text-anchor="middle" fill="var(--n101-muted)" font-size="10">10.10.10.11 | ...10:00:00:11</text>
+
+    <rect x="340" y="42" width="180" height="44" rx="5" fill="var(--n101-err-bg)" stroke="var(--n101-err)" />
+    <text x="430" y="61" text-anchor="middle" fill="var(--n101-err)" font-size="12" font-weight="700">Attacker (Rogue)</text>
+    <text x="430" y="77" text-anchor="middle" fill="var(--n101-text)" font-size="10">02:00:66:00:00:66</text>
+
+    <rect x="650" y="42" width="180" height="44" rx="5" fill="var(--n101-ok-bg)" stroke="var(--n101-ok)" />
+    <text x="740" y="61" text-anchor="middle" fill="var(--n101-ok)" font-size="12" font-weight="700">rtr_v10 (Gateway)</text>
+    <text x="740" y="77" text-anchor="middle" fill="var(--n101-text)" font-size="10">10.10.10.1 | ...10:00:00:01</text>
+
+    {/* Lifelines */}
+    <line x1="120" y1="86" x2="120" y2="235" stroke="var(--n101-border)" stroke-dasharray="4 3" />
+    <line x1="430" y1="86" x2="430" y2="235" stroke="var(--n101-err)" stroke-dasharray="4 3" />
+    <line x1="740" y1="86" x2="740" y2="235" stroke="var(--n101-ok)" stroke-dasharray="4 3" />
+
+    {/* Phase 1: Normal */}
+    <line x1="120" y1="112" x2="735" y2="112" stroke="var(--n101-ok)" stroke-width="2" />
+    <text x="430" y="106" text-anchor="middle" fill="var(--n101-ok)" font-size="10">
+      Frames 1-7: Legitimate ARP (10.10.10.1 -&gt; 02:00:10:00:00:01) + DNS + TCP handshake
+    </text>
+
+    {/* Phase 2: Poison */}
+    <line x1="430" y1="148" x2="125" y2="148" stroke="var(--n101-err)" stroke-width="2" />
+    <polygon points="125,143 120,148 125,153" fill="var(--n101-err)" />
+    <text x="275" y="141" text-anchor="middle" fill="var(--n101-err)" font-size="10" font-weight="700">
+      Frames 8-10: Spoofed ARP Reply "10.10.10.1 is at 02:00:66:00:00:66"
+    </text>
+
+    {/* Phase 3: Hijacked Traffic */}
+    <line x1="120" y1="192" x2="425" y2="192" stroke="var(--n101-warn)" stroke-width="2" />
+    <polygon points="425,187 430,192 425,197" fill="var(--n101-warn)" />
+    <text x="275" y="185" text-anchor="middle" fill="var(--n101-warn)" font-size="10" font-weight="700">
+      Frames 11-13: Victim sends HTTP Basic Auth + ICMP + SYN to eth.dst=02:00:66:00:00:66
+    </text>
+
+    <text x="430" y="226" text-anchor="middle" fill="var(--n101-muted)" font-size="10">
+      Forensic proof: IP dst is external (192.0.2.50), but L2 eth.dst shifted from rtr_v10 to attacker MAC!
+    </text>
+
+  </svg>
+</div>
+
+### Two-Stage Wire Verification for ARP Spoofing
+
+Never stop at flagging `arp.duplicate-address-detected`: prove **impact** on the data plane by checking whether victim traffic shifted its `eth.dst`:
+
+1. **Control-plane conflict:** `arp.opcode == 2` shows two distinct `arp.src.hw_mac` values claiming `10.10.10.1` (`02:00:10:00:00:01` legitimately in Frame 2, then `02:00:66:00:00:66` maliciously in Frames 8–10).
+2. **Data-plane hijack:** Off-subnet packets from `ws1` (`10.10.10.11 -> 192.0.2.50`) switch from `eth.dst == 02:00:10:00:00:01` (Frame 5) to `eth.dst == 02:00:66:00:00:66` (Frames 11–13), exposing Frame 11's cleartext `HTTP GET /login` with `Authorization: Basic dXNlcjpwYXNz`!
+
+### L2 Mitigations
+
+- **Dynamic ARP Inspection (DAI) + DHCP Snooping:** The switch builds a trusted `(IP, MAC, Port, VLAN)` binding table from DHCP exchanges (plus static entries for routers/servers) and **drops** any ARP reply whose `(sender IP, sender MAC)` mismatches the ingress port binding (`ip arp inspection vlan 10` on IOS-style switches, or `ebtables`/`nftables bridge` ARP rules on Linux bridges).
+- **Port Security / MAC Limit:** Restrict each access port to 1–2 learned MACs so a rogue host cannot impersonate multiple identities.
+
+---
+
+## 3. Authoritative References
+
+- **RFC 9293:** _Transmission Control Protocol (TCP)_ (§3.10.7 Segment Arrival Processing, `RST` generation rules).
+- **RFC 826 / RFC 5227:** _Ethernet Address Resolution Protocol_ & _IPv4 Address Conflict Detection_.
+- **RFC 792:** _Internet Control Message Protocol_ (`Type 3 Code 3` Port Unreachable embedded IP header).

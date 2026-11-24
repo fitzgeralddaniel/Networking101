@@ -1,0 +1,177 @@
+---
+title: '2.1 IPv4, IPv6, CIDR & VLSM Subnetting'
+description: Structural comparison of IPv4 (RFC 791) and IPv6 (RFC 8200), 32-bit CIDR bitmasking (RFC 4632), Cisco wildcard masks, RFC 3021 /31 links, and VLSM design.
+sidebar:
+  order: 2
+---
+
+import { Aside } from '@astrojs/starlight/components';
+import SubnetCalculator from '../../../../components/widgets/SubnetCalculator.astro';
+import KnowledgeCheck from '../../../../components/KnowledgeCheck.astro';
+
+Layer 3 provides globally structured, routable addressing independent of underlying Layer 2 hardware. Understanding Layer 3 requires fluency in two areas: the binary packet headers processed by routers on every hop, and the bitmask arithmetic routers use to evaluate longest-prefix matches (`LPM`).
+
+---
+
+## 1. IPv4 (RFC 791) vs. IPv6 (RFC 8200) Header Architecture
+
+**IPv4** uses a variable-length header (`20 B` when `IHL = 5`, up to `60 B` with options). **IPv6** replaces that with a **fixed `40 B` header** and moves optional features into chained **Extension Headers** (`Next Header` linked list):
+
+```text
+IPv6 Fixed Header (40 bytes, RFC 8200)
+ 0                   1                   2                   3
+ 0 1 2 3 4 5 6 7 8 9 0 1 2 3 4 5 6 7 8 9 0 1 2 3 4 5 6 7 8 9 0 1
++-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+
+|Version| Traffic Class |           Flow Label                  |
++-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+
+|         Payload Length        |  Next Header  |   Hop Limit   |
++-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+
+|                                                               |
++                                                               +
+|                                                               |
++                         Source Address                        +
+|                           (128 bits)                          |
++                                                               +
+|                                                               |
++-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+
+|                                                               |
++                                                               +
+|                                                               |
++                      Destination Address                      +
+|                           (128 bits)                          |
++                                                               +
+|                                                               |
++-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+
+```
+
+| Design Aspect                | IPv4 (RFC 791)                                   | IPv6 (RFC 8200)                                                       |
+| :--------------------------- | :----------------------------------------------- | :-------------------------------------------------------------------- |
+| **Address Width**            | `32` bits (`4 B`)                                | `128` bits (`16 B`)                                                   |
+| **Base Header Size**         | `20 B` (`IHL = 5`, variable up to `60 B`)        | Fixed `40 B` (Extension Headers via `Next Header`)                    |
+| **Length Semantics**         | `Total Length` = header + payload                | `Payload Length` = payload + extension headers (excludes `40 B` base) |
+| **Hop Counter**              | `TTL` (Time to Live, decremented by `1` per hop) | `Hop Limit` (decremented by `1` per hop)                              |
+| **L3 Header Checksum**       | Mandatory `16`-bit one's complement              | **Removed** (relies on L2 FCS + mandatory L4 checksum)                |
+| **In-Transit Fragmentation** | Allowed by routers if `DF = 0`                   | **Forbidden** for routers; source-only Fragment Header (`44`) + PMTUD |
+
+---
+
+## 2. CIDR Bitmask Algebra (RFC 4632)
+
+Classless Inter-Domain Routing (**RFC 4632**) partitions any 32-bit IPv4 integer `A` using a prefix length `p` in `[0, 32]`:
+
+- **Subnet Mask (`M`):** `p` leading `1` bits followed by `32 - p` trailing `0` bits: `M = (0xffffffff << (32 - p)) >>> 0` (for `p > 0`; `0` for `p = 0`).
+- **Wildcard Mask (`W`):** Bitwise complement used by Cisco IOS ACLs and OSPF network statements: `W = ~M >>> 0`.
+- **Network Address (`N`):** `N = (A & M) >>> 0` (all host bits forced to `0`).
+- **Directed Broadcast Address (`B`):** `B = (N | W) >>> 0` (all host bits forced to `1`).
+- **Total Addresses:** 2<sup>(32 - p)</sup>. For standard prefixes `p <= 30`, **usable host count** is 2<sup>(32 - p)</sup> - 2 (excluding `N` and `B`).
+
+### Worked Example 1: Single-Octet Boundary (`192.168.10.145/26`)
+
+- Prefix `/26` leaves `32 - 26 = 6` host bits → block size 2<sup>6</sup> = `64`.
+- Subnet mask: `255.255.255.192` (`11111111.11111111.11111111.11000000`).
+- Wildcard mask: `0.0.0.63` (`00000000.00000000.00000000.00111111`).
+- Last octet `145` = `10010001b`. Masking with `192` (`11000000b`) yields `10000000b = 128`.
+- **Network:** `192.168.10.128/26` | **Broadcast:** `192.168.10.191` | **Usable (`62`):** `192.168.10.129 – 192.168.10.190`.
+
+### Worked Example 2: Cross-Octet Boundary (`172.16.45.200/20`)
+
+- Prefix `/20` places the boundary inside the **third octet** (`16` network bits + `4` bits in octet 3).
+- Subnet mask: `255.255.240.0`; wildcard mask: `0.0.15.255`.
+- Block size in octet 3 is 2<sup>(24 - 20)</sup> = `16`. Multiples of `16`: `0, 16, 32, 48, ...`
+- Since `45` falls in `[32, 47]`, **Network:** `172.16.32.0/20`, **Broadcast:** `172.16.47.255`.
+- **Total / Usable:** 2<sup>12</sup> = `4096` total / `4094` usable (`172.16.32.1 – 172.16.47.254`).
+
+---
+
+## 3. Reserved Ranges & RFC 3021 `/31` Edge Cases
+
+| CIDR Range                                          | Standard     | Operational Purpose                                                 |
+| :-------------------------------------------------- | :----------- | :------------------------------------------------------------------ |
+| `10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16`     | **RFC 1918** | Private enterprise addressing (non-routable on public Internet)     |
+| `100.64.0.0/10`                                     | **RFC 6598** | Shared Address Space for Carrier-Grade NAT (CGNAT)                  |
+| `169.254.0.0/16`                                    | **RFC 3927** | IPv4 Link-Local (APIPA / cloud instance metadata `169.254.169.254`) |
+| `192.0.2.0/24`, `198.51.100.0/24`, `203.0.113.0/24` | **RFC 5737** | `TEST-NET-1`, `TEST-NET-2`, `TEST-NET-3` documentation prefixes     |
+| `127.0.0.0/8`                                       | **RFC 1122** | Host loopback                                                       |
+
+<Aside type="note" title="RFC 3021 /31 Point-to-Point Links & /32 Host Routes">
+  Under classical `2^h - 2` rules, a `/31` has 2<sup>1</sup> - 2 = `0` usable hosts, forcing
+  point-to-point router links to waste half of a `/30` (`4` IPs for `2` interfaces). **RFC 3021**
+  eliminates the network and broadcast addresses on `/31` point-to-point links, making **both
+  addresses usable** (e.g., `10.10.99.2/31` uses `10.10.99.2` and `10.10.99.3` directly). A
+  **`/32`** (`255.255.255.255`) denotes a single-host route (`1` usable IP) used for router
+  loopbacks (`lo0`) and host-specific routing entries.
+</Aside>
+
+---
+
+## 4. Variable-Length Subnet Masking (VLSM)
+
+VLSM eliminates fixed-mask waste by allocating each subnet the smallest power-of-two block that satisfies its host requirement, **sorted largest-block-first** so every subnet lands on a natural binary alignment boundary (`cursor % blockSize === 0`).
+
+### Worked VLSM Plan: `10.20.0.0/24` (RFC 3021 Enabled)
+
+Requirements: `Engineering` (`60` hosts), `App-Servers` (`25` hosts), `Ops-Mgmt` (`10` hosts), `P2P-Uplink` (`2` hosts):
+
+| Subnet Name   | Req Hosts |   Smallest Prefix   | Block Size | Allocated CIDR   | Usable Range                | Mask / Wildcard                |
+| :------------ | :-------: | :-----------------: | :--------: | :--------------- | :-------------------------- | :----------------------------- |
+| `Engineering` |   `60`    | `/26` (`62` usable) |    `64`    | `10.20.0.0/26`   | `10.20.0.1 – 10.20.0.62`    | `255.255.255.192` / `0.0.0.63` |
+| `App-Servers` |   `25`    | `/27` (`30` usable) |    `32`    | `10.20.0.64/27`  | `10.20.0.65 – 10.20.0.94`   | `255.255.255.224` / `0.0.0.31` |
+| `Ops-Mgmt`    |   `10`    | `/28` (`14` usable) |    `16`    | `10.20.0.96/28`  | `10.20.0.97 – 10.20.0.110`  | `255.255.255.240` / `0.0.0.15` |
+| `P2P-Uplink`  |    `2`    |  `/31` (RFC 3021)   |    `2`     | `10.20.0.112/31` | `10.20.0.112 – 10.20.0.113` | `255.255.255.254` / `0.0.0.1`  |
+
+Total allocated: `114 / 256` addresses (`44.53%` utilization, `142` addresses left contiguous at `10.20.0.114..255`).
+
+---
+
+## 5. Interactive CIDR, VLSM & Graded Subnet Practice
+
+Test cross-octet bit boundaries, build VLSM tables, and verify your speed in **Graded Practice** mode:
+
+<SubnetCalculator initialCidr="172.16.45.200/20" initialTab="analyzer" />
+
+---
+
+<KnowledgeCheck
+  title="Check Your Understanding: IP Headers, CIDR & VLSM"
+  questions={[
+    {
+      prompt:
+        'What are the network address, broadcast address, and Cisco ACL wildcard mask for 172.16.45.200/20?',
+      options: [
+        '172.16.32.0, 172.16.47.255, 0.0.15.255',
+        '172.16.40.0, 172.16.47.255, 0.0.7.255',
+        '172.16.32.0, 172.16.63.255, 0.0.31.255',
+        '172.16.45.0, 172.16.45.255, 0.0.0.255',
+      ],
+      correctIndex: 0,
+      explanation:
+        '/20 has block size 16 in the 3rd octet (mask 255.255.240.0, wildcard 0.0.15.255). 45 falls in [32, 47], giving 172.16.32.0 – 172.16.47.255.',
+    },
+    {
+      prompt:
+        'Why must VLSM allocations be sorted from largest host requirement to smallest before assigning sequential ranges?',
+      options: [
+        'Routers always forward traffic to larger subnets first',
+        'Every /p subnet must start on an integer multiple of its block size 2^(32-p); allocating smaller blocks first causes alignment gaps and overlaps',
+        'IPv4 requires broadcast addresses to be odd numbers',
+        'RFC 4632 forbids /28 blocks after /26 blocks',
+      ],
+      correctIndex: 1,
+      explanation:
+        'A /26 (size 64) can only start at offsets 0, 64, 128, 192. Allocating a /28 (size 16) at .0 first would misalign any subsequent /26 unless 48 bytes are skipped.',
+    },
+    {
+      prompt:
+        'According to RFC 3021, how many usable interface addresses does 10.10.99.2/31 provide on a point-to-point router link?',
+      options: [
+        '0 usable hosts',
+        '1 usable host',
+        '2 usable hosts (10.10.99.2 and 10.10.99.3)',
+        '4 usable hosts',
+      ],
+      correctIndex: 2,
+      explanation:
+        'RFC 3021 suppresses the network and broadcast addresses on /31 point-to-point links, yielding 2 usable addresses.',
+    },
+  ]}
+/>

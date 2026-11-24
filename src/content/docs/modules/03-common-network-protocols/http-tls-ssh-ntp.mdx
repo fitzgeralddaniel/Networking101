@@ -1,0 +1,128 @@
+---
+title: '3.2 HTTP/1.1, TLS, SSHv2 & NTPv4'
+description: Wire-level inspection of HTTP/1.1 (RFC 9110/9112), TLS handshakes and SNI (RFC 8446), SSHv2 banner exchange (RFC 4251-4253), and NTPv4 clock sync (RFC 5905).
+sidebar:
+  order: 3
+---
+
+import { Aside } from '@astrojs/starlight/components';
+import TcpHandshakeWalkthrough from '../../../../components/widgets/TcpHandshakeWalkthrough.astro';
+import KnowledgeCheck from '../../../../components/KnowledgeCheck.astro';
+
+Once IP reachability and DNS resolution succeed, upper-layer protocols split cleanly into **plaintext TCP framing (HTTP/1.1)**, **cryptographically protected TCP sessions (TLS, SSHv2)**, and **sub-millisecond UDP time synchronization (NTPv4)**.
+
+---
+
+## 1. HTTP/1.1 Cleartext Framing (RFC 9110 / RFC 9112)
+
+**HTTP/1.1** runs over **TCP `80`** as ASCII-encoded lines delimited by `\r\n`, with headers separated from the message body by an empty line `\r\n\r\n`:
+
+```text
+GET /index.html HTTP/1.1\r\n
+Host: app.example.com\r\n
+User-Agent: Networking101/1.0\r\n
+Connection: close\r\n
+\r\n
+```
+
+- Because HTTP/1.1 sits atop a **byte stream** (TCP), the receiver must know where one message ends and the next begins on persistent (`keep-alive`) connections: either via an explicit **`Content-Length`** byte count (e.g., `Content-Length: 39` for `<html><body>Networking101</body></html>`), **`Transfer-Encoding: chunked`**, or `Connection: close` EOF.
+- Without TLS, every URI, header (`Authorization`, `Cookie`), and response body is directly readable in `tshark` / `tcpdump`.
+
+---
+
+## 2. TLS Handshake & Encrypted Record Boundary (RFC 8446 / RFC 5246)
+
+**HTTPS (`TCP 443`)** wraps HTTP inside **TLS**, which splits into a **plaintext-metadata handshake** followed by **AEAD-encrypted Application Data** (`tls.record.content_type == 23`):
+
+1. **`ClientHello` (`tls.handshake.type == 1`):** Sent right after the TCP 3-way handshake. Exposes:
+   - Supported cipher suites (e.g., `0xc02f` = `TLS_ECDHE_RSA_WITH_AES_128_GCM_SHA256`, `0xc030` = `TLS_ECDHE_RSA_WITH_AES_256_GCM_SHA384`).
+   - **SNI (`Server Name Indication`, `tls.handshake.extensions_server_name`):** Plaintext hostname (e.g., `app.example.com`) so a shared reverse proxy/CDN knows which X.509 certificate to present before decryption begins (unless Encrypted ClientHello / ECH is deployed).
+2. **`ServerHello` (`tls.handshake.type == 2`):** Selects one cipher suite (e.g., `0xc02f`), exchanges key-share parameters, and sends the server certificate.
+3. **`Application Data` (`tls.record.content_type == 23`):** All HTTP methods, URIs, headers, and bodies are encrypted—packet analysts see record lengths and timing, not plaintext HTTP.
+
+<Aside type="note" title="TLS 1.2 vs. TLS 1.3 Wire Signatures">
+  **TLS 1.3 (RFC 8446)** reduces handshake latency to **1-RTT** (encrypting certificates and
+  extensions after `ServerHello`) and keeps legacy record-layer version `0x0303` (`TLS 1.2`) in
+  outer headers for middlebox compatibility, advertising `0x0304` inside the `supported_versions`
+  extension.
+</Aside>
+
+---
+
+## 3. SSHv2 Protocol Banner & Key Exchange (RFC 4251–4253)
+
+**SSHv2 (`TCP 22`)** exhibits a distinctive wire signature right after the TCP 3-way handshake completes:
+
+1. **Server-Speaks-First Plaintext Banner Exchange (RFC 4253 §4.2):** Both sides exchange a cleartext version string terminated by `\r\n`, e.g. `SSH-2.0-OpenSSH_9.6p1`. In standard server implementations, the server sends its banner first (`22 -> ephemeral`), followed immediately by the client banner (`ephemeral -> 22`).
+2. **Binary Packet Key Exchange (`SSH_MSG_KEXINIT` + Diffie-Hellman):** Immediately after banners, both hosts negotiate key-exchange algorithms, host-key verification, and symmetric ciphers (`NEWKEYS`).
+3. **Encrypted Multiplexed Channels:** All subsequent authentication, shell keystrokes, and port-forwarding traffic are encrypted.
+
+---
+
+## 4. NTPv4 Clock Synchronization (RFC 5905)
+
+**NTPv4 (`UDP 123`)** uses a `48 B` fixed payload (`90 B` total Ethernet/IPv4/UDP/NTP frame) carrying **64-bit timestamps** (`32`-bit seconds since 1900 + `32`-bit fractional seconds):
+
+- **Mode (`ntp.flags.mode`):** `3` = Client request (`stratum = 0` unspecified), `4` = Server response (`stratum = 1..15`, `stratum = 1` = primary reference clock, `stratum = 2` = synced to stratum 1).
+- **Reference ID (`ntp.refid`):** For Stratum 2+ servers over IPv4, `refid` encodes the upstream Stratum 1 IPv4 address in hex (e.g., `c000027b` = `192.0.2.123`).
+- **Four-Timestamp Offset & Delay Equations:** Given client transmit `t1` (`orig`), server receive `t2` (`recv`), server transmit `t3` (`sent`), and client receive `t4`:
+
+```text
+theta (clock offset)    = ((t2 - t1) + (t3 - t4)) / 2
+delta (round-trip delay) = (t4 - t1) - (t3 - t2)
+```
+
+---
+
+## Interactive Reference: Protocol Flows & Ports
+
+Switch to the **Protocol & Port Reference** tab to compare all eight Module 3 protocols side by side:
+
+<TcpHandshakeWalkthrough initialTab="reference" />
+
+---
+
+<KnowledgeCheck
+  title="Check Your Understanding: HTTP, TLS, SSH & NTP"
+  questions={[
+    {
+      prompt:
+        'Which field in an encrypted HTTPS session (without ECH) remains visible in plaintext during the TLS handshake and identifies the target virtual host?',
+      options: [
+        'HTTP Host header inside Application Data',
+        'TLS ClientHello Server Name Indication (SNI) extension',
+        'TLS Finished verify_data',
+        'TCP Urgent Pointer',
+      ],
+      correctIndex: 1,
+      explanation:
+        'The TLS ClientHello SNI extension (tls.handshake.extensions_server_name) is sent in cleartext so the server selects the matching certificate.',
+    },
+    {
+      prompt:
+        'Immediately after the TCP 3-way handshake on port 22, what plaintext exchange appears before SSHv2 key exchange and encryption begin?',
+      options: [
+        'HTTP CONNECT tunnel request',
+        'Cleartext SSH-2.0-... protocol version banners from server and client',
+        'Diffie-Hellman shared secret in ASCII',
+        'X.509 certificate chain',
+      ],
+      correctIndex: 1,
+      explanation:
+        'RFC 4253 §4.2 specifies a cleartext SSH-2.0-<softwareversion> identification string exchange prior to binary SSH packet framing.',
+    },
+    {
+      prompt:
+        'In an NTPv4 packet capture, what do ntp.flags.mode == 4 and ntp.refid == c000027b signify?',
+      options: [
+        'An NTP client request to broadcast address 255.255.255.255',
+        'An NTP server response synced to upstream reference IP 192.0.2.123',
+        'A corrupted NTP timestamp',
+        'An NTP symmetric active peer failure',
+      ],
+      correctIndex: 1,
+      explanation:
+        'Mode 4 is an NTP Server response, and 0xc000027b = 192.0.2.123 is the upstream IPv4 NTP reference ID.',
+    },
+  ]}
+/>

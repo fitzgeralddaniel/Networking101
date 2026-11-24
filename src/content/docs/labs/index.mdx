@@ -1,0 +1,135 @@
+---
+title: Lab Captures Catalog
+description: Complete index of all 13 deterministic .pcap packet captures across Modules 1–7, with direct downloads, packet counts, byte sizes, SHA-256 checksums, and CLI tips.
+---
+
+import { Aside } from '@astrojs/starlight/components';
+
+All **13 deterministic `.pcap` captures** (627 total packets, 74,384 bytes) are pre-built in `public/pcaps/` and served directly from this portal so you can inspect every header, handshake, baseline, and attack trace offline.
+
+<Aside type="tip" title="New to Wireshark, tshark, or tcpdump?">
+  Follow the [Setup & Clone-to-Course Walkthrough](/getting-started/setup/) to install `tshark`
+  and `tcpdump`, then keep the [Networking Cheatsheet](/reference/cheatsheet/) open while working
+  through labs.
+</Aside>
+
+---
+
+## Quick CLI Usage & Integrity Verification
+
+From the repository root (or any directory containing downloaded `.pcap` files):
+
+```bash
+# 1. Inspect the first 5 packets with Wireshark's CLI (summary one-line view)
+tshark -r public/pcaps/m01-packets/m01-ethernet-framing-mtu.pcap -c 5
+
+# 2. Apply a Wireshark display filter (-Y) and extract specific fields
+tshark -r public/pcaps/m02-ip-tcp-udp/m02-tcp-handshake-teardown.pcap \
+  -Y "tcp.flags.reset == 1" -T fields -e frame.number -e ip.src -e tcp.srcport -e tcp.flags.str
+
+# 3. Inspect with tcpdump using numeric hosts/ports (-n) and a BPF filter
+tcpdump -nr public/pcaps/m06-abnormal/m06-port-scans.pcap 'tcp[tcpflags] & 0x29 == 0x29'
+
+# 4. Verify SHA-256 integrity against the repository manifest
+(cd public/pcaps && sha256sum m0*/*.pcap)
+```
+
+---
+
+## Capture Index by Module (Modules 1–7)
+
+### Module 1: What Is a Packet & Framing
+
+- **Student Lab:** [Module 1 Lab →](/modules/01-packets-and-framing/lab/) · **Instructor Guide:** [M01 Guide →](/instructor/m01-guide/)
+
+| Capture File                                                                                   | Packets |   Bytes | SHA-256 Prefix | Protocols Covered                                   | Focus                                                                                        |
+| :--------------------------------------------------------------------------------------------- | ------: | ------: | :------------- | :-------------------------------------------------- | :------------------------------------------------------------------------------------------- |
+| [`m01-ethernet-framing-mtu.pcap`](/pcaps/m01-packets/m01-ethernet-framing-mtu.pcap)            |      11 |   4,857 | `82171194`     | Ethernet II, 802.1Q, ARP, IPv4, IPv6, ICMP, ICMPv6  | Ethernet II framing (`ARP`, `IPv4`, `IPv6`), 802.1Q VLAN tag overhead, 2000B IPv4 MTU frags. |
+
+---
+
+### Module 2: IP, TCP, and UDP
+
+- **Student Lab:** [Module 2 Lab →](/modules/02-ip-tcp-and-udp/lab/) · **Instructor Guide:** [M02 Guide →](/instructor/m02-guide/)
+
+| Capture File                                                                                     | Packets |   Bytes | SHA-256 Prefix | Protocols Covered               | Focus                                                                                             |
+| :----------------------------------------------------------------------------------------------- | ------: | ------: | :------------- | :------------------------------ | :------------------------------------------------------------------------------------------------ |
+| [`m02-tcp-handshake-teardown.pcap`](/pcaps/m02-ip-tcp-udp/m02-tcp-handshake-teardown.pcap)       |      13 |   1,126 | `f222e274`     | Ethernet II, IPv4, TCP          | 3-way handshake, RFC 9293 64B/128B `SEQ`/`ACK` math, 4-way `FIN` teardown, and closed-port `RST`. |
+| [`m02-udp-vs-tcp-ttl.pcap`](/pcaps/m02-ip-tcp-udp/m02-udp-vs-tcp-ttl.pcap)                       |      13 |   1,062 | `45b8ef64`     | Ethernet II, IPv4, UDP, TCP, ICMP | Connectionless UDP vs. stateful TCP flow, plus `TTL=1` probe triggering ICMP Time Exceeded (11/0). |
+
+---
+
+### Module 3: Common Network Protocols
+
+- **Student Lab:** [Module 3 Lab →](/modules/03-common-network-protocols/lab/) · **Instructor Guide:** [M03 Guide →](/instructor/m03-guide/)
+
+| Capture File                                                                             | Packets |   Bytes | SHA-256 Prefix | Protocols Covered                                   | Focus                                                                                           |
+| :--------------------------------------------------------------------------------------- | ------: | ------: | :------------- | :-------------------------------------------------- | :---------------------------------------------------------------------------------------------- |
+| [`m03-arp-dhcp-dns-icmp.pcap`](/pcaps/m03-protocols/m03-arp-dhcp-dns-icmp.pcap)          |      16 |   2,366 | `d87357aa`     | Ethernet II, ARP, IPv4, UDP, DHCP, DNS, ICMP        | ARP resolution, 4-packet DHCP DORA lease, DNS `A`/`AAAA`/`NXDOMAIN`, ICMP Echo + Host Unreach.  |
+| [`m03-http-tls-ssh-ntp.pcap`](/pcaps/m03-protocols/m03-http-tls-ssh-ntp.pcap)            |      37 |   3,132 | `e53d8c38`     | Ethernet II, IPv4, TCP, UDP, HTTP, TLS, SSH, NTP    | HTTP/1.1 `GET`/`200 OK`, TLS ClientHello/ServerHello/AppData, SSHv2 banners, NTPv4 sync.        |
+
+---
+
+### Module 4: Baseline Normal Traffic
+
+- **Student Lab:** [Module 4 Lab →](/modules/04-baseline-normal-traffic/lab/) · **Instructor Guide:** [M04 Guide →](/instructor/m04-guide/)
+
+| Capture File                                                                              | Packets |   Bytes | SHA-256 Prefix | Protocols Covered                                                     | Focus                                                                                |
+| :---------------------------------------------------------------------------------------- | ------: | ------: | :------------- | :-------------------------------------------------------------------- | :----------------------------------------------------------------------------------- |
+| [`m04-baseline-normal-lan.pcap`](/pcaps/m04-baseline/m04-baseline-normal-lan.pcap)        |      72 |   6,661 | `3d09344c`     | Ethernet II, ARP, IPv4, UDP, TCP, DHCP, DNS, HTTP, TLS, SSH, NTP, ICMP | Healthy ~52s enterprise LAN baseline across ARP, DHCP renewal, DNS, HTTP/TLS, NTP, SSH. |
+
+---
+
+### Module 5: Configuring Routers & Switches
+
+- **Student Lab:** [Module 5 Lab →](/modules/05-configuring-routers-and-switches/lab/) · **Instructor Guide:** [M05 Guide →](/instructor/m05-guide/)
+
+| Capture File                                                                                     | Packets |   Bytes | SHA-256 Prefix | Protocols Covered                                    | Focus                                                                                             |
+| :----------------------------------------------------------------------------------------------- | ------: | ------: | :------------- | :--------------------------------------------------- | :------------------------------------------------------------------------------------------------ |
+| [`m05-vlan-trunk-intervlan.pcap`](/pcaps/m05-routers-switches/m05-vlan-trunk-intervlan.pcap)     |      49 |   4,012 | `ca72b0f3`     | Ethernet II, 802.1Q, ARP, IPv4, ICMP, TCP, HTTP, SSH | 802.1Q trunk (`VLAN 10/20/99`), intra-VLAN vs. inter-VLAN MAC rewrite + `TTL 64->63`, blocked SSH. |
+
+---
+
+### Module 6: Abnormal & Malicious Traffic
+
+- **Student Lab:** [Module 6 Lab →](/modules/06-abnormal-and-malicious-traffic/lab/) · **Instructor Guide:** [M06 Guide →](/instructor/m06-guide/)
+
+| Capture File                                                                                           | Packets |   Bytes | SHA-256 Prefix | Protocols Covered                           | Focus                                                                                            |
+| :----------------------------------------------------------------------------------------------------- | ------: | ------: | :------------- | :------------------------------------------ | :----------------------------------------------------------------------------------------------- |
+| [`m06-port-scans.pcap`](/pcaps/m06-abnormal/m06-port-scans.pcap)                                       |      57 |   4,098 | `09356bb2`     | Ethernet II, IPv4, TCP, UDP, ICMP           | TCP SYN half-open (12 ports), FIN (6), Xmas `0x029` (6), UDP sweep + ICMP Port Unreachable (6). |
+| [`m06-arp-spoofing.pcap`](/pcaps/m06-abnormal/m06-arp-spoofing.pcap)                                   |      13 |   1,049 | `77284918`     | Ethernet II, ARP, IPv4, UDP, DNS, TCP, HTTP, ICMP | Legitimate ARP gateway binding followed by rogue ARP spoofing and hijacked victim L2 frames.     |
+| [`m06-icmp-syn-floods.pcap`](/pcaps/m06-abnormal/m06-icmp-syn-floods.pcap)                             |      80 |  20,575 | `fad9921b`     | Ethernet II, IPv4, ICMP, TCP, HTTP          | Normal baseline vs. 30-packet ICMP Echo flood (1400B probes) and 40-packet spoofed SYN flood.    |
+| [`m06-dns-tunneling-beaconing.pcap`](/pcaps/m06-abnormal/m06-dns-tunneling-beaconing.pcap)             |     118 |  12,753 | `2405c1cf`     | Ethernet II, IPv4, UDP, TCP, DNS, TLS, HTTP | High-entropy DNS `TXT`/`A` tunneling, cleartext HTTP Basic Auth, 5.0s fixed & jittered beacons.  |
+
+---
+
+### Module 7: Detecting & Remediating Bad Traffic
+
+- **Student Lab:** [Module 7 Lab →](/modules/07-detecting-and-remediating-bad-traffic/lab/) · **Instructor Guide:** [M07 Guide →](/instructor/m07-guide/)
+
+| Capture File                                                                                         | Packets |   Bytes | SHA-256 Prefix | Protocols Covered                                       | Focus                                                                                          |
+| :--------------------------------------------------------------------------------------------------- | ------: | ------: | :------------- | :------------------------------------------------------ | :--------------------------------------------------------------------------------------------- |
+| [`m07-incident-triage-mixed.pcap`](/pcaps/m07-remediation/m07-incident-triage-mixed.pcap)            |     109 |   9,376 | `7bf81b42`     | Ethernet II, ARP, IPv4, UDP, TCP, DNS, HTTP, TLS, NTP, SSH | Mixed capstone incident: healthy baseline + ARP spoof, scans, DNS exfil, and HTTP C2 beacons.   |
+| [`m07-post-remediation-verify.pcap`](/pcaps/m07-remediation/m07-post-remediation-verify.pcap)        |      39 |   3,317 | `ef79e03d`     | Ethernet II, ARP, IPv4, UDP, TCP, DNS, HTTP, TLS, NTP, SSH | Clean post-remediation trace: restored ARP binding, zero rogue/scan/C2/exfil traffic.          |
+
+---
+
+## Full SHA-256 Checksum Manifest
+
+Copy this block and pipe it to `sha256sum -c -` inside `public/pcaps/` to verify every capture file matches the deterministic build generated by `labs/generate_all.py`:
+
+```text
+82171194ba63f237c495dedd3e4ea9fd52b7279a3ed68e9cb86f54bc42de49bf  m01-packets/m01-ethernet-framing-mtu.pcap
+f222e27456998618a9e44cb6ec1b181bd2e7906e0048576fc092a6fcc5d32664  m02-ip-tcp-udp/m02-tcp-handshake-teardown.pcap
+45b8ef6445282d08b19f5090bc737f4abc77d72c03a48999e9be42c7f731df0d  m02-ip-tcp-udp/m02-udp-vs-tcp-ttl.pcap
+d87357aa36af30957bbd6fe745f785058a39b0b19e2050aceae530e7f75995d1  m03-protocols/m03-arp-dhcp-dns-icmp.pcap
+e53d8c385b4d50bf59cab7e776a1001775de4f7a0b35c567a399e1e5b8f11dfd  m03-protocols/m03-http-tls-ssh-ntp.pcap
+3d09344c34bb4cb452b8e41a4b790effe783006a96b34fa30de4dcc8d71ee0a9  m04-baseline/m04-baseline-normal-lan.pcap
+ca72b0f311fd621d5769c52967c043406876ade1d07e593d0f82911f7fab5641  m05-routers-switches/m05-vlan-trunk-intervlan.pcap
+09356bb2339755a19346a13e1d14e6dc9e0e6ded9508cbb4cece241164994977  m06-abnormal/m06-port-scans.pcap
+77284918ba4a662b91b198d2913b7cbe03095f2c3278693e5ea623ddde56ac2c  m06-abnormal/m06-arp-spoofing.pcap
+fad9921bb7ae9033adea60cf90bfb56ce5482f73956fc8a45e47b25808ed6aa5  m06-abnormal/m06-icmp-syn-floods.pcap
+2405c1cf9a7c7d6b77acab8d3f783cdc6941dfb5767178252e1f36638465c5c5  m06-abnormal/m06-dns-tunneling-beaconing.pcap
+7bf81b428eddcb967562a7edb87e374ca9649978a8364e064a8e255685c24dd9  m07-remediation/m07-incident-triage-mixed.pcap
+ef79e03da1c04a686675e6b7e539bc1b8e594b9f6b023bb0417488611aad9d07  m07-remediation/m07-post-remediation-verify.pcap
+```

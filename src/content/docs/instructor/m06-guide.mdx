@@ -1,0 +1,111 @@
+---
+title: 'Module 6 Instructor Guide: Abnormal & Malicious Traffic'
+description: Teaching notes, anticipated student questions, verified tshark/tcpdump outputs, and complete Tier 1–3 solutions across all four Module 6 PCAPs.
+sidebar:
+  order: 6
+---
+
+import { Aside } from '@astrojs/starlight/components';
+
+## Teaching Notes & Pacing
+
+- **Target Captures (`public/pcaps/m06-abnormal/`):**
+  1. `m06-port-scans.pcap` (`57` frames)
+  2. `m06-arp-spoofing.pcap` (`13` frames)
+  3. `m06-icmp-syn-floods.pcap` (`80` frames)
+  4. `m06-dns-tunneling-beaconing.pcap` (`118` frames)
+- **Suggested Pacing:** 75 min lecture (`6.1` + `6.2` + `FilterSandbox` live demos + `KnowledgeCheck`), 75 min lab.
+- **Core Teaching Theme:** Show students how **protocol specifications** (`RFC 9293`, `RFC 826`, `RFC 792`, `RFC 4987`, `RFC 7617`) directly explain every anomaly signature—and why filter blind spots (like ICMP embedded headers or `tcp.flags.reset` vs `tcp.flags.rst`) matter in real IR.
+
+## Anticipated Student Questions (Tough Q&A)
+
+1. **"Why didn't `tcp.flags.rst == 1` work in `tshark`?"**
+   - TShark/Wireshark 4.6.4 uses **`tcp.flags.reset == 1`**, not `tcp.flags.rst`. Meanwhile `tcpdump` BPF uses `tcp-rst` (`tcp[tcpflags] & tcp-rst != 0`). This is the single most common syntax error in student submissions.
+2. **"Why does `ip.src == 10.10.10.66` match 18 frames in `m06-port-scans.pcap` when `10.10.10.66` only sent 12 probes?"**
+   - Because `ICMP Type 3 Code 3` (Port Unreachable, Frames 47, 49, 51, 53, 55, 57) embeds the first 28 bytes of the triggering UDP/IPv4 packet (`RFC 792`). Wireshark dissects both outer and inner IP headers, so `ip.src == 10.10.10.66` matches the 6 FIN probes, 6 UDP probes, _and_ the 6 ICMP replies carrying `10.10.10.66` as the inner `ip.src`. Add `&& !icmp` to isolate transmitted frames (`12`).
+3. **"Can't attackers defeat C2 beacon detection just by adding random sleep jitter?"**
+   - Exact-interval rules (`Δt == 5.000s`) fail against jitter, which is why analysts use **coefficient of variation (`CV = σ / μ`)** across session start times: in `m06-dns-tunneling-beaconing.pcap`, the jittered `/poll` channel still has `CV = 0.0594` (`~6%`), orders of magnitude tighter than human browsing.
+
+---
+
+## Tier 1 — Core Foundations (Answer Key)
+
+1. **`m06-port-scans.pcap` (`57` frames):**
+   - `tcp.flags.syn == 1 && tcp.flags.ack == 0` -> **`12`** (`tcp[tcpflags] == tcp-syn` -> `12`)
+   - `tcp.flags == 0x001` (FIN scan) -> **`6`** (`tcp[tcpflags] == tcp-fin` -> `6`)
+   - `tcp.flags == 0x029` (Xmas scan) -> **`6`** (`tcp[tcpflags] == 0x29` -> `6`)
+   - `icmp.type == 3 && icmp.code == 3` -> **`6`** (`icmp[icmptype] == 3 and icmp[icmpcode] == 3` -> `6`)
+
+2. **`m06-arp-spoofing.pcap` (`13` frames):**
+
+   ```text
+   1|1|02:00:10:00:00:11|10.10.10.11|10.10.10.1
+   2|2|02:00:10:00:00:01|10.10.10.1|10.10.10.11
+   8|2|02:00:66:00:00:66|10.10.10.1|10.10.10.11
+   9|2|02:00:66:00:00:66|10.10.10.1|10.10.10.1
+   10|2|02:00:66:00:00:66|10.10.10.1|10.10.10.11
+   ```
+
+   Frame 2 binds `10.10.10.1 -> 02:00:10:00:00:01` (`rtr_v10`); Frames 8–10 spoof `10.10.10.1 -> 02:00:66:00:00:66` (`arp.duplicate-address-detected || arp.duplicate-address-frame` matches `3` frames).
+
+3. **`m06-icmp-syn-floods.pcap` (`80` frames):**
+   - `icmp.type == 8` -> **`31`** (`1` baseline + `30` flood)
+   - `icmp && frame.len > 1000` -> **`10`** (Frames 31–40, each `1442` bytes)
+   - `tcp.flags.syn == 1 && tcp.flags.ack == 0` -> **`41`** (`1` baseline + `40` flood)
+   - `tcp.flags.syn == 1 && tcp.flags.ack == 1` -> **`1`** (only baseline `ws1` gets a `SYN, ACK`)
+
+4. **`m06-dns-tunneling-beaconing.pcap` (`118` frames):**
+   - `dns.qry.type == 16 && dns.flags.response == 0` -> **`8`** TXT tunnel queries
+   - `http.request.method == "GET" && http.request.uri contains "/beacon"` -> **`8`** periodic C2 requests
+
+---
+
+## Tier 2 — Applied Analysis (Answer Key)
+
+1. **Open vs. Closed Ports (`m06-port-scans.pcap`):**
+   - `tshark -Y "tcp.flags.syn == 1 && tcp.flags.ack == 1" -T fields -e frame.number -e tcp.srcport`:
+     - `4|22`
+     - `11|80`
+     - `18|443`
+   - **Open ports:** **`22`, `80`, `443`**. Closed ports (`21, 23, 25, 110, 139, 445, 3306, 3389, 8080`) return `RST, ACK` (`0x014`); overall `tcp.flags.reset == 1` matches **`18`** frames (`15` `RST, ACK` replies from `10.10.20.20` across SYN/FIN/Xmas scans + `3` scanner `RST` aborts on open ports `22, 80, 443`). Per `RFC 9293`, FIN (`0x001`) and Xmas (`0x029`) probes to open `LISTEN` ports are silently dropped while closed ports reply `RST, ACK`.
+
+2. **ARP Hijack & Cleartext Credentials (`m06-arp-spoofing.pcap`):**
+   - `tshark -Y "eth.dst == 02:00:66:00:00:66" -T fields -e frame.number -e ip.src -e ip.dst`:
+     - `11|10.10.10.11|192.0.2.50` (`HTTP GET /login`)
+     - `12|10.10.10.11|192.0.2.50` (`ICMP Echo`)
+     - `13|10.10.10.11|192.0.2.50` (`TCP SYN` to `:443`)
+   - `tshark -Y "http.authorization" -T fields -e frame.number -e http.authorization` -> `11|Basic dXNlcjpwYXNz`.
+   - `printf 'dXNlcjpwYXNz' | base64 -d` -> **`user:pass`**.
+
+3. **Flood Isolation (`m06-icmp-syn-floods.pcap`):**
+   - **Baseline host:** `10.10.10.11` (`ws1`, `TTL=63`, `frame.len=55` ICMP Echo in Frame 1 + completed HTTP flow in Frames 3–10).
+   - **ICMP flooder:** `203.0.113.45` (`TTL=54`, `30` Echo Requests in Frames 11–40: `20` at `106` bytes + `10` oversized at `1442` bytes in Frames 31–40; `0` replies).
+   - **Spoofed SYN flood:** `198.51.100.10`–`198.51.100.49` (`ip.src >= 198.51.100.0 && ip.src <= 198.51.100.255` -> **`40`** frames, `TTL=50`, `dstport=80`, `0` completions).
+
+4. **Three Suspicious Channels in `m06-dns-tunneling-beaconing.pcap`:**
+   - **Cleartext Auth:** `ws2` (`10.10.10.12`) -> `192.0.2.50:80` in **Frame 18** (`POST /auth/login`): `Basic YWRtaW46U3VwZXJTZWNyZXQxMjM=` -> **`admin:SuperSecret123`**.
+   - **DNS Tunneling:** `ws3` (`10.10.10.13`) -> `10.10.20.53:53` under **`*.tunnel.example.net`** (`dns.qry.name contains "tunnel.example.net"` -> **`24`** frames = **`12`** queries + **`12`** responses: **`8` `TXT`** in Frames 23–38 + **`4` `A`** in Frames 39–46).
+   - **Periodic HTTP C2 Beacons:** `ws3` (`10.10.10.13`) -> `198.51.100.77:8080` (`GET /beacon?id=ws3`) at Frames `50, 56, 62, 68, 74, 80, 86, 92` with timestamps `4.149, 9.149, 14.149, 19.149, 24.149, 29.149, 34.149, 39.149` — exact **`5.000000 s`** cadence (`σ = 0`).
+
+---
+
+## Tier 3 — Deep-Dive Stretch (Answer Key)
+
+1. **Jittered C2 Beacons (`m06-dns-tunneling-beaconing.pcap`):**
+   - `tshark -Y 'http.request.method == "GET" && http.request.uri contains "/poll"' -T fields -e frame.number -e frame.time_relative -e ip.src -e ip.dst -e tcp.dstport`
+   - Verified output:
+
+     ```text
+     98|46.376000000|10.10.10.66|198.51.100.77|8443
+     104|54.503000000|10.10.10.66|198.51.100.77|8443
+     110|61.930000000|10.10.10.66|198.51.100.77|8443
+     116|70.257000000|10.10.10.66|198.51.100.77|8443
+     ```
+
+   - **Source / Target:** `10.10.10.66` -> `198.51.100.77:8443` (`/poll?node=rogue`).
+   - **Inter-arrival deltas:** `Δt₁ = 8.127 s`, `Δt₂ = 7.427 s`, `Δt₃ = 8.327 s`.
+   - **Statistics:** Mean `μ = 7.9603 s`, sample std dev `σ = 0.4726 s`, coefficient of variation `CV = σ / μ = 0.0594` (`~5.9%`).
+
+2. **Embedded-ICMP Filter Trap (`m06-port-scans.pcap`):**
+   - `ip.src == 10.10.10.66` returns **`18`** frames because the `6` `ICMP Type 3 Code 3` replies from `10.10.20.20` (Frames 47, 49, 51, 53, 55, 57) embed the original `10.10.10.66 -> 10.10.20.20` IPv4 header inside their payload, and Wireshark exposes both outer and inner `ip.src` fields to display filters.
+   - `ip.src == 10.10.10.66 && !icmp` returns **`12`** frames (`6` FIN probes + `6` UDP probes)—matching only the frames actually originated by `10.10.10.66`.

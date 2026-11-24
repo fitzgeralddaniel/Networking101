@@ -1,0 +1,142 @@
+{
+  "module": "04-baseline-normal-traffic",
+  "assertions": [
+    {
+      "id": "m04-total-frames",
+      "source_files": ["modules/04-baseline-normal-traffic/lab.mdx", "instructor/m04-guide.mdx"],
+      "pcap": "m04-baseline/m04-baseline-normal-lan.pcap",
+      "tool": "tshark",
+      "filter": "frame.number > 0",
+      "expected_count": 72
+    },
+    {
+      "id": "m04-tcp-syn",
+      "source_files": ["modules/04-baseline-normal-traffic/lab.mdx", "instructor/m04-guide.mdx"],
+      "pcap": "m04-baseline/m04-baseline-normal-lan.pcap",
+      "tool": "tshark",
+      "filter": "tcp.flags.syn == 1 && tcp.flags.ack == 0",
+      "fields": ["frame.number", "ip.src", "ip.dst", "tcp.dstport"],
+      "expected_count": 4,
+      "expected_rows": [
+        "7|10.10.10.11|10.10.20.20|80",
+        "22|10.10.10.12|192.0.2.50|443",
+        "43|10.10.10.13|10.10.20.20|443",
+        "58|10.10.99.10|10.10.20.20|22"
+      ]
+    },
+    {
+      "id": "m04-tcp-syn-ack",
+      "source_files": ["modules/04-baseline-normal-traffic/lab.mdx", "instructor/m04-guide.mdx"],
+      "pcap": "m04-baseline/m04-baseline-normal-lan.pcap",
+      "tool": "tshark",
+      "filter": "tcp.flags == 0x12",
+      "expected_count": 4
+    },
+    {
+      "id": "m04-tcp-rst-zero",
+      "source_files": ["modules/04-baseline-normal-traffic/lab.mdx", "instructor/m04-guide.mdx"],
+      "pcap": "m04-baseline/m04-baseline-normal-lan.pcap",
+      "tool": "tshark",
+      "filter": "tcp.flags.reset == 1",
+      "expected_count": 0
+    },
+    {
+      "id": "m04-dns-all",
+      "source_files": ["modules/04-baseline-normal-traffic/lab.mdx", "instructor/m04-guide.mdx"],
+      "pcap": "m04-baseline/m04-baseline-normal-lan.pcap",
+      "tool": "tshark",
+      "filter": "dns",
+      "expected_count": 10
+    },
+    {
+      "id": "m04-dns-nxdomain",
+      "source_files": ["modules/04-baseline-normal-traffic/lab.mdx", "instructor/m04-guide.mdx"],
+      "pcap": "m04-baseline/m04-baseline-normal-lan.pcap",
+      "tool": "tshark",
+      "filter": "dns.flags.rcode == 3",
+      "fields": ["frame.number", "dns.qry.name"],
+      "expected_count": 1,
+      "expected_rows": ["19|cdm.example.net"]
+    },
+    {
+      "id": "m04-tls-sni",
+      "source_files": ["modules/04-baseline-normal-traffic/lab.mdx", "instructor/m04-guide.mdx"],
+      "pcap": "m04-baseline/m04-baseline-normal-lan.pcap",
+      "tool": "tshark",
+      "filter": "tls.handshake.extensions_server_name",
+      "fields": ["frame.number", "ip.src", "ip.dst", "tls.handshake.extensions_server_name"],
+      "expected_count": 2,
+      "expected_rows": [
+        "25|10.10.10.12|192.0.2.50|cdn.example.net",
+        "46|10.10.10.13|10.10.20.20|docs.example.com"
+      ]
+    },
+    {
+      "id": "m04-arp-all",
+      "source_files": ["modules/04-baseline-normal-traffic/lab.mdx", "instructor/m04-guide.mdx"],
+      "pcap": "m04-baseline/m04-baseline-normal-lan.pcap",
+      "tool": "tshark",
+      "filter": "arp",
+      "fields": ["frame.number", "eth.dst", "arp.opcode"],
+      "expected_count": 4,
+      "expected_rows": [
+        "1|ff:ff:ff:ff:ff:ff|1",
+        "37|02:00:10:00:00:01|1"
+      ]
+    },
+    {
+      "id": "m04-dhcp-unicast-renew",
+      "source_files": ["modules/04-baseline-normal-traffic/lab.mdx", "instructor/m04-guide.mdx"],
+      "pcap": "m04-baseline/m04-baseline-normal-lan.pcap",
+      "tool": "tshark",
+      "filter": "dhcp",
+      "fields": ["frame.number", "ip.src", "ip.dst", "dhcp.option.dhcp"],
+      "expected_count": 2,
+      "expected_rows": [
+        "35|10.10.10.12|10.10.20.53|3",
+        "36|10.10.20.53|10.10.10.12|5"
+      ]
+    },
+    {
+      "id": "m04-ntp-all",
+      "source_files": ["modules/04-baseline-normal-traffic/lab.mdx", "instructor/m04-guide.mdx"],
+      "pcap": "m04-baseline/m04-baseline-normal-lan.pcap",
+      "tool": "tshark",
+      "filter": "ntp",
+      "fields": ["frame.number", "ntp.flags.mode", "ntp.stratum"],
+      "expected_count": 6,
+      "expected_rows": [
+        "3|3|0",
+        "4|4|2",
+        "39|3|0",
+        "40|4|1",
+        "71|3|0",
+        "72|4|2"
+      ]
+    },
+    {
+      "id": "m04-ttl-lt-60",
+      "source_files": ["modules/04-baseline-normal-traffic/lab.mdx", "instructor/m04-guide.mdx"],
+      "pcap": "m04-baseline/m04-baseline-normal-lan.pcap",
+      "tool": "tshark",
+      "filter": "ip.ttl < 60",
+      "expected_count": 7
+    },
+    {
+      "id": "m04-bpf-arp-or-ntp",
+      "source_files": ["modules/04-baseline-normal-traffic/lab.mdx", "instructor/m04-guide.mdx"],
+      "pcap": "m04-baseline/m04-baseline-normal-lan.pcap",
+      "tool": "tcpdump",
+      "filter": "arp or udp port 123",
+      "expected_count": 10
+    },
+    {
+      "id": "m04-bpf-dhcp-renew",
+      "source_files": ["modules/04-baseline-normal-traffic/lab.mdx", "instructor/m04-guide.mdx"],
+      "pcap": "m04-baseline/m04-baseline-normal-lan.pcap",
+      "tool": "tcpdump",
+      "filter": "udp port 67 or udp port 68",
+      "expected_count": 2
+    }
+  ]
+}

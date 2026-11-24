@@ -1,0 +1,111 @@
+---
+title: '3.1 ARP, DHCP, DNS & ICMP'
+description: Wire-level mechanics of ARP (RFC 826), DHCP DORA (RFC 2131), DNS queries and RCODEs (RFC 1035), and ICMPv4/ICMPv6 (RFC 792 / RFC 4443).
+sidebar:
+  order: 2
+---
+
+import { Aside } from '@astrojs/starlight/components';
+import KnowledgeCheck from '../../../../components/KnowledgeCheck.astro';
+
+Before a workstation can open a single TCP socket to a remote service, four core control protocols resolve hardware addresses, lease an IPv4 configuration, translate hostnames to IPs, and report reachability errors.
+
+---
+
+## 1. ARP — Address Resolution Protocol (RFC 826)
+
+Ethernet switches forward frames by **48-bit MAC**, whereas OS routing tables specify **32-bit next-hop IPv4 addresses**. **ARP (`EtherType 0x0806`)** bridges L3 to L2 within a single broadcast domain (IPv6 replaces ARP with **ICMPv6 Neighbor Discovery**, RFC 4861).
+
+- **ARP Request (`arp.opcode == 1`):** Broadcast to `ff:ff:ff:ff:ff:ff` (`Target MAC = 00:00:00:00:00:00` in the ARP body): _"Who has `10.10.10.1`? Tell `10.10.10.11` (`02:00:10:00:00:11`)."_
+- **ARP Reply (`arp.opcode == 2`):** **Unicast** directly back to the requester's MAC (`02:00:10:00:00:01 -> 02:00:10:00:00:11`): _"`10.10.10.1` is at `02:00:10:00:00:01`."_
+- **Scope Rule:** Routers **never** forward L2 broadcasts across VLANs/subnets. To reach `10.10.20.20`, host `10.10.10.11/24` ARPs for its **default gateway (`10.10.10.1`)**, NOT for `10.10.20.20`.
+
+---
+
+## 2. DHCP — Dynamic Host Configuration Protocol (RFC 2131)
+
+**DHCP** automates IPv4 lease assignment over **UDP `68` (client) ↔ UDP `67` (server)** using a four-step **DORA** state machine keyed by a 32-bit Transaction ID (`xid`, e.g., `0x3a7b1101`):
+
+```text
+Client (MAC 02:00:10:00:00:11)                     DHCP Server / Relay
+  |                                                        |
+  |--- 1. DISCOVER  0.0.0.0:68 -> 255.255.255.255:67 ----->|  opt 53 = 1 (Discover)
+  |<-- 2. OFFER     srv_dns:67 -> 255.255.255.255:68 ------|  opt 53 = 2, yiaddr=10.10.10.11
+  |--- 3. REQUEST   0.0.0.0:68 -> 255.255.255.255:67 ----->|  opt 53 = 3, req=10.10.10.11
+  |<-- 4. ACK       srv_dns:67 -> 255.255.255.255:68 ------|  opt 53 = 5, lease=86400s, mask, gw, dns
+```
+
+- **Initial Lease vs. Renewal (`RENEWING`):** During initial DORA, the client has no IP yet and sends from `0.0.0.0:68` to `255.255.255.255:67`. Once leased, at **T1 (`0.5 * lease_time`)** the client enters `RENEWING` and sends a **unicast** `DHCP Request` directly from its leased IP (`10.10.10.12:68`) to the DHCP server (`10.10.20.53:67`)—a behavior we observe directly in Module 4's baseline capture!
+- **Key DHCP Options:** Option `53` (`dhcp.option.dhcp`: `1`=Discover, `2`=Offer, `3`=Request, `5`=ACK), Option `1` (Subnet Mask), Option `3` (Router/Gateway), Option `6` (DNS Server), Option `51` (Lease Time).
+
+---
+
+## 3. DNS — Domain Name System (RFC 1035 / RFC 7766)
+
+Standard **DNS** lookups run over **UDP `53`** (falling back to **TCP `53`** when the `TC` Truncated bit is set or for zone transfers `AXFR`). Every query/response shares a 16-bit Transaction ID (`dns.id`) and carries flags + four sections (`Questions`, `Answers`, `Authority`, `Additional`):
+
+- **`QR` bit:** `0` = Query, `1` = Response (`dns.flags.response`).
+- **`RD` / `RA`:** Recursion Desired / Recursion Available.
+- **Common `QTYPE`s:** `1` (`A`, IPv4), `28` (`AAAA`, IPv6), `5` (`CNAME`), `15` (`MX`), `16` (`TXT`).
+- **Critical `RCODE`s (`dns.flags.rcode`):**
+  - `0` (`NOERROR`): Valid answer (or valid domain with zero records of that `QTYPE`).
+  - `3` (`NXDOMAIN` / "No such name"): The queried domain does not exist. Occasional `NXDOMAIN` responses occur normally from typos (e.g., `cdm.example.net` vs. `cdn.example.net`), whereas sustained high-rate `NXDOMAIN` bursts signal DGA malware or DNS tunneling probes.
+
+---
+
+## 4. ICMPv4 (RFC 792) & ICMPv6 (RFC 4443)
+
+**ICMP** runs directly inside IP (`Protocol = 1` for IPv4; `Next Header = 58` for IPv6) with no transport ports:
+
+| Protocol   |              Type / Code              | Meaning                               | Wire Diagnostic Role                                         |
+| :--------- | :-----------------------------------: | :------------------------------------ | :----------------------------------------------------------- |
+| **ICMPv4** | `Type 8 / Code 0` → `Type 0 / Code 0` | Echo Request → Echo Reply             | Reachability + RTT (`id`, `seq` correlation)                 |
+| **ICMPv4** |           `Type 3 / Code 1`           | Destination Host Unreachable          | Next-hop router cannot ARP-resolve target on destination LAN |
+| **ICMPv4** |           `Type 3 / Code 4`           | Fragmentation Needed (`DF=1` set)     | Path MTU Discovery (RFC 1191)                                |
+| **ICMPv4** |          `Type 11 / Code 0`           | Time-to-live Exceeded in Transit      | Traceroute hop discovery (`TTL` hit `0`)                     |
+| **ICMPv6** |      `Type 128 / 129` & `Type 2`      | Echo Req/Reply & Packet Too Big       | IPv6 ping and mandatory IPv6 PMTUD                           |
+| **ICMPv6** |           `Type 135 / 136`            | Neighbor Solicitation / Advertisement | Replaces IPv4 ARP via multicast solicited-node addresses     |
+
+<Aside type="note" title="ICMP Error Payload Quoting">
+  When a router emits **ICMP Type 3 Code 1** (as `10.10.10.1` does in `m03-arp-dhcp-dns-icmp.pcap`
+  Frame `16` when `10.10.10.11` pings unreachable `10.10.20.99`), RFC 792 mandates quoting the
+  **IPv4 header + first 8 bytes of the triggering packet** (`28 B`) so the sender's kernel can match
+  the error to the exact socket/ICMP `id`.
+</Aside>
+
+---
+
+<KnowledgeCheck
+  title="Check Your Understanding: ARP, DHCP, DNS & ICMP"
+  questions={[
+    {
+      prompt:
+        'Host 10.10.10.11/24 (gateway 10.10.10.1) wants to send a packet to 10.10.20.20/24. Which IP address does 10.10.10.11 query in its ARP Request?',
+      options: ['10.10.20.20', '10.10.10.1', '255.255.255.255', '10.10.20.1'],
+      correctIndex: 1,
+      explanation:
+        '10.10.20.20 is outside 10.10.10.0/24, so the host resolves the L2 MAC of its next-hop default gateway (10.10.10.1).',
+    },
+    {
+      prompt:
+        'In DHCP Option 53 (dhcp.option.dhcp), which numeric sequence represents a full initial DORA exchange?',
+      options: ['1 -> 2 -> 3 -> 4', '1 -> 2 -> 3 -> 5', '2 -> 4 -> 6 -> 8', '0 -> 1 -> 2 -> 3'],
+      correctIndex: 1,
+      explanation:
+        'RFC 2132 / IANA assigns 1=DHCPDISCOVER, 2=DHCPOFFER, 3=DHCPREQUEST, and 5=DHCPACK (4 is DHCPDECLINE).',
+    },
+    {
+      prompt:
+        'What DNS RCODE and QTYPE decimal values indicate an IPv6 AAAA lookup and a non-existent domain error, respectively?',
+      options: [
+        'QTYPE=1 and RCODE=0',
+        'QTYPE=28 and RCODE=3 (NXDOMAIN)',
+        'QTYPE=28 and RCODE=2 (SERVFAIL)',
+        'QTYPE=16 and RCODE=3',
+      ],
+      correctIndex: 1,
+      explanation:
+        'DNS QTYPE 28 is AAAA (IPv6 address record), and RCODE 3 is NXDOMAIN (Name Error).',
+    },
+  ]}
+/>

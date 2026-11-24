@@ -1,0 +1,139 @@
+---
+title: Networking & Packet Analysis Cheatsheet
+description: High-density reference tables for well-known ports and RFCs, IPv4 CIDR/wildcard math, TCP 8-bit control flags, tcpdump BPF vs. tshark display filters, and tshark statistics commands.
+---
+
+import { Aside } from '@astrojs/starlight/components';
+
+Quick-reference tables verified against **`tshark` 4.6.4** and **`tcpdump` 4.99.6** (`libpcap` 1.10.6). For conceptual definitions, see the [Networking Glossary](/reference/glossary/); for practice captures, see the [Lab Captures Catalog](/labs/).
+
+---
+
+## 1. Well-Known Ports, Protocols & RFCs
+
+| Layer / Transport | Identifier / Port  | Protocol        | Key RFC / Standard | Wire Signature & Lab Notes                                                             |
+| :---------------- | :----------------- | :-------------- | :----------------- | :------------------------------------------------------------------------------------- |
+| L2                | EtherType `0x8100` | **IEEE 802.1Q** | IEEE 802.1Q        | 4-byte VLAN trunk tag (`TPID` + `PCP`/`DEI` + 12-bit `VID`).                           |
+| L2 / L2.5         | EtherType `0x0806` | **ARP**         | RFC 826            | IPv4-to-MAC resolution; `opcode 1` Request, `opcode 2` Reply.                          |
+| L3                | IPv4 Proto `1`     | **ICMP**        | RFC 792            | Diagnostics (`8/0` Echo, `3/1` Host Unreach, `3/3` Port Unreach, `11/0` TTL Expired).  |
+| L3                | IPv6 NextHdr `58`  | **ICMPv6**      | RFC 4443 / 4861    | Neighbor Discovery (`NS`/`NA`) + Echo (`128/129`).                                     |
+| TCP               | `20` / `21`        | **FTP**         | RFC 959            | Data (`20`) and Control (`21`) channels; cleartext credentials.                        |
+| TCP               | `22`               | **SSHv2**       | RFC 4253           | Cleartext `SSH-2.0-...` banner exchange followed by encrypted channel.                 |
+| TCP               | `23`               | **Telnet**      | RFC 854            | Unencrypted remote terminal (flag in security audits).                                 |
+| TCP               | `25`               | **SMTP**        | RFC 5321           | Mail transfer (`HELO`/`EHLO`, `MAIL FROM`).                                            |
+| UDP / TCP         | `53`               | **DNS**         | RFC 1035           | UDP for standard queries (`A=1`, `TXT=16`, `AAAA=28`); TCP for large/zone responses.   |
+| UDP               | `67` / `68`        | **DHCPv4**      | RFC 2131           | `67` Server, `68` Client; 4-step **DORA** broadcast/unicast lease flow.                |
+| TCP               | `80`               | **HTTP/1.1**    | RFC 9110 / 9112    | Cleartext request/response (`GET`, `POST`, `Authorization: Basic`).                    |
+| UDP               | `123`              | **NTPv4**       | RFC 5905           | 48-byte symmetric/client-server clock sync timestamps.                                 |
+| UDP               | `161` / `162`      | **SNMP**        | RFC 3411           | Agent queries (`161`) and asynchronous Traps (`162`).                                  |
+| TCP (UDP)         | `443`              | **HTTPS / TLS** | RFC 8446 / 9114    | TLS 1.2/1.3 over TCP (`ClientHello`, `ServerHello`, `AppData`); HTTP/3 uses UDP `443`. |
+| UDP               | `514`              | **Syslog**      | RFC 5424           | Unencrypted UDP log forwarding.                                                        |
+| UDP               | `5353`             | **mDNS**        | RFC 6762           | Multicast local-link name resolution (`224.0.0.251`).                                  |
+
+---
+
+## 2. IPv4 CIDR, Subnet Mask, Wildcard Mask & Usable Hosts
+
+| CIDR      | Subnet Mask           | IOS Wildcard Mask |  Total IPs |     Usable Hosts | Typical Role / Engineering Note                          |
+| :-------- | :-------------------- | :---------------- | ---------: | ---------------: | :------------------------------------------------------- |
+| `/8`      | `255.0.0.0`           | `0.255.255.255`   | 16,777,216 |       16,777,214 | Legacy Class A / private `10.0.0.0/8` supernet           |
+| `/16`     | `255.255.0.0`         | `0.0.255.255`     |     65,536 |           65,534 | Legacy Class B / campus aggregate                        |
+| `/24`     | `255.255.255.0`       | `0.0.0.255`       |        256 |              254 | Standard enterprise VLAN subnet                          |
+| `/25`     | `255.255.255.128`     | `0.0.0.127`       |        128 |              126 | Half `/24`                                               |
+| `/26`     | `255.255.255.192`     | `0.0.0.63`        |         64 |               62 | Quarter `/24`                                            |
+| `/27`     | `255.255.255.224`     | `0.0.0.31`        |         32 |               30 | Small departmental / server VLAN                         |
+| `/28`     | `255.255.255.240`     | `0.0.0.15`        |         16 |               14 | Micro-segment / DMZ                                      |
+| `/29`     | `255.255.255.248`     | `0.0.0.7`         |          8 |                6 | Small transit / FHRP VIP segment                         |
+| `/30`     | `255.255.255.252`     | `0.0.0.3`         |          4 |                2 | Legacy point-to-point link (wastes 2 IPs)                |
+| **`/31`** | **`255.255.255.254`** | **`0.0.0.1`**     |      **2** | **2 (RFC 3021)** | **Point-to-point router link (no network/broadcast IP)** |
+| `/32`     | `255.255.255.255`     | `0.0.0.0`         |          1 |                1 | Host route, loopback, or exact ACL host match            |
+
+---
+
+## 3. TCP 8-Bit Control Flags (Byte 13 / `tcp[13]`)
+
+TCP flags occupy byte offset `13` (`tcp[tcpflags]` in `tcpdump`) of the TCP header (`CWR` = MSB `0x80` down to `FIN` = LSB `0x01`):
+
+| Bit | Hex    | Dec | Flag    | RFC 9293 Meaning & `SEQ` Consumption              | `tshark` Display Field |
+| :-: | :----- | --: | :------ | :------------------------------------------------ | :--------------------- |
+|  0  | `0x01` |   1 | **FIN** | Graceful close from sender (**consumes 1 `SEQ`**) | `tcp.flags.fin == 1`   |
+|  1  | `0x02` |   2 | **SYN** | Synchronize ISN (**consumes 1 `SEQ`**)            | `tcp.flags.syn == 1`   |
+|  2  | `0x04` |   4 | **RST** | Immediate connection abort                        | `tcp.flags.reset == 1` |
+|  3  | `0x08` |   8 | **PSH** | Deliver buffered payload immediately to app       | `tcp.flags.push == 1`  |
+|  4  | `0x10` |  16 | **ACK** | `Acknowledgment Number` field is valid            | `tcp.flags.ack == 1`   |
+|  5  | `0x20` |  32 | **URG** | `Urgent Pointer` field is valid                   | `tcp.flags.urg == 1`   |
+|  6  | `0x40` |  64 | **ECE** | Explicit Congestion Notification Echo (RFC 3168)  | `tcp.flags.ece == 1`   |
+|  7  | `0x80` | 128 | **CWR** | Congestion Window Reduced (RFC 3168)              | `tcp.flags.cwr == 1`   |
+
+### Common Flag Combinations
+
+| Combination   | Hex (`tcp.flags`) | Meaning                                                             |
+| :------------ | :---------------- | :------------------------------------------------------------------ |
+| `NULL`        | `0x000`           | No flags set (anomalous TCP NULL scan)                              |
+| `FIN`         | `0x001`           | TCP FIN stealth scan probe (RFC 9293 closed port replies `RST+ACK`) |
+| `SYN`         | `0x002`           | Initial connection request / half-open SYN scan                     |
+| `ACK`         | `0x010`           | Pure acknowledgment (handshake step 3 or data ACK)                  |
+| `FIN+ACK`     | `0x011`           | Standard graceful teardown segment                                  |
+| **`SYN+ACK`** | **`0x012`**       | Server handshake reply (`0x02 \| 0x10`)                             |
+| `RST+ACK`     | `0x014`           | Closed-port rejection (`0x04 \| 0x10`)                              |
+| `PSH+ACK`     | `0x018`           | Typical application data segment (`0x08 \| 0x10`)                   |
+| **`Xmas`**    | **`0x029`**       | `FIN + PSH + URG` (`0x01 \| 0x08 \| 0x20`) — anomalous port scan    |
+
+<Aside type="caution" title="Wireshark/tshark 4.6.4 Field Name Gotcha">
+  Always use **`tcp.flags.reset == 1`**, **NOT** `tcp.flags.rst` (which `tshark 4.6.4` rejects as an
+  invalid filter field). Also note `ip.flags.mf` renders as `True`/`False` in `-T fields`, and
+  `ip.frag_offset` is reported in **8-byte units** (e.g., `185` = byte offset `1480`).
+</Aside>
+
+---
+
+## 4. `tcpdump` BPF vs. Wireshark/`tshark` Display Filters
+
+| Goal                            | `tcpdump` Capture Filter (BPF)                  | Wireshark / `tshark -Y` Display Filter                                    |
+| :------------------------------ | :---------------------------------------------- | :------------------------------------------------------------------------ |
+| Host IP (src or dst)            | `host 10.10.10.11`                              | `ip.addr == 10.10.10.11`                                                  |
+| Source / Dest IP                | `src host 10.10.10.11` / `dst host 10.10.20.20` | `ip.src == 10.10.10.11` / `ip.dst == 10.10.20.20`                         |
+| Subnet / CIDR prefix            | `net 198.51.100.0/24`                           | `ip.src == 198.51.100.0/24`                                               |
+| Ethernet MAC address            | `ether host 02:00:66:00:00:66`                  | `eth.addr == 02:00:66:00:00:66`                                           |
+| ARP / Duplicate IP              | `arp`                                           | `arp` / `arp.duplicate-address-detected \|\| arp.duplicate-address-frame` |
+| TCP / UDP port                  | `tcp port 443` / `udp port 53`                  | `tcp.port == 443` / `udp.port == 53`                                      |
+| 802.1Q VLAN tag / ID            | `vlan` / `vlan 10`                              | `vlan` / `vlan.id == 10`                                                  |
+| TCP `SYN` only (`SYN=1, ACK=0`) | `tcp[tcpflags] & (tcp-syn\|tcp-ack) == tcp-syn` | `tcp.flags.syn == 1 && tcp.flags.ack == 0`                                |
+| TCP `RST` (any)                 | `tcp[tcpflags] & tcp-rst != 0`                  | `tcp.flags.reset == 1`                                                    |
+| TCP Xmas (`FIN+PSH+URG`)        | `tcp[tcpflags] & 0x29 == 0x29`                  | `tcp.flags == 0x029`                                                      |
+| IPv4 More Fragments (`MF=1`)    | `ip[6] & 0x20 != 0`                             | `ip.flags.mf == 1`                                                        |
+| IPv4 Non-zero Frag Offset       | `(ip[6:2] & 0x1fff) > 0`                        | `ip.frag_offset > 0`                                                      |
+| IPv4 `TTL == 1` (outer header)  | `ip[8] == 1`                                    | `ip.ttl == 1` _(also matches ICMP-embedded IP)_                           |
+| ICMP Echo / Time Exceeded       | `icmp[icmptype] == icmp-echo` / `icmp-timxceed` | `icmp.type == 8` / `icmp.type == 11 && icmp.code == 0`                    |
+| L7 DNS / HTTP / TLS             | _(port heuristic only, e.g. `udp port 53`)_     | `dns.qry.type == 16`, `http.authorization`, `tls.handshake.type == 1`     |
+
+<Aside type="note" title="BPF Bitwise Syntax in libpcap 1.10.6">
+  In `tcpdump`, bitwise masks against `tcp[tcpflags]` like `tcp[tcpflags] & 0x29 == 0x29` or
+  `tcp[tcpflags] & (tcp-syn|tcp-ack) == tcp-syn` compile cleanly, whereas grouping three named
+  constants on the right side of `==` can fail syntax parsing—prefer hex bitmasks (`0x29`) for
+  multi-flag masks.
+</Aside>
+
+---
+
+## 5. Essential `tshark` Summary & Field-Extraction Commands
+
+```bash
+# 1. Protocol Hierarchy Statistics (packet + byte breakdown by protocol layer)
+tshark -r capture.pcap -q -z io,phs
+
+# 2. TCP / UDP Conversation Matrix (top talker pairs, durations, packet & byte asymmetry)
+tshark -r capture.pcap -q -z conv,tcp
+tshark -r capture.pcap -q -z conv,udp
+
+# 3. IPv4 / Ethernet Endpoint Table (identify noisy scanners or top talkers)
+tshark -r capture.pcap -q -z endpoints,ip
+tshark -r capture.pcap -q -z endpoints,eth
+
+# 4. Time-Bucketed Cadence (10-second intervals to spot bursts or periodic beacons)
+tshark -r capture.pcap -q -z io,stat,10
+
+# 5. Structured Field Extraction (-T fields) for CSV/awk/sort pipelines
+tshark -r capture.pcap -Y "dns.flags.response == 0" \
+  -T fields -e frame.time_relative -e ip.src -e dns.qry.type -e dns.qry.name
+```

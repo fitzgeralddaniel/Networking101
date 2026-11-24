@@ -1,0 +1,156 @@
+---
+title: 'Module 7 Instructor Guide: Capstone Triage & Remediation'
+description: Teaching notes, anticipated student questions, verified tshark/tcpdump triage outputs, minimal least-privilege nftables/IOS containment rules, and full Tier 1–3 solutions.
+sidebar:
+  order: 7
+---
+
+import { Aside, Tabs, TabItem } from '@astrojs/starlight/components';
+
+## Teaching Notes & Pacing
+
+- **Target Captures (`public/pcaps/m07-remediation/`):**
+  1. `m07-incident-triage-mixed.pcap` (`109` frames)
+  2. `m07-post-remediation-verify.pcap` (`39` frames)
+- **Suggested Pacing:** 60 min lecture (`7.1` BPF vs. Display Filters + `7.2` Triage/Containment + `FilterSandbox` + `KnowledgeCheck`), 90 min capstone lab + 20 min debrief.
+- **Grading Emphasis:** Penalize overly broad "nuke-everything" rules (e.g., blocking all TCP/22 or all UDP/53). Require students to prove **service continuity** for `ws1`/`ws2` DNS, HTTP, TLS, NTP, and `admin` (`10.10.99.10`) SSH (`10.10.20.20:22`).
+
+## Anticipated Student Questions (Tough Q&A)
+
+1. **"Why does `tshark -Y 'ip.src == 10.10.10.66'` return `10` frames while `tcpdump 'host 10.10.10.66'` returns `17` frames?"**
+   - `ip.src == 10.10.10.66` matches only packets _from_ `10.10.10.66` (`7` SYNs + `3` RSTs = `10` frames in Frames 48–64). `tcpdump 'host 10.10.10.66'` matches **both** directions (`10` outbound + `7` inbound `SYN, ACK`/`RST, ACK` replies = `17` frames).
+2. **"Why shouldn't we block `10.10.10.0/24` to `10.10.20.53` on UDP/53 to stop the DNS exfiltration?"**
+   - That would break legitimate DNS resolution (`portal.example.com`, `app.example.com`) for `ws1` and `ws2`. Instead, **quarantine the compromised endpoint (`10.10.10.13` / `ws3`)** at the switch/ACL and **sinkhole `exfil.example.net`** on the DNS resolver.
+
+---
+
+## Tier 1 — Core Foundations (Answer Key)
+
+1. **Macro statistics (`m07-incident-triage-mixed.pcap`, `109` frames):**
+   - `tshark -r ... -q -z io,phs` shows `eth (109) -> arp (4), ip (105) -> udp (16: dns 14, ntp 2), tcp (89: http 8, tls 3, ssh 2)`.
+   - `tshark -r ... -q -z conv,ip` lists `10` conversations:
+     - **Malicious / Suspicious:**
+       - `10.10.10.13 <-> 198.51.100.77` (`18` frames, `10.0270 s` duration — C2 beacons)
+       - `10.10.10.66 <-> 10.10.20.20` (`17` frames, `0.0580 s` — internal SYN scan)
+       - `203.0.113.45 <-> 10.10.20.20` (`17` frames, `0.0790 s` — external Xmas + SYN scan)
+       - `10.10.10.13 <-> 10.10.20.53` (`10` frames, `0.0550 s` — DNS TXT exfiltration)
+       - `10.10.10.11 <-> 192.0.2.50` (`2` frames, `0 -> 108 B` — hijacked outbound SYNs)
+     - **Healthy Baseline:** `10.10.10.12 <-> 10.10.20.20` (`13` TLS), `10.10.10.11 <-> 10.10.20.20` (`11` HTTP), `10.10.99.10 <-> 10.10.20.20` (`11` Admin SSH), `10.10.10.11 <-> 10.10.20.53` (`4` DNS+NTP), `10.10.10.12 <-> 10.10.20.53` (`2` DNS).
+
+2. **Verified `tshark` & `tcpdump` counts (`m07-incident-triage-mixed.pcap`):**
+   - `arp.duplicate-address-detected || arp.duplicate-address-frame` -> **`2`** (`44|02:00:66:00:00:66|10.10.10.1`, `45|02:00:66:00:00:66|10.10.10.1`)
+   - `tcp.flags == 0x029` -> **`4`** (`tcp[tcpflags] == 0x29` -> **`4`**)
+   - `dns.qry.name contains "exfil.example.net"` -> **`10`**
+   - `ip.dst == 198.51.100.77` -> **`12`**
+   - `tcpdump` bidirectional host counts: `host 10.10.10.66` -> **`17`**, `host 203.0.113.45` -> **`17`**, `host 198.51.100.77` -> **`18`**.
+
+3. **Post-remediation negative checks (`m07-post-remediation-verify.pcap`, `39` frames):**
+   - `ip.addr == 10.10.10.66 || ip.addr == 203.0.113.45 || ip.addr == 198.51.100.77` -> **`0`**
+   - `eth.addr == 02:00:66:00:00:66` -> **`0`**
+
+---
+
+## Tier 2 — Applied Analysis (Answer Key)
+
+1. **Healthy Baseline Inventory (Frames 1–43):**
+   - **Frames 1–2:** Legitimate ARP (`10.10.10.1 -> 02:00:10:00:00:01`).
+   - **Frames 3–4:** `ws1` (`10.10.10.11`) DNS `A` lookup for `portal.example.com -> 10.10.20.20`.
+   - **Frames 5–15:** `ws1` (`10.10.10.11:51100`) -> `srv_web` (`10.10.20.20:80`) HTTP `GET /status` (`200 OK`).
+   - **Frames 16–17:** `ws2` (`10.10.10.12`) DNS `A` lookup for `app.example.com -> 10.10.20.20`.
+   - **Frames 18–30:** `ws2` (`10.10.10.12:51243`) -> `srv_web` (`10.10.20.20:443`) TLSv1.2 (`SNI=app.example.com`).
+   - **Frames 31–32:** `ws1` (`10.10.10.11:53123`) ↔ `srv_dns` (`10.10.20.53:123`) NTPv4.
+   - **Frames 33–43:** `admin` (`10.10.99.10:55022`) ↔ `srv_web` (`10.10.20.20:22`) SSH-2.0 (`OpenSSH_9.6p1`).
+
+2. **Threat (a) — Rogue Host `10.10.10.66` (`02:00:66:00:00:66`):**
+   - **ARP Spoofing:** Frames **44–45** send unicast + gratuitous ARP replies claiming `10.10.10.1 is at 02:00:66:00:00:66`.
+   - **Data-Plane Hijack (`eth.dst == 02:00:66:00:00:66 && ip.src == 10.10.10.11`):**
+     ```text
+     46|192.0.2.50|443
+     47|192.0.2.50|80
+     ```
+     Victim `ws1` sends both outbound TCP SYNs to the attacker's MAC.
+   - **Internal SYN Scan (Frames 48–64):** `10.10.10.66 -> 10.10.20.20` across `[21, 22, 23, 80, 443, 3306, 8080]`. Open ports **`22, 80, 443`** reply `SYN, ACK` (Frames 51, 56, 59); closed ports reply `RST, ACK`.
+
+3. **Threat (b) — External Scanner `203.0.113.45`:**
+   - **Xmas Scan (`tcp.flags == 0x029`, Frames 65–71):** Probes ports `21, 25, 80, 8080`. Closed ports (`21, 25, 8080`) reply `RST, ACK`; open port **`80`** (Frame 69) drops silently per `RFC 9293`.
+   - **SYN Scan (Frames 72–81):** Probes ports `22, 23, 443, 3389`. Open ports **`22, 443`** reply `SYN, ACK` (Frames 73, 78); closed ports (`23, 3389`) reply `RST, ACK`.
+
+4. **Threat (c) — Compromised Host `ws3` (`10.10.10.13`, `02:00:10:00:00:13`):**
+   - **DNS Exfiltration (Frames 82–91):** `5` high-entropy `TXT` queries/responses (`*.s1..s5.exfil.example.net`) to `10.10.20.53`.
+   - **HTTP C2 Beaconing (Frames 92–109):** `10.10.10.13 -> 198.51.100.77:8080` (`GET /checkin?host=ws3`) at Frames `95` (`3.225s`), `101` (`8.225s`), and `107` (`13.225s`) — exact **`5.000 s`** periodicity.
+
+---
+
+## Tier 3 — Deep-Dive Stretch (Answer Key)
+
+### 1. Minimal, Least-Privilege Containment Rules
+
+<Tabs>
+  <TabItem label="Linux (nftables + iproute2)">
+    ```bash
+    sudo nft add table inet incident_contain
+    sudo nft 'add chain inet incident_contain forward { type filter hook forward priority filter; policy drop; }'
+
+    # Drop confirmed threats first
+    sudo nft add rule inet incident_contain forward ip saddr 203.0.113.45 counter drop
+    sudo nft add rule inet incident_contain forward ip daddr 198.51.100.77 counter drop
+    sudo nft add rule inet incident_contain forward ip saddr { 10.10.10.13, 10.10.10.66 } counter drop
+
+    # Preserve established + healthy business flows
+    sudo nft add rule inet incident_contain forward ct state established,related accept
+    sudo nft add rule inet incident_contain forward ip saddr { 10.10.10.11, 10.10.10.12 } ip daddr 10.10.20.53 udp dport { 53, 123 } accept
+    sudo nft add rule inet incident_contain forward ip saddr { 10.10.10.11, 10.10.10.12 } ip daddr 10.10.20.20 tcp dport { 80, 443 } ct state new accept
+    sudo nft add rule inet incident_contain forward ip saddr 10.10.99.10 ip daddr 10.10.20.20 tcp dport 22 ct state new accept
+
+    # L2 containment + Gratuitous ARP restoration
+    sudo ip link set dev eth_rogue down
+    sudo arping -c 2 -A -I eth0.10 10.10.10.1
+    ```
+
+  </TabItem>
+  <TabItem label="Cisco IOS-style (Illustrative)">
+    ```text
+    ip dhcp snooping
+    ip dhcp snooping vlan 10
+    ip arp inspection vlan 10
+    !
+    interface GigabitEthernet1/0/6
+     description QUARANTINE_ROGUE_10.10.10.66
+     shutdown
+    interface GigabitEthernet1/0/3
+     description QUARANTINE_WS3_10.10.10.13
+     switchport access vlan 998
+    !
+    ip access-list extended WAN_IN
+     10 deny   ip host 203.0.113.45 any log
+     20 deny   ip host 198.51.100.77 any log
+     30 permit tcp any host 10.10.20.20 eq 80
+     40 permit tcp any host 10.10.20.20 eq 443
+     50 deny   ip any any log
+    !
+    ip access-list extended VLAN10_CONTAIN_IN
+     10 deny   ip host 10.10.10.66 any log
+     20 deny   ip host 10.10.10.13 any log
+     30 deny   ip any host 198.51.100.77 log
+     40 permit udp 10.10.10.0 0.0.0.255 host 10.10.20.53 eq domain
+     50 permit udp 10.10.10.0 0.0.0.255 host 10.10.20.53 eq ntp
+     60 permit tcp 10.10.10.0 0.0.0.255 host 10.10.20.20 eq 80
+     70 permit tcp 10.10.10.0 0.0.0.255 host 10.10.20.20 eq 443
+     80 deny   ip any any log
+    ```
+  </TabItem>
+</Tabs>
+
+### 2. Full Post-Remediation Audit (`m07-post-remediation-verify.pcap`, `39` frames)
+
+- **Negative IoC Verification (all `0`):**
+  - `ip.addr == 10.10.10.66 || ip.addr == 203.0.113.45 || ip.addr == 198.51.100.77` -> **`0`**
+  - `eth.addr == 02:00:66:00:00:66` -> **`0`**
+  - `dns.qry.name contains "exfil"` -> **`0`**
+- **Positive Restoration Verification:**
+  - `arp` -> **`1`** (`1|2|02:00:10:00:00:01|10.10.10.1` — clean Gratuitous ARP restoring `rtr_v10`)
+  - `dns` -> **`4`** (`portal.example.com` and `app.example.com`)
+  - `http` -> **`2`** (`ws1` `GET /health -> 200 OK`)
+  - `tls` -> **`3`** (`ws2` TLSv1.2 `app.example.com`)
+  - `ntp` -> **`2`** (`ws1` NTPv4 sync)
+  - `ssh` -> **`2`** (`admin` `10.10.99.10:55922 -> 10.10.20.20:22` clean 8-frame session)

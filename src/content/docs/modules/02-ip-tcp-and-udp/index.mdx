@@ -1,0 +1,88 @@
+---
+title: 'Module 2: IP, TCP, and UDP'
+description: Layer 3 IPv4/IPv6 addressing, CIDR bitmasking, VLSM, RFC 3021 /31 links, RFC 9293 TCP finite state machine and SEQ/ACK math, and RFC 768 UDP transport.
+sidebar:
+  order: 1
+---
+
+import { Aside, Card, CardGrid } from '@astrojs/starlight/components';
+
+If Layer 2 delivers frames inside a single broadcast domain, **Layer 3 (IP)** routes packets across interconnected networks and **Layer 4 (TCP/UDP)** multiplexes streams and datagrams between OS sockets on specific ports. In Module 2, we treat IP subnetting as 32-bit bitwise algebra and TCP as a deterministic **11-state finite state machine (FSM)** with exact byte-stream sequence arithmetic.
+
+## Learning Objectives
+
+By the end of Module 2, you will be able to:
+
+1. Compare the **20-byte IPv4 header (RFC 791)** and **40-byte fixed IPv6 header (RFC 8200)** field by field, including `TTL`/`Hop Limit` decrement semantics.
+2. Compute network, broadcast, subnet mask, Cisco wildcard mask, and usable host ranges for arbitrary CIDR prefixes (`/0`–`/32`), cross-octet masks, **RFC 3021 `/31`** point-to-point links, and **VLSM** allocations.
+3. Trace every transition of the **RFC 9293 TCP FSM** (`CLOSED`, `LISTEN`, `SYN_SENT`, `SYN_RECEIVED`, `ESTABLISHED`, `FIN_WAIT_1`, `FIN_WAIT_2`, `CLOSE_WAIT`, `LAST_ACK`, `TIME_WAIT`) and calculate exact raw `SEQ`/`ACK` values across `SYN`, payload segments, `FIN`, and `RST`.
+4. Contrast **TCP** reliability, congestion control (RFC 5681), and statefulness against **UDP (RFC 768)** stateless datagrams and traceroute `TTL=1` expiry (`ICMP Type 11 Code 0`).
+
+---
+
+## Module Architecture: L3 Routing & L4 Transport
+
+<div class="n101-diagram" aria-label="Module 2 L3 IP Forwarding and L4 TCP/UDP Multiplexing">
+  <svg viewBox="0 0 820 195" role="img" aria-labelledby="m02-arch-title">
+    <title id="m02-arch-title">IPv4/IPv6 Forwarding (TTL Decrement) and TCP/UDP Port Multiplexing</title>
+    <rect x="16" y="24" width="210" height="145" rx="8" fill="var(--n101-surface-alt)" stroke="var(--n101-border)" stroke-width="1.5" />
+    <text x="121" y="48" text-anchor="middle" fill="var(--n101-accent-high)" font-size="12" font-weight="700">Host ws1 (10.10.10.11/24)</text>
+    <text x="121" y="72" text-anchor="middle" fill="var(--n101-text)" font-size="11" font-family="var(--sl-font-mono)">TCP :51000 -&gt; :80 (Stateful)</text>
+    <text x="121" y="92" text-anchor="middle" fill="var(--n101-text)" font-size="11" font-family="var(--sl-font-mono)">UDP :52002 -&gt; :33434 (TTL=1)</text>
+    <text x="121" y="122" text-anchor="middle" fill="var(--n101-muted)" font-size="10.5" font-family="var(--sl-font-mono)">Initial TTL = 64</text>
+    <text x="121" y="142" text-anchor="middle" fill="var(--n101-muted)" font-size="10.5" font-family="var(--sl-font-mono)">MAC 02:00:10:00:00:11</text>
+
+    <line x1="226" y1="88" x2="292" y2="88" stroke="var(--n101-accent)" stroke-width="2" />
+    <polygon points="292,83 302,88 292,93" fill="var(--n101-accent)" />
+    <text x="264" y="78" text-anchor="middle" fill="var(--n101-muted)" font-size="10" font-family="var(--sl-font-mono)">TTL=64</text>
+
+    <rect x="302" y="24" width="215" height="145" rx="8" fill="var(--n101-accent-low)" stroke="var(--n101-accent)" stroke-width="1.5" />
+    <text x="409" y="48" text-anchor="middle" fill="var(--n101-accent-high)" font-size="12" font-weight="700">Router rtr_v10 (10.10.10.1)</text>
+    <text x="409" y="72" text-anchor="middle" fill="var(--n101-text)" font-size="11">1. Longest-prefix route lookup</text>
+    <text x="409" y="92" text-anchor="middle" fill="var(--n101-text)" font-size="11">2. Decrement TTL (TTL -= 1)</text>
+    <text x="409" y="114" text-anchor="middle" fill="var(--n101-warn)" font-size="10.5" font-family="var(--sl-font-mono)">If TTL == 0: ICMP Type 11 Code 0</text>
+    <text x="409" y="136" text-anchor="middle" fill="var(--n101-text)" font-size="11">3. Recompute IPv4 hdr checksum</text>
+    <text x="409" y="156" text-anchor="middle" fill="var(--n101-text)" font-size="11">4. Rewrite L2 src/dst MAC</text>
+
+    <line x1="517" y1="88" x2="583" y2="88" stroke="var(--n101-accent)" stroke-width="2" />
+    <polygon points="583,83 593,88 583,93" fill="var(--n101-accent)" />
+    <text x="555" y="78" text-anchor="middle" fill="var(--n101-muted)" font-size="10" font-family="var(--sl-font-mono)">TTL=63</text>
+
+    <rect x="593" y="24" width="211" height="145" rx="8" fill="var(--n101-surface-alt)" stroke="var(--n101-border)" stroke-width="1.5" />
+    <text x="698" y="48" text-anchor="middle" fill="var(--n101-accent-high)" font-size="12" font-weight="700">Server srv_web (10.10.20.20)</text>
+    <text x="698" y="74" text-anchor="middle" fill="var(--n101-ok)" font-size="11" font-family="var(--sl-font-mono)">:80 LISTEN -&gt; SYN+ACK</text>
+    <text x="698" y="96" text-anchor="middle" fill="var(--n101-err)" font-size="11" font-family="var(--sl-font-mono)">:8443 CLOSED -&gt; RST+ACK</text>
+    <text x="698" y="124" text-anchor="middle" fill="var(--n101-muted)" font-size="10.5" font-family="var(--sl-font-mono)">5-tuple demux in kernel</text>
+    <text x="698" y="144" text-anchor="middle" fill="var(--n101-muted)" font-size="10.5" font-family="var(--sl-font-mono)">Return TTL = 63 at ws1</text>
+
+  </svg>
+</div>
+
+---
+
+## Lessons & Lab in This Module
+
+<CardGrid>
+  <Card title="2.1 IPv4, IPv6, CIDR & VLSM" icon="setting">
+    L3 header fields, 32-bit bitmasking, wildcard masks, RFC 3021 `/31`, and interactive VLSM
+    design. [Read Lesson 2.1 →](/modules/02-ip-tcp-and-udp/ipv4-ipv6-and-subnetting/)
+  </Card>
+  <Card title="2.2 TCP Handshake, FSM & SEQ/ACK" icon="random">
+    RFC 9293 11-state FSM, ISNs, byte-stream arithmetic, 4-way FIN teardown, and RST refusals. [Read
+    Lesson 2.2 →](/modules/02-ip-tcp-and-udp/tcp-handshake-and-state/)
+  </Card>
+  <Card title="2.3 UDP & Transport Comparison" icon="document">
+    RFC 768 8B datagrams, pseudo-header checksums, TCP vs. UDP tradeoffs, and TTL=1 expiry. [Read
+    Lesson 2.3 →](/modules/02-ip-tcp-and-udp/udp-and-transport-comparison/)
+  </Card>
+  <Card title="Module 2 Packet Lab" icon="laptop">
+    Three-tier `tshark` + `tcpdump` analysis across both Module 2 PCAP captures. [Open Module 2 Lab
+    →](/modules/02-ip-tcp-and-udp/lab/)
+  </Card>
+</CardGrid>
+
+<Aside type="tip" title="Authoritative Standards Referenced">
+  Module 2 aligns with **RFC 791** (IPv4), **RFC 8200** (IPv6), **RFC 4632** (CIDR), **RFC 1918 /
+  3927 / 5737 / 6598** (special IPv4 ranges), **RFC 3021** (`/31` point-to-point prefixes), **RFC
+  9293** (TCP), **RFC 5681** (TCP congestion control), and **RFC 768** (UDP).
+</Aside>

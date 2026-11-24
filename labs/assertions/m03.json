@@ -1,0 +1,140 @@
+{
+  "module": "03-common-network-protocols",
+  "assertions": [
+    {
+      "id": "m03-core-total",
+      "source_files": ["modules/03-common-network-protocols/lab.mdx", "instructor/m03-guide.mdx"],
+      "pcap": "m03-protocols/m03-arp-dhcp-dns-icmp.pcap",
+      "tool": "tshark",
+      "filter": "frame.number > 0",
+      "expected_count": 16
+    },
+    {
+      "id": "m03-dhcp-dora",
+      "source_files": ["modules/03-common-network-protocols/lab.mdx", "instructor/m03-guide.mdx"],
+      "pcap": "m03-protocols/m03-arp-dhcp-dns-icmp.pcap",
+      "tool": "tshark",
+      "filter": "dhcp",
+      "fields": ["frame.number", "dhcp.id", "dhcp.option.dhcp"],
+      "expected_count": 4,
+      "expected_rows": [
+        "3|0x3a7b1101|1",
+        "4|0x3a7b1101|2",
+        "5|0x3a7b1101|3",
+        "6|0x3a7b1101|5"
+      ]
+    },
+    {
+      "id": "m03-dns-all",
+      "source_files": ["modules/03-common-network-protocols/lab.mdx", "instructor/m03-guide.mdx"],
+      "pcap": "m03-protocols/m03-arp-dhcp-dns-icmp.pcap",
+      "tool": "tshark",
+      "filter": "dns",
+      "expected_count": 6
+    },
+    {
+      "id": "m03-dns-nxdomain",
+      "source_files": ["modules/03-common-network-protocols/lab.mdx", "instructor/m03-guide.mdx"],
+      "pcap": "m03-protocols/m03-arp-dhcp-dns-icmp.pcap",
+      "tool": "tshark",
+      "filter": "dns.flags.rcode == 3",
+      "fields": ["frame.number", "dns.id", "dns.qry.name"],
+      "expected_count": 1,
+      "expected_rows": ["12|0x4103|missing.example.com"]
+    },
+    {
+      "id": "m03-icmp-host-unreach",
+      "source_files": ["modules/03-common-network-protocols/lab.mdx", "instructor/m03-guide.mdx"],
+      "pcap": "m03-protocols/m03-arp-dhcp-dns-icmp.pcap",
+      "tool": "tshark",
+      "filter": "icmp.type == 3 && icmp.code == 1",
+      "fields": ["frame.number"],
+      "expected_count": 1,
+      "expected_rows": ["16"]
+    },
+    {
+      "id": "m03-bpf-dhcp",
+      "source_files": ["modules/03-common-network-protocols/lab.mdx", "instructor/m03-guide.mdx"],
+      "pcap": "m03-protocols/m03-arp-dhcp-dns-icmp.pcap",
+      "tool": "tcpdump",
+      "filter": "udp port 67 or udp port 68",
+      "expected_count": 4
+    },
+    {
+      "id": "m03-app-total",
+      "source_files": ["modules/03-common-network-protocols/lab.mdx", "instructor/m03-guide.mdx"],
+      "pcap": "m03-protocols/m03-http-tls-ssh-ntp.pcap",
+      "tool": "tshark",
+      "filter": "frame.number > 0",
+      "expected_count": 37
+    },
+    {
+      "id": "m03-http-frames",
+      "source_files": ["modules/03-common-network-protocols/lab.mdx", "instructor/m03-guide.mdx"],
+      "pcap": "m03-protocols/m03-http-tls-ssh-ntp.pcap",
+      "tool": "tshark",
+      "filter": "http",
+      "fields": ["frame.number", "http.request.method", "http.response.code"],
+      "expected_count": 2,
+      "expected_rows": ["4|GET|", "6||200"]
+    },
+    {
+      "id": "m03-tls-sni",
+      "source_files": ["modules/03-common-network-protocols/lab.mdx", "instructor/m03-guide.mdx"],
+      "pcap": "m03-protocols/m03-http-tls-ssh-ntp.pcap",
+      "tool": "tshark",
+      "filter": "tls.handshake.extensions_server_name",
+      "fields": ["frame.number", "tls.handshake.extensions_server_name"],
+      "expected_count": 1,
+      "expected_rows": ["15|app.example.com"]
+    },
+    {
+      "id": "m03-tls-serverhello",
+      "source_files": ["modules/03-common-network-protocols/lab.mdx", "instructor/m03-guide.mdx"],
+      "pcap": "m03-protocols/m03-http-tls-ssh-ntp.pcap",
+      "tool": "tshark",
+      "filter": "tls.handshake.type == 2",
+      "fields": ["frame.number", "tls.handshake.ciphersuite"],
+      "expected_count": 1,
+      "expected_rows": ["17|0xc02f"]
+    },
+    {
+      "id": "m03-tls-appdata",
+      "source_files": ["modules/03-common-network-protocols/lab.mdx", "instructor/m03-guide.mdx"],
+      "pcap": "m03-protocols/m03-http-tls-ssh-ntp.pcap",
+      "tool": "tshark",
+      "filter": "tls.record.content_type == 23",
+      "fields": ["frame.number", "tls.record.content_type"],
+      "expected_count": 1,
+      "expected_rows": ["19|23"]
+    },
+    {
+      "id": "m03-ssh-banners",
+      "source_files": ["modules/03-common-network-protocols/lab.mdx", "instructor/m03-guide.mdx"],
+      "pcap": "m03-protocols/m03-http-tls-ssh-ntp.pcap",
+      "tool": "tshark",
+      "filter": "ssh",
+      "fields": ["frame.number", "tcp.srcport", "tcp.dstport", "ssh.protocol"],
+      "expected_count": 2,
+      "expected_rows": ["28|22|55022|SSH-2.0-OpenSSH_9.6p1", "30|55022|22|SSH-2.0-OpenSSH_9.6p1"]
+    },
+    {
+      "id": "m03-ntp-pair",
+      "source_files": ["modules/03-common-network-protocols/lab.mdx", "instructor/m03-guide.mdx"],
+      "pcap": "m03-protocols/m03-http-tls-ssh-ntp.pcap",
+      "tool": "tshark",
+      "filter": "ntp",
+      "fields": ["frame.number", "ntp.flags.mode", "ntp.stratum", "ntp.refid"],
+      "expected_count": 2,
+      "expected_rows": ["36|3|0|00000000", "37|4|2|c000027b"]
+    },
+    {
+      "id": "m03-bpf-443-syn",
+      "source_files": ["modules/03-common-network-protocols/lab.mdx", "instructor/m03-guide.mdx"],
+      "pcap": "m03-protocols/m03-http-tls-ssh-ntp.pcap",
+      "tool": "tcpdump",
+      "filter": "tcp port 443 and (tcp[tcpflags] & tcp-syn != 0)",
+      "expected_count": 2
+    }
+  ]
+}

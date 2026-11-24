@@ -1,0 +1,163 @@
+---
+title: 'Module 5 Lab: 802.1Q Trunks, Inter-VLAN Routing & ACL Drops'
+description: Three-tier packet analysis lab on m05-vlan-trunk-intervlan.pcap contrasting intra-VLAN switching, inter-VLAN L2 MAC/TTL rewrites, and router ACL enforcement.
+sidebar:
+  order: 4
+---
+
+import { Aside, Steps } from '@astrojs/starlight/components';
+
+## Capture & Topology Overview
+
+Download or inspect the Module 5 trunk capture directly from your terminal:
+
+- **Capture file:** [`/pcaps/m05-routers-switches/m05-vlan-trunk-intervlan.pcap`](/pcaps/m05-routers-switches/m05-vlan-trunk-intervlan.pcap) (`49` frames)
+- **Local repo path:** `public/pcaps/m05-routers-switches/m05-vlan-trunk-intervlan.pcap`
+- **Vantage point:** SPAN/mirror on the **802.1Q trunk** between the switch and the inter-VLAN router carrying VLANs `10`, `20`, and `99`.
+
+```text
+  [ws1 10.10.10.11]--+
+                     +--[L2 Switch]====( 802.1Q Trunk: Capture Point )====[Router]
+  [ws2 10.10.10.12]--+     |  |                                          v10: 10.10.10.1
+                           |  +--[srv_web 10.10.20.20 (VLAN 20)]         v20: 10.10.20.1
+                           +-----[admin   10.10.99.10 (VLAN 99)]         v99: 10.10.99.1
+```
+
+<Aside type="tip" title="How to Verify Your Answers">
+  This lab is organized into **Tier 1 (Core Foundations)**, **Tier 2 (Applied Analysis)**, and
+  **Tier 3 (Stretch)**. Tier 2 and Tier 3 include progressive hints—attempt each `tshark`/`tcpdump`
+  query yourself before expanding hints. Instructors can review complete verified CLI outputs in the
+  [Module 5 Instructor Guide →](/instructor/m05-guide/).
+</Aside>
+
+---
+
+## Tier 1 — Core Foundations (Guided)
+
+In Tier 1, verify VLAN distribution, intra-VLAN Layer 2 switching, and inter-VLAN routing indicators.
+
+<Steps>
+
+1. **Count total frames and per-VLAN frame distribution using `tshark`:**
+
+   ```bash
+   tshark -r public/pcaps/m05-routers-switches/m05-vlan-trunk-intervlan.pcap | wc -l
+   tshark -r public/pcaps/m05-routers-switches/m05-vlan-trunk-intervlan.pcap -Y "vlan.id == 10" | wc -l
+   tshark -r public/pcaps/m05-routers-switches/m05-vlan-trunk-intervlan.pcap -Y "vlan.id == 20" | wc -l
+   tshark -r public/pcaps/m05-routers-switches/m05-vlan-trunk-intervlan.pcap -Y "vlan.id == 99" | wc -l
+   ```
+
+   Record the exact counts (`49` total = `16` VLAN 10 + `22` VLAN 20 + `11` VLAN 99).
+
+2. **Verify the equivalent `tcpdump` BPF filters:**
+
+   ```bash
+   tcpdump -nr public/pcaps/m05-routers-switches/m05-vlan-trunk-intervlan.pcap -q "vlan" | wc -l
+   tcpdump -nr public/pcaps/m05-routers-switches/m05-vlan-trunk-intervlan.pcap -q "vlan 10" | wc -l
+   tcpdump -nr public/pcaps/m05-routers-switches/m05-vlan-trunk-intervlan.pcap -q "vlan 20" | wc -l
+   tcpdump -nr public/pcaps/m05-routers-switches/m05-vlan-trunk-intervlan.pcap -q "vlan 99" | wc -l
+   ```
+
+   Notice that in `tcpdump` BPF syntax, `vlan 10` checks the 802.1Q VID _and_ shifts subsequent header offsets by 4 bytes for chained protocol checks (`vlan and tcp`).
+
+3. **Inspect the intra-VLAN 10 exchange (Frames 1–4):**
+
+   ```bash
+   tshark -r public/pcaps/m05-routers-switches/m05-vlan-trunk-intervlan.pcap \
+     -Y "frame.number <= 4" \
+     -T fields -E header=y -E separator='|' \
+     -e frame.number -e vlan.id -e eth.src -e eth.dst -e ip.src -e ip.dst -e ip.ttl -e _ws.col.Protocol
+   ```
+
+   Confirm that `ws1` (`10.10.10.11`) ARPs directly for `ws2` (`10.10.10.12`) without touching `02:00:10:00:00:01` (`rtr_v10`), and that `ip.ttl` remains `64` in both the ICMP Echo Request and Echo Reply.
+
+4. **Check TTL counts across all IPv4 packets:**
+
+   ```bash
+   tshark -r public/pcaps/m05-routers-switches/m05-vlan-trunk-intervlan.pcap -Y "ip.ttl == 64" | wc -l
+   tshark -r public/pcaps/m05-routers-switches/m05-vlan-trunk-intervlan.pcap -Y "ip.ttl == 63" | wc -l
+   ```
+
+   Why are there `25` packets at `TTL=64` and only `22` packets at `TTL=63`? (Wait until Tier 2 to explain the difference of `3`!)
+
+</Steps>
+
+---
+
+## Tier 2 — Applied Analysis (Independent)
+
+Answer the following diagnostic questions independently using `tshark -Y` and `-T fields`:
+
+1. **Trace an Inter-VLAN Hop (HTTP Flow `ws1 -> srv_web:80`):**
+   - Inspect Frames 5 and 6 (`TCP SYN` pre-router and post-router). List the exact values of `vlan.id`, `eth.src`, `eth.dst`, `ip.src`, `ip.dst`, and `ip.ttl` for both frames.
+   - Explain why Wireshark displays `[TCP Retransmission]` on Frame 6 even though zero packets were lost.
+
+<details>
+  <summary>Hint 1 — Fields to extract for Frames 5 and 6</summary>
+
+Run `tshark -r public/pcaps/m05-routers-switches/m05-vlan-trunk-intervlan.pcap -Y "frame.number == 5 || frame.number == 6" -T fields -e frame.number -e vlan.id -e eth.src -e eth.dst -e ip.src -e ip.dst -e ip.ttl -e tcp.srcport -e tcp.dstport`.
+
+</details>
+
+<details>
+  <summary>Hint 2 — Interpreting the VLAN 10 to VLAN 20 transition</summary>
+
+Compare `eth.dst` in Frame 5 (`02:00:10:00:00:01`, the VLAN 10 gateway) to `eth.src` and `eth.dst` in Frame 6 (`02:00:20:00:00:01 -> 02:00:20:00:00:20`). Notice `ip.ttl` drops `64 -> 63` while `ip.src`, `ip.dst`, and `tcp.srcport`/`tcp.dstport` remain identical.
+
+</details>
+
+2. **Reconcile the `TTL=64` vs `TTL=63` Discrepancy:**
+   - Earlier you observed `25` frames with `ip.ttl == 64` and `22` frames with `ip.ttl == 63`.
+   - Identify **all 3 packets** that appear at `TTL=64` without a corresponding `TTL=63` routed copy, and classify why each of the 3 was never decremented.
+
+<details>
+  <summary>Hint 1 — Subtract intra-VLAN IPv4 packets first</summary>
+
+Two of the three are the intra-VLAN ICMP Echo Request/Reply (Frames 3 and 4), which never cross the router. Find the third packet by filtering for `ip.ttl == 64 && tcp` and checking which TCP flow has an odd packet count or ends on VLAN 10.
+
+</details>
+
+<details>
+  <summary>Hint 2 — Inspect the end of the capture</summary>
+
+Check `tshark -Y "tcp.dstport == 22 && ip.src == 10.10.10.11"` (and also inspect Frame 49). Where was Frame 49 addressed at Layer 2, and did it ever appear on VLAN 99?
+
+</details>
+
+3. **Distinguish Authorized vs. Blocked SSH Traffic:**
+   - Filter for all SSH/port-22 traffic (`tcp.port == 22`) in the capture. How many distinct TCP conversations target port `22`, which VLANs succeed, and which attempt fails?
+
+<details>
+  <summary>Hint — Group by source IP and VLAN</summary>
+
+Compare `ip.src == 10.10.99.10 && tcp.dstport == 22` (VLAN 99 -> VLAN 20, Frames 27–48) with `ip.src == 10.10.10.11 && tcp.dstport == 22` (VLAN 10 -> VLAN 99, Frame 49).
+
+</details>
+
+---
+
+## Tier 3 — Deep-Dive Stretch
+
+1. **ACL Root-Cause & Rule-Order Audit:**
+   Suppose an engineer intended to block `ws1` (`10.10.10.11`) from reaching `admin` (`10.10.99.10`) on TCP port `22`, while still allowing `ws1 -> srv_web:80` and `admin -> srv_web:22`.
+   - Using the wire evidence from Frame 49 (it arrived on `vlan.id == 10` addressed to `eth.dst == 02:00:10:00:00:01` and never reappeared on `vlan.id == 99`), write a **minimal Cisco IOS extended ACL** (`VLAN10_IN`) and an equivalent **Linux `nftables` `forward` chain** that produce this exact drop behavior without breaking VLAN 99 admin SSH or VLAN 10 HTTP.
+   - Show an example of a **rule-shadowing bug** (misordered rules) that would silently allow Frame 49 through onto VLAN 99.
+
+<details>
+  <summary>Hint — ACL ordering and interface binding</summary>
+
+Place the `deny tcp 10.10.10.0/24 -> 10.10.99.0/24 port 22` rule _before_ any broader `permit` rule, bind it to ingress `Gi0/0.10` / `iifname "eth0.10"`, and remember IOS ACLs require inverted wildcard masks (`0.0.0.255`) while `nftables` uses CIDR (`/24`).
+
+</details>
+
+2. **BPF Offset Pitfall on 802.1Q Trunks:**
+   Why does `tcpdump -nr m05-vlan-trunk-intervlan.pcap -q "tcp port 22"` return **0** packets, whereas `tcpdump -nr m05-vlan-trunk-intervlan.pcap -q "vlan and tcp port 22"` returns **23** packets?
+
+<details>
+  <summary>Hint — Static BPF offsets vs. EtherType 0x8100</summary>
+
+Standard `tcp port 22` assumes an untagged Ethernet header (`EtherType` at byte offset 12 is `0x0800`). On an 802.1Q trunk, bytes 12–15 hold the 4-byte `0x8100` VLAN tag, shifting the IPv4 header 4 bytes right. The BPF keyword `vlan` dynamically shifts all subsequent L3/L4 offset checks by +4 bytes.
+
+</details>
+
+Instructors have complete verified command outputs, frame breakdowns, and ACL walkthroughs in the [Module 5 Instructor Guide →](/instructor/m05-guide/).

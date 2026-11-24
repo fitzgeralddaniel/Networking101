@@ -1,0 +1,105 @@
+---
+title: '2.3 UDP & Transport Protocol Comparison'
+description: RFC 768 8-byte UDP datagram format, IPv4 vs IPv6 pseudo-header checksums, TCP vs UDP engineering tradeoffs, and traceroute TTL=1 ICMP Time Exceeded.
+sidebar:
+  order: 4
+---
+
+import { Aside } from '@astrojs/starlight/components';
+import KnowledgeCheck from '../../../../components/KnowledgeCheck.astro';
+
+Where TCP enforces a connection state machine, byte-stream ordering, and congestion control, **UDP (User Datagram Protocol, RFC 768)** is a thin, **stateless, message-oriented multiplexer** directly atop IP. Each `sendto()` call emits exactly one self-contained datagram; there is no handshake, no retransmission, and no kernel flow or congestion window.
+
+---
+
+## 1. RFC 768 UDP Header (Fixed 8 Bytes)
+
+```text
+ 0                   1                   2                   3
+ 0 1 2 3 4 5 6 7 8 9 0 1 2 3 4 5 6 7 8 9 0 1 2 3 4 5 6 7 8 9 0 1
++-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+
+|          Source Port          |       Destination Port        |
++-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+
+|            Length             |           Checksum            |
++-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+
+|                       Application Payload                     |
++-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+
+```
+
+- **Source / Destination Port (`16` bits each):** Multiplexes datagrams to OS sockets.
+- **Length (`16` bits):** Total length of the UDP header (`8 B`) **plus** the UDP payload. Minimum valid value is `8`. (Note: `ip.len = 20 + udp.length` for un-optioned IPv4.)
+- **Checksum (`16` bits):** Computed over the **IPv4/IPv6 pseudo-header + UDP header + payload**.
+  - In **IPv4**, `Checksum = 0x0000` is legal and disables verification.
+  - In **IPv6 (RFC 8200 §8.1)**, a zero UDP checksum is **invalid** (dropped by receiver) because IPv6 has no L3 header checksum to catch misrouted headers.
+
+---
+
+## 2. Engineering Comparison: TCP vs. UDP
+
+| Property                        | TCP (RFC 9293)                                                    | UDP (RFC 768)                                                       |
+| :------------------------------ | :---------------------------------------------------------------- | :------------------------------------------------------------------ |
+| **Header Overhead**             | `20 B` minimum (`+12–20 B` options typical)                       | Fixed **`8 B`**                                                     |
+| **Framing Semantics**           | Unbounded **byte stream** (`read()` may return partial writes)    | **Message-preserving** (1 `sendto()` = 1 `recvfrom()` datagram)     |
+| **Connection Setup**            | `1` RTT 3-way handshake before data (unless TFO)                  | `0` RTT (immediate transmission)                                    |
+| **Reliability & Ordering**      | Cumulative/SACK ACKs, retransmission, strict in-order delivery    | None at L4; loss/reordering tolerated or handled by L7 (e.g., QUIC) |
+| **Head-of-Line (HoL) Blocking** | One lost segment stalls delivery of subsequent in-buffer segments | Independent datagrams—no cross-datagram HoL blocking                |
+| **Typical Protocols**           | HTTP/1.1–2, TLS, SSH, BGP, SMTP, DNS zone transfers               | DNS queries, DHCP, NTP, mDNS, SNMP, RTP, QUIC (HTTP/3)              |
+
+---
+
+## 3. Traceroute & `TTL = 1` Expiry (`m02-udp-vs-tcp-ttl.pcap`)
+
+Every router decrements `ip.ttl` by `1` before forwarding. If `TTL` reaches `0`, the router **must drop the packet** and return **ICMP Type 11 Code 0 (Time-to-live exceeded in transit)** to `ip.src`, embedding the triggering packet's **IP header + first 8 bytes of L4 payload** (`20 + 8 = 28 B`) inside the ICMP error body.
+
+<Aside type="caution" title="TShark Embedded-Header Dissection Gotcha">
+  Because ICMP Type 11 (and Type 3) embeds the triggering `28 B` IP+UDP/TCP header, `tshark -Y
+  "udp"` or `-Y "udp.port == 33434"` matches **both** the original `TTL=1` UDP probe (Frame `12`)
+  **and** the returning ICMP Time Exceeded error (Frame `13`)! Conversely, `tcpdump` BPF `udp port
+  33434` checks the outer IP protocol (`17`) and matches **only Frame `12`**.
+</Aside>
+
+---
+
+<KnowledgeCheck
+  title="Check Your Understanding: UDP & TTL Expiry"
+  questions={[
+    {
+      prompt:
+        'A host sends a 21-byte payload inside UDP over un-optioned IPv4 and standard Ethernet II (like Frame 12 in m02-udp-vs-tcp-ttl.pcap). What are udp.length, ip.len, and frame.len?',
+      options: [
+        'udp.length=21, ip.len=41, frame.len=55',
+        'udp.length=29, ip.len=49, frame.len=63',
+        'udp.length=29, ip.len=61, frame.len=75',
+        'udp.length=8, ip.len=28, frame.len=42',
+      ],
+      correctIndex: 1,
+      explanation:
+        'udp.length = 8 + 21 = 29 B; ip.len = 20 + 29 = 49 B; frame.len = 14 + 49 = 63 B.',
+    },
+    {
+      prompt:
+        'Why does tshark -Y "udp" match an ICMP Time Exceeded frame triggered by a UDP traceroute probe?',
+      options: [
+        'ICMP Time Exceeded is itself encapsulated in UDP port 33434',
+        'ICMP error messages embed the first 28 bytes (IP header + 8-byte UDP header) of the dropped packet, which TShark dissects recursively',
+        'TShark treats all TTL=64 frames as UDP',
+        'Scapy writes invalid EtherTypes on ICMP frames',
+      ],
+      correctIndex: 1,
+      explanation:
+        'RFC 792 requires ICMP error packets to quote the offending IP header plus at least 64 bits (8 bytes) of the original transport header; TShark dissects those embedded fields.',
+    },
+    {
+      prompt: 'Under RFC 8200, when is a zero (0x0000) UDP checksum permitted?',
+      options: [
+        'In both IPv4 and IPv6',
+        'Only in IPv4 (forbidden in general IPv6 traffic because IPv6 lacks an L3 header checksum)',
+        'Only in IPv6',
+        'Only for UDP ports below 1024',
+      ],
+      correctIndex: 1,
+      explanation:
+        'IPv4 treats 0x0000 as checksum-disabled, whereas IPv6 requires a valid L4 pseudo-header checksum because IPv6 removed the L3 header checksum.',
+    },
+  ]}
+/>

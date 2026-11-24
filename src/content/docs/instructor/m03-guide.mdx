@@ -1,0 +1,76 @@
+---
+title: 'Instructor Guide — Module 3: Common Network Protocols'
+description: Teaching notes, tough STEM Q&A, verified tshark/tcpdump outputs, and complete Tier 1–3 answer key for Module 3.
+sidebar:
+  order: 4
+---
+
+## Teaching Notes & Pacing
+
+- **Sequence the bootstrap story:** Walk students through `m03-arp-dhcp-dns-icmp.pcap` chronologically: ARP resolves the gateway MAC → DHCP DORA leases an IP/mask/gateway/DNS → DNS resolves `A`/`AAAA` (and `NXDOMAIN`) → ICMP tests reachability and surfaces `Host Unreachable`.
+- **Cleartext vs. TLS boundary:** Use `follow,tcp,ascii,0` vs. `follow,tcp,ascii,1` in `m03-http-tls-ssh-ntp.pcap` so students see firsthand why HTTP/1.1 leaks full URIs/HTML while TLS exposes only `ClientHello` SNI + cipher negotiation before encrypting `ContentType 23`.
+- **NTP `refid` decoding:** Students enjoy converting `c000027b` (`192.0.2.123`) by hand to connect hex packet dumps back to IPv4 dotted-quad addresses.
+
+---
+
+## Tough Technical Q&A
+
+1. **"Why do DHCP Offer (Frame 4) and DHCP ACK (Frame 6) go to `255.255.255.255` instead of `10.10.10.11`?"**
+   - Until `DHCPACK` is processed, the client's IP stack has not bound `10.10.10.11` and will drop unicast IP packets destined to it unless the server/relay explicitly uses L2 unicast to `chaddr` (which requires raw sockets or `BROADCAST` flag `0`). Broadcasting to `255.255.255.255:68` guarantees delivery before IP configuration completes.
+2. **"Why does `tshark` say `TLSv1.2` in the summary column for TLS 1.3 or modern TLS flows?"**
+   - Both TLS 1.2 and TLS 1.3 place legacy record version `0x0303` (`TLS 1.2`) in the outer TLS record header (RFC 8446 §5.1). In `m03-http-tls-ssh-ntp.pcap`, the `ClientHello` offers `0x0303` with `0xc02f`/`0xc030` (ECDHE-RSA-AES-GCM), which is TLS 1.2.
+3. **"In `m03-arp-dhcp-dns-icmp.pcap` Frame 16, why does `icmp.type` print `3,8`?"**
+   - Frame `16` (`Type 3, Code 1`, Host Unreachable) quotes the first `28 B` of Frame `15` (`Type 8, Code 0`, Echo Request), so TShark extracts both the outer (`3`) and inner (`8`) ICMP types.
+
+---
+
+## Verified Lab Answer Key
+
+### Tier 1 — Core Foundations
+
+1. **DHCP DORA (`m03-arp-dhcp-dns-icmp.pcap`):**
+   - `tshark -r ... -Y "dhcp"` matches **`4`** frames (`3, 4, 5, 6`), all sharing `dhcp.id = 0x3a7b1101`:
+     - `3`: `dhcp.option.dhcp = 1` (Discover), `yiaddr = 0.0.0.0`
+     - `4`: `dhcp.option.dhcp = 2` (Offer), `yiaddr = 10.10.10.11`, mask `255.255.255.0`, router `10.10.10.1`
+     - `5`: `dhcp.option.dhcp = 3` (Request)
+     - `6`: `dhcp.option.dhcp = 5` (ACK), `yiaddr = 10.10.10.11`, mask `255.255.255.0`, router `10.10.10.1`
+
+2. **DNS queries & NXDOMAIN (`m03-arp-dhcp-dns-icmp.pcap`):**
+   - `tshark -r ... -Y "dns"` matches **`6`** frames (`7–12`):
+     - `7–8` (`0x4101`): `app.example.com`, `QTYPE = 1` (`A`), `rcode = 0` (`10.10.20.20`)
+     - `9–10` (`0x4102`): `app.example.com`, `QTYPE = 28` (`AAAA`), `rcode = 0` (`2001:db8:20::20`)
+     - `11–12` (`0x4103`): `missing.example.com`, `QTYPE = 1` (`A`), `rcode = 3` (`NXDOMAIN`)
+   - `tshark -r ... -Y "dns.flags.rcode == 3"` matches **`1`** frame (`Frame 12`).
+
+3. **HTTP vs. TLS metadata (`m03-http-tls-ssh-ntp.pcap`):**
+   - `http` matches **`2`** frames: Frame `4` (`GET /index.html`) and Frame `6` (`200 OK`, `http.content_length = 39`).
+   - `tls.handshake.extensions_server_name` matches **`1`** frame: Frame `15`, SNI `app.example.com`, offered ciphers `0xc02f,0xc030`.
+
+### Tier 2 — Applied Analysis
+
+1. **ICMP Destination Unreachable (`m03-arp-dhcp-dns-icmp.pcap`):**
+   - `icmp.type == 3 && icmp.code == 1` matches **`1`** frame (`Frame 16`).
+   - Gateway `10.10.10.1` (`gw_v10`) sends `Host Unreachable` to `10.10.10.11` in response to Frame `15` (Echo Request `id=0x0302` to `10.10.20.99`).
+
+2. **TLS cipher selection & encrypted Application Data (`m03-http-tls-ssh-ntp.pcap`):**
+   - `tls.handshake.type == 2` matches **`1`** frame (`Frame 17`), choosing `tls.handshake.ciphersuite = 0xc02f` (`TLS_ECDHE_RSA_WITH_AES_128_GCM_SHA256`).
+   - `tls.record.content_type == 23` matches **`1`** frame (`Frame 19`). The inner HTTP payload (`GET /secure HTTP/1.1...`) is opaque ciphertext without session keys (`SSLKEYLOGFILE` or RSA private key when non-FS).
+
+3. **SSHv2 banners & NTPv4 fields (`m03-http-tls-ssh-ntp.pcap`):**
+   - `ssh` matches **`2`** frames: Frame `28` (`22 -> 55022`, server banner `SSH-2.0-OpenSSH_9.6p1` sent first) and Frame `30` (`55022 -> 22`, client banner `SSH-2.0-OpenSSH_9.6p1`).
+   - `ntp` matches **`2`** frames:
+     - Frame `36`: `ntp.flags.mode = 3` (Client), `ntp.stratum = 0`, `ntp.refid = 00000000`.
+     - Frame `37`: `ntp.flags.mode = 4` (Server), `ntp.stratum = 2`, `ntp.refid = c000027b` (`0xc0.0x00.0x02.0x7b = 192.0.2.123`).
+
+### Tier 3 — Advanced / Deep-Dive Stretch
+
+1. **BPF DHCP capture filter:**
+   - `tcpdump -nr public/pcaps/m03-protocols/m03-arp-dhcp-dns-icmp.pcap -q "udp port 67 or udp port 68"` matches **`4`** frames (`3–6`).
+
+2. **TCP Stream Reconstruction:**
+   - `tshark -r public/pcaps/m03-protocols/m03-http-tls-ssh-ntp.pcap -q -z follow,tcp,ascii,0` outputs the full plaintext HTTP/1.1 request and `<html><body>Networking101</body></html>` HTML response.
+   - `follow,tcp,ascii,1` shows the `ClientHello` ASCII fragment `app.example.com` followed by binary TLS handshake/ApplicationData bytes.
+
+3. **BPF port 443 SYN filter & BPF parser boundary:**
+   - `tcpdump -nr public/pcaps/m03-protocols/m03-http-tls-ssh-ntp.pcap -q "tcp port 443 and (tcp[tcpflags] & tcp-syn != 0)"` matches **`2`** frames (`Frame 12` `SYN`, `Frame 13` `SYN+ACK`).
+   - BPF cannot reliably parse variable-length TLS extensions (`SNI`) because classic cBPF lacks dynamic length-looped L7 parsing; full L7 inspection requires `tshark` dissectors or user-space DPI.

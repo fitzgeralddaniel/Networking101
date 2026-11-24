@@ -1,0 +1,174 @@
+{
+  "module": "07-detecting-and-remediating-bad-traffic",
+  "assertions": [
+    {
+      "id": "m07-triage-total",
+      "source_files": ["modules/07-detecting-and-remediating-bad-traffic/lab.mdx", "instructor/m07-guide.mdx"],
+      "pcap": "m07-remediation/m07-incident-triage-mixed.pcap",
+      "tool": "tshark",
+      "filter": "frame.number > 0",
+      "expected_count": 109
+    },
+    {
+      "id": "m07-triage-arp-dup",
+      "source_files": ["modules/07-detecting-and-remediating-bad-traffic/lab.mdx", "instructor/m07-guide.mdx"],
+      "pcap": "m07-remediation/m07-incident-triage-mixed.pcap",
+      "tool": "tshark",
+      "filter": "arp.duplicate-address-detected || arp.duplicate-address-frame",
+      "fields": ["frame.number", "arp.src.hw_mac", "arp.src.proto_ipv4"],
+      "expected_count": 2,
+      "expected_rows": [
+        "44|02:00:66:00:00:66|10.10.10.1",
+        "45|02:00:66:00:00:66|10.10.10.1"
+      ]
+    },
+    {
+      "id": "m07-triage-hijacked-ws1",
+      "source_files": ["modules/07-detecting-and-remediating-bad-traffic/lab.mdx", "instructor/m07-guide.mdx"],
+      "pcap": "m07-remediation/m07-incident-triage-mixed.pcap",
+      "tool": "tshark",
+      "filter": "eth.dst == 02:00:66:00:00:66 && ip.src == 10.10.10.11",
+      "fields": ["frame.number", "ip.dst", "tcp.dstport"],
+      "expected_count": 2,
+      "expected_rows": [
+        "46|192.0.2.50|443",
+        "47|192.0.2.50|80"
+      ]
+    },
+    {
+      "id": "m07-triage-rogue-src",
+      "source_files": ["modules/07-detecting-and-remediating-bad-traffic/lab.mdx", "instructor/m07-guide.mdx"],
+      "pcap": "m07-remediation/m07-incident-triage-mixed.pcap",
+      "tool": "tshark",
+      "filter": "ip.src == 10.10.10.66",
+      "expected_count": 10
+    },
+    {
+      "id": "m07-triage-ext-scan-src",
+      "source_files": ["modules/07-detecting-and-remediating-bad-traffic/lab.mdx", "instructor/m07-guide.mdx"],
+      "pcap": "m07-remediation/m07-incident-triage-mixed.pcap",
+      "tool": "tshark",
+      "filter": "ip.src == 203.0.113.45",
+      "expected_count": 10
+    },
+    {
+      "id": "m07-triage-xmas",
+      "source_files": ["modules/07-detecting-and-remediating-bad-traffic/lab.mdx", "instructor/m07-guide.mdx"],
+      "pcap": "m07-remediation/m07-incident-triage-mixed.pcap",
+      "tool": "tshark",
+      "filter": "tcp.flags == 0x029",
+      "fields": ["frame.number", "ip.src", "tcp.dstport"],
+      "expected_count": 4,
+      "expected_rows": [
+        "65|203.0.113.45|21",
+        "67|203.0.113.45|25",
+        "69|203.0.113.45|80",
+        "70|203.0.113.45|8080"
+      ]
+    },
+    {
+      "id": "m07-triage-dns-exfil",
+      "source_files": ["modules/07-detecting-and-remediating-bad-traffic/lab.mdx", "instructor/m07-guide.mdx"],
+      "pcap": "m07-remediation/m07-incident-triage-mixed.pcap",
+      "tool": "tshark",
+      "filter": "dns.qry.name contains \"exfil.example.net\"",
+      "expected_count": 10
+    },
+    {
+      "id": "m07-triage-c2-dst",
+      "source_files": ["modules/07-detecting-and-remediating-bad-traffic/lab.mdx", "instructor/m07-guide.mdx"],
+      "pcap": "m07-remediation/m07-incident-triage-mixed.pcap",
+      "tool": "tshark",
+      "filter": "ip.dst == 198.51.100.77",
+      "expected_count": 12
+    },
+    {
+      "id": "m07-triage-c2-checkin",
+      "source_files": ["modules/07-detecting-and-remediating-bad-traffic/lab.mdx", "instructor/m07-guide.mdx"],
+      "pcap": "m07-remediation/m07-incident-triage-mixed.pcap",
+      "tool": "tshark",
+      "filter": "http.request.method == \"GET\" && http.request.uri contains \"/checkin\"",
+      "fields": ["frame.number", "frame.time_relative", "ip.src", "ip.dst", "tcp.dstport"],
+      "expected_count": 3,
+      "expected_rows": [
+        "95|3.225000000|10.10.10.13|198.51.100.77|8080",
+        "101|8.225000000|10.10.10.13|198.51.100.77|8080",
+        "107|13.225000000|10.10.10.13|198.51.100.77|8080"
+      ]
+    },
+    {
+      "id": "m07-triage-bpf-xmas",
+      "source_files": ["modules/07-detecting-and-remediating-bad-traffic/lab.mdx", "instructor/m07-guide.mdx"],
+      "pcap": "m07-remediation/m07-incident-triage-mixed.pcap",
+      "tool": "tcpdump",
+      "filter": "tcp[tcpflags] == 0x29",
+      "expected_count": 4
+    },
+    {
+      "id": "m07-triage-bpf-hosts",
+      "source_files": ["modules/07-detecting-and-remediating-bad-traffic/lab.mdx", "instructor/m07-guide.mdx"],
+      "pcap": "m07-remediation/m07-incident-triage-mixed.pcap",
+      "tool": "tcpdump",
+      "filter": "host 10.10.10.66",
+      "expected_count": 17
+    },
+    {
+      "id": "m07-verify-total",
+      "source_files": ["modules/07-detecting-and-remediating-bad-traffic/lab.mdx", "instructor/m07-guide.mdx"],
+      "pcap": "m07-remediation/m07-post-remediation-verify.pcap",
+      "tool": "tshark",
+      "filter": "frame.number > 0",
+      "expected_count": 39
+    },
+    {
+      "id": "m07-verify-zero-ips",
+      "source_files": ["modules/07-detecting-and-remediating-bad-traffic/lab.mdx", "instructor/m07-guide.mdx"],
+      "pcap": "m07-remediation/m07-post-remediation-verify.pcap",
+      "tool": "tshark",
+      "filter": "ip.addr == 10.10.10.66 || ip.addr == 203.0.113.45 || ip.addr == 198.51.100.77",
+      "expected_count": 0
+    },
+    {
+      "id": "m07-verify-zero-mac",
+      "source_files": ["modules/07-detecting-and-remediating-bad-traffic/lab.mdx", "instructor/m07-guide.mdx"],
+      "pcap": "m07-remediation/m07-post-remediation-verify.pcap",
+      "tool": "tshark",
+      "filter": "eth.addr == 02:00:66:00:00:66",
+      "expected_count": 0
+    },
+    {
+      "id": "m07-verify-zero-exfil",
+      "source_files": ["modules/07-detecting-and-remediating-bad-traffic/lab.mdx", "instructor/m07-guide.mdx"],
+      "pcap": "m07-remediation/m07-post-remediation-verify.pcap",
+      "tool": "tshark",
+      "filter": "dns.qry.name contains \"exfil\"",
+      "expected_count": 0
+    },
+    {
+      "id": "m07-verify-clean-arp",
+      "source_files": ["modules/07-detecting-and-remediating-bad-traffic/lab.mdx", "instructor/m07-guide.mdx"],
+      "pcap": "m07-remediation/m07-post-remediation-verify.pcap",
+      "tool": "tshark",
+      "filter": "arp",
+      "fields": ["frame.number", "arp.opcode", "arp.src.hw_mac", "arp.src.proto_ipv4"],
+      "expected_count": 1,
+      "expected_rows": ["1|2|02:00:10:00:00:01|10.10.10.1"]
+    },
+    {
+      "id": "m07-verify-healthy-dns",
+      "source_files": ["modules/07-detecting-and-remediating-bad-traffic/lab.mdx", "instructor/m07-guide.mdx"],
+      "pcap": "m07-remediation/m07-post-remediation-verify.pcap",
+      "tool": "tshark",
+      "filter": "dns",
+      "expected_count": 4
+    },
+    {
+      "id": "m07-verify-healthy-ssh",
+      "source_files": ["modules/07-detecting-and-remediating-bad-traffic/lab.mdx", "instructor/m07-guide.mdx"],
+      "pcap": "m07-remediation/m07-post-remediation-verify.pcap",
+      "tool": "tshark",
+      "filter": "ssh",
+      "expected_count": 2
+    }
+  ]
+}

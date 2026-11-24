@@ -1,0 +1,189 @@
+---
+title: Networking Glossary
+description: Concise, engineering-grade alphabetical reference of core L2–L7, TCP/IP, routing, switching, and packet-forensics terms for STEM newcomers.
+---
+
+A concise, alphabetically organized reference for protocol fields, state machines, addressing math, and packet-forensics terminology used across Networking101. For bitmasks and CLI syntax, pair this page with the [Networking Cheatsheet](/reference/cheatsheet/).
+
+---
+
+## 0–9 & Symbols
+
+### `/31` (Point-to-Point Prefix — RFC 3021)
+
+A 2-address IPv4 subnet (`255.255.255.254`) designated for point-to-point router links where neither a network address nor a directed broadcast address is needed. Unlike a `/30` (4 addresses, 2 usable), a `/31` yields **2 usable host addresses** with zero wasted IPs.
+
+### `802.1Q` (IEEE 802.1Q VLAN Tagging)
+
+The standard Layer 2 trunking header inserted between the Source MAC and inner EtherType of an Ethernet II frame. It adds **4 bytes**: a 2-byte Tag Protocol Identifier (`TPID = 0x8100`), 3-bit Priority Code Point (`PCP`), 1-bit Drop Eligible Indicator (`DEI`), and 12-bit VLAN Identifier (`VID`, `1–4094`), raising a max-payload frame from 1514 bytes to 1518 bytes (before FCS).
+
+---
+
+## A
+
+### ACL Wildcard Mask
+
+A 32-bit inverse bitmask (`~subnet_mask & 0xffffffff`) used in stateless Cisco IOS-style Access Control Lists. A `0` bit enforces an exact bit match; a `1` bit means "don't care." For example, `/24` (`255.255.255.0`) corresponds to wildcard `0.0.0.255`, and a single host `/32` uses `0.0.0.0`.
+
+### ARP (Address Resolution Protocol — RFC 826)
+
+A Layer 2/2.5 protocol (`EtherType 0x0806`) that maps a known IPv4 address on the local broadcast domain to its 48-bit MAC address. An **ARP Request** (`opcode 1`) is sent to the Ethernet broadcast `ff:ff:ff:ff:ff:ff`; the target replies with a unicast **ARP Reply** (`opcode 2`), populating each host's ARP cache.
+
+### ARP Poisoning (ARP Spoofing)
+
+A Layer 2 man-in-the-middle attack where an attacker transmits forged or unsolicited ARP Replies (`opcode 2`) claiming its own MAC address owns another host's or the default gateway's IPv4 address. Victims overwrite their ARP cache and forward L2 frames to the attacker's NIC (`m06-arp-spoofing.pcap`).
+
+---
+
+## B
+
+### BPF vs. Display Filter
+
+Two distinct filtering engines with incompatible syntax:
+
+- **BPF (Berkeley Packet Filter):** Capture-time bytecode compiled by `libpcap` and run inside `tcpdump` (e.g., `tcp[tcpflags] & tcp-rst != 0`, `vlan 10`, `net 198.51.100.0/24`). Fast and protocol-header-offset based, with no full L7 dissection.
+- **Display Filter:** Post-dissection expression evaluated by Wireshark and `tshark -Y` (e.g., `tcp.flags.reset == 1`, `dns.qry.type == 16`). Understands reassembled streams and L7 fields.
+
+---
+
+## C
+
+### C2 Beacon (Command-and-Control Beacon)
+
+Periodic outbound check-in traffic sent by compromised host malware to an external controller to fetch tasks or signal liveness. Fixed-interval beacons exhibit near-zero inter-arrival variance (e.g., every `5.0 s`), whereas jittered beacons add randomized delay around a baseline interval to evade naive periodicity detectors (`m06-dns-tunneling-beaconing.pcap`).
+
+### CIDR (Classless Inter-Domain Routing — RFC 4632)
+
+IP addressing notation written as `address/prefix_length` (e.g., `10.10.20.0/24`), replacing legacy fixed Class A/B/C boundaries. The prefix length `N` specifies the `N` leading network bits; the remaining `32 - N` bits (IPv4) or `128 - N` bits (IPv6) identify hosts within the block.
+
+### Congestion Window (`cwnd`)
+
+A sender-side TCP state variable (measured in bytes or MSS segments) bounding how much unacknowledged data a sender may inject into the network without overloading intermediate queues. Grows exponentially during Slow Start and linearly during Congestion Avoidance; effective send rate is governed by `min(cwnd, rwnd)`.
+
+---
+
+## D
+
+### Default Gateway
+
+The Layer 3 router IP (or switch SVI) configured on a host for forwarding packets whose destination IP falls outside the host's local subnet mask. When sending off-subnet, the host ARPs for the **gateway's** MAC, not the remote destination's MAC.
+
+### DHCP DORA (Dynamic Host Configuration Protocol — RFC 2131)
+
+The 4-message UDP (`68 -> 67 -> 68`) lease negotiation sequence:
+
+1. **D**iscover (client broadcast `0.0.0.0 -> 255.255.255.255`)
+2. **O**ffer (server proposes IP, mask, gateway, DNS, lease time)
+3. **R**equest (client formally accepts offered IP)
+4. **A**cknowledge (server commits the lease)
+
+### DNS `NXDOMAIN` (RFC 1035)
+
+DNS Response Code `RCODE = 3` (`Name Error`), meaning an authoritative name server confirmed that the queried domain name does not exist. In normal baselines, occasional typos generate isolated `NXDOMAIN` replies; high spikes often indicate DGA malware or misconfigured service discovery.
+
+---
+
+## E
+
+### Encapsulation
+
+The process of wrapping an upper-layer Protocol Data Unit (PDU) inside a lower-layer header (and optional trailer) as data descends the stack: Application **Data** → TCP **Segment** / UDP **Datagram** → IP **Packet** → Ethernet **Frame** → physical **Bits**. Each layer treats the encapsulated payload as opaque bytes.
+
+### EtherType
+
+A 2-byte field at byte offset `12–13` of an Ethernet II header identifying which protocol is encapsulated inside the frame payload: `0x0800` (IPv4), `0x0806` (ARP), `0x86DD` (IPv6), and `0x8100` (802.1Q VLAN tag, followed by the inner EtherType).
+
+---
+
+## I
+
+### ICMP (Internet Control Message Protocol — RFC 792 / RFC 4443)
+
+Control and diagnostic signaling carried directly over IP (IPv4 protocol `1`; IPv6 Next Header `58`). Key `(Type, Code)` pairs include Echo Request `(8, 0)`, Echo Reply `(0, 0)`, Destination Host Unreachable `(3, 1)`, Port Unreachable `(3, 3)`, and Time Exceeded `(11, 0)`.
+
+### ISN (Initial Sequence Number — RFC 9293 / RFC 6528)
+
+The 32-bit starting TCP sequence number chosen randomly by each endpoint during the `SYN` / `SYN+ACK` handshake. Randomizing the ISN prevents off-path TCP sequence prediction and session hijacking attacks.
+
+---
+
+## M
+
+### MAC Address (Media Access Control Address)
+
+A 48-bit (6-byte) Layer 2 hardware identifier formatted as six hex octets (e.g., `02:00:10:00:00:11`). The first 3 bytes form the Organizationally Unique Identifier (OUI); bit 1 of the first byte indicates a locally administered address (`02:...`), and bit 0 indicates unicast (`0`) vs. multicast/broadcast (`1`). MAC addresses have **link-local scope** and are rewritten at every L3 router hop.
+
+### MSS (Maximum Segment Size — RFC 9293)
+
+The largest TCP **payload** (in bytes, excluding IP and TCP headers) an endpoint is willing to receive in a single segment, negotiated in the `SYN` TCP options. Over standard 1500-byte Ethernet II with 20-byte IPv4 and 20-byte TCP headers (no options), `MSS = 1500 - 20 - 20 = 1460` bytes.
+
+### MTU (Maximum Transmission Unit)
+
+The maximum Layer 3 packet size (in bytes, including the IP header and payload, excluding Ethernet L2 headers) that a link can carry without fragmentation. Standard Ethernet II MTU is **1500 bytes**; packets exceeding egress MTU are fragmented (`MF = 1`, 8-byte `frag_offset` units) or dropped with ICMP Fragmentation Needed if `DF = 1`.
+
+---
+
+## N
+
+### NAT / PAT (Network / Port Address Translation — RFC 3022)
+
+Rewriting IP headers at a boundary router or firewall:
+
+- **Static / Dynamic NAT:** Maps private IPv4 addresses (RFC 1918) to public IPv4 addresses.
+- **PAT (NAPT / Masquerade):** Many-to-one mapping that rewrites both source IP and source L4 port (`TCP`/`UDP`), tracking connections in a translation state table.
+
+---
+
+## S
+
+### Sliding Window (`rwnd` — Receive Window)
+
+A 16-bit TCP header field (optionally left-shifted by the Window Scale factor, RFC 7323) advertising how many bytes of free receive-buffer space an endpoint currently has. Enables pipelined transmission of multiple segments in flight without waiting for individual per-segment `ACK`s.
+
+### STP / RSTP (Spanning Tree Protocol — IEEE 802.1D / 802.1w)
+
+Layer 2 control protocols that prevent Ethernet switching loops (broadcast storms and MAC-table thrashing) on redundant switch topologies. Switches elect a **Root Bridge** via Bridge Protocol Data Units (BPDUs) and place redundant links into a `Blocking` (`Discarding` in RSTP) state while keeping a loop-free spanning tree active.
+
+### SVI (Switched Virtual Interface)
+
+A logical Layer 3 router interface bound to a VLAN inside a multilayer switch (e.g., `interface Vlan10` with IP `10.10.10.1/24`). Serves as the default gateway for hosts in that VLAN and performs inter-VLAN routing without an external "router-on-a-stick" trunk loop.
+
+### SYN Flood
+
+A transport-layer Denial-of-Service attack sending a high volume of TCP `SYN` packets (typically with spoofed source IPs) to exhaust the target's half-open `SYN_RECEIVED` connection table (`m06-icmp-syn-floods.pcap`), starving legitimate clients from completing handshakes.
+
+---
+
+## T
+
+### TCP FSM States (Finite State Machine — RFC 9293)
+
+The lifecycle states tracked per TCP socket:
+
+- **Handshake:** `CLOSED` → `LISTEN` (server) / `SYN_SENT` (client) → `SYN_RECEIVED` (server) → `ESTABLISHED`
+- **Graceful Teardown:** `FIN_WAIT_1` → `FIN_WAIT_2` → `TIME_WAIT` (active closer, waits `2*MSL` to catch delayed segments); `CLOSE_WAIT` → `LAST_ACK` → `CLOSED` (passive closer)
+- **Abrupt Abort:** `RST` immediately tears down the connection to `CLOSED`.
+
+### Three-Way Handshake
+
+TCP's connection establishment exchange (`SYN`, `SYN+ACK`, `ACK`) synchronizing initial sequence numbers (`ISN`) and negotiating options (MSS, Window Scale, SACK). Both `SYN` and `FIN` consume **1 logical sequence number** despite carrying zero payload bytes.
+
+### TLS Handshake (Transport Layer Security — RFC 8446)
+
+Cryptographic negotiation inside a TCP stream prior to encrypted `Application Data` (content type `23`): `ClientHello` (supported cipher suites, SNI, key share) → `ServerHello` (chosen cipher, server key share, certificates, `Finished`) → client `Finished`.
+
+### TTL (Time to Live)
+
+An 8-bit IPv4 header field (`Hop Limit` in IPv6) initialized by the sender (commonly `64` on Linux/macOS, `128` on Windows) and decremented by `1` at every Layer 3 router hop (`64 -> 63` in `m05-vlan-trunk-intervlan.pcap`). When a router decrements TTL to `0`, it discards the packet and returns ICMP Time Exceeded (`Type 11, Code 0`)—the mechanism behind `traceroute`.
+
+---
+
+## V
+
+### VLAN (Virtual Local Area Network)
+
+A logical Layer 2 broadcast domain configured on switches to isolate traffic across shared physical hardware. Access ports carry untagged frames for one VLAN; trunk ports multiplex multiple VLANs using 802.1Q tags.
+
+### VLSM (Variable-Length Subnet Masking)
+
+Recursively subdividing a parent IP prefix into subnets of varying prefix lengths matched to each segment's host count (allocated largest-first to maintain natural power-of-2 boundary alignment), avoiding the address waste of fixed-size subnetting.

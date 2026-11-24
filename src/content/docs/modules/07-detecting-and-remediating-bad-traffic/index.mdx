@@ -1,0 +1,51 @@
+---
+title: 'Module 7: Detecting & Remediating Bad Traffic'
+description: Capstone module bridging tcpdump BPF vs. Wireshark/tshark display filters, multi-threat incident triage, least-privilege nftables/IOS containment, and post-remediation verification.
+sidebar:
+  order: 1
+---
+
+import { Aside, Card, CardGrid } from '@astrojs/starlight/components';
+
+Detection without containment is passive observation; containment without verification is guesswork. In this capstone module, you bring together every skill from Modules 1–6 to triage a **realistic mixed-traffic incident capture (`109` frames)** containing healthy business flows alongside three simultaneous compromises, author **minimal least-privilege containment controls**, and verify clean restoration against a **post-remediation capture (`39` frames)**.
+
+## Module Learning Objectives
+
+By the end of this module, you will be able to:
+
+1. **Choose and translate accurately between `tcpdump` BPF capture filters and `tshark`/Wireshark display filters**, explaining why BPF uses byte offsets/masks (`pcap-filter(7)`) while display filters evaluate full protocol dissectors.
+2. **Execute a disciplined multi-stage incident triage workflow** (`io,phs` -> `conv,ip` -> targeted anomaly slices -> timeline correlation) to separate legitimate traffic from threats in a mixed capture.
+3. **Design minimal, least-privilege containment rules** in both **Linux (`nftables` + `iproute2`/ARP)** and **Cisco IOS-style CLI (ACL + DAI)** that neutralize every threat _without_ breaking authorized Admin SSH, HTTP/TLS, DNS, or NTP.
+4. **Prove remediation efficacy quantitatively** by re-running indicator queries on a post-remediation verification capture and confirming zero residual IoCs alongside healthy baseline flows.
+
+## Module Map
+
+<CardGrid>
+  <Card title="7.1 BPF vs. Display Filters" icon="magnifier">
+    Kernel `cBPF` byte offsets (`pcap-filter(7)`) vs. Wireshark dissectors, side-by-side cheat
+    sheet, and `FilterSandbox`. [Read Lecture 7.1
+    →](/modules/07-detecting-and-remediating-bad-traffic/bpf-and-display-filters/)
+  </Card>
+  <Card title="7.2 Triage, Containment & Verification" icon="approve-check">
+    4-phase triage pipeline, least-privilege `nftables` vs. IOS ACL containment, and post-fix
+    validation. [Read Lecture 7.2
+    →](/modules/07-detecting-and-remediating-bad-traffic/triage-containment-remediation/)
+  </Card>
+  <Card title="Module 7 Capstone Lab (3 Tiers)" icon="document">
+    Investigate `m07-incident-triage-mixed.pcap`, craft containment rules, and audit
+    `m07-post-remediation-verify.pcap`. [Open Lab 7
+    →](/modules/07-detecting-and-remediating-bad-traffic/lab/)
+  </Card>
+  <Card title="Instructor Guide" icon="open-book">
+    Teaching notes, tough Q&A, verified triage tables, and complete Tier 1–3 containment solutions.
+    [Open M07 Guide →](/instructor/m07-guide/)
+  </Card>
+</CardGrid>
+
+<Aside type="tip" title="Capstone Mindset: Do No Harm">
+  In production incident response, slapping `deny ip any any` onto a router interface stops the
+  attacker *and* takes down the company. Every containment rule in Module 7 is graded on **surgical
+  precision**: neutralize the rogue host (`10.10.10.66`), external scanner (`203.0.113.45`), and
+  compromised C2/exfil host (`10.10.10.13`) while keeping `ws1`, `ws2`, and `admin` (`10.10.99.10`)
+  online.
+</Aside>

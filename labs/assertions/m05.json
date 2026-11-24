@@ -1,0 +1,123 @@
+{
+  "module": "05-configuring-routers-and-switches",
+  "assertions": [
+    {
+      "id": "m05-total-frames",
+      "source_files": ["modules/05-configuring-routers-and-switches/lab.mdx", "instructor/m05-guide.mdx"],
+      "pcap": "m05-routers-switches/m05-vlan-trunk-intervlan.pcap",
+      "tool": "tshark",
+      "filter": "frame.number > 0",
+      "expected_count": 49
+    },
+    {
+      "id": "m05-vlan10-count",
+      "source_files": ["modules/05-configuring-routers-and-switches/lab.mdx", "instructor/m05-guide.mdx"],
+      "pcap": "m05-routers-switches/m05-vlan-trunk-intervlan.pcap",
+      "tool": "tshark",
+      "filter": "vlan.id == 10",
+      "expected_count": 16
+    },
+    {
+      "id": "m05-vlan20-count",
+      "source_files": ["modules/05-configuring-routers-and-switches/lab.mdx", "instructor/m05-guide.mdx"],
+      "pcap": "m05-routers-switches/m05-vlan-trunk-intervlan.pcap",
+      "tool": "tshark",
+      "filter": "vlan.id == 20",
+      "expected_count": 22
+    },
+    {
+      "id": "m05-vlan99-count",
+      "source_files": ["modules/05-configuring-routers-and-switches/lab.mdx", "instructor/m05-guide.mdx"],
+      "pcap": "m05-routers-switches/m05-vlan-trunk-intervlan.pcap",
+      "tool": "tshark",
+      "filter": "vlan.id == 99",
+      "expected_count": 11
+    },
+    {
+      "id": "m05-ttl64-ttl63",
+      "source_files": ["modules/05-configuring-routers-and-switches/lab.mdx", "instructor/m05-guide.mdx"],
+      "pcap": "m05-routers-switches/m05-vlan-trunk-intervlan.pcap",
+      "tool": "tshark",
+      "filter": "ip.ttl == 64",
+      "expected_count": 25
+    },
+    {
+      "id": "m05-ttl63",
+      "source_files": ["modules/05-configuring-routers-and-switches/lab.mdx", "instructor/m05-guide.mdx"],
+      "pcap": "m05-routers-switches/m05-vlan-trunk-intervlan.pcap",
+      "tool": "tshark",
+      "filter": "ip.ttl == 63",
+      "expected_count": 22
+    },
+    {
+      "id": "m05-intra-vlan10",
+      "source_files": ["modules/05-configuring-routers-and-switches/lab.mdx", "instructor/m05-guide.mdx"],
+      "pcap": "m05-routers-switches/m05-vlan-trunk-intervlan.pcap",
+      "tool": "tshark",
+      "filter": "frame.number <= 4",
+      "fields": ["frame.number", "vlan.id", "eth.src", "eth.dst"],
+      "expected_count": 4,
+      "expected_rows": [
+        "1|10|02:00:10:00:00:11|ff:ff:ff:ff:ff:ff",
+        "2|10|02:00:10:00:00:12|02:00:10:00:00:11",
+        "3|10|02:00:10:00:00:11|02:00:10:00:00:12",
+        "4|10|02:00:10:00:00:12|02:00:10:00:00:11"
+      ]
+    },
+    {
+      "id": "m05-routed-hop-frames5-6",
+      "source_files": ["modules/05-configuring-routers-and-switches/lab.mdx", "instructor/m05-guide.mdx"],
+      "pcap": "m05-routers-switches/m05-vlan-trunk-intervlan.pcap",
+      "tool": "tshark",
+      "filter": "frame.number == 5 || frame.number == 6",
+      "fields": ["frame.number", "vlan.id", "eth.src", "eth.dst", "ip.src", "ip.dst", "ip.ttl"],
+      "expected_count": 2,
+      "expected_rows": [
+        "5|10|02:00:10:00:00:11|02:00:10:00:00:01|10.10.10.11|10.10.20.20|64",
+        "6|20|02:00:20:00:00:01|02:00:20:00:00:20|10.10.10.11|10.10.20.20|63"
+      ]
+    },
+    {
+      "id": "m05-acl-blocked-ssh",
+      "source_files": ["modules/05-configuring-routers-and-switches/lab.mdx", "instructor/m05-guide.mdx"],
+      "pcap": "m05-routers-switches/m05-vlan-trunk-intervlan.pcap",
+      "tool": "tshark",
+      "filter": "tcp.dstport == 22 && ip.src == 10.10.10.11",
+      "fields": ["frame.number", "vlan.id", "eth.dst", "ip.src", "ip.dst", "ip.ttl"],
+      "expected_count": 1,
+      "expected_rows": ["49|10|02:00:10:00:00:01|10.10.10.11|10.10.99.10|64"]
+    },
+    {
+      "id": "m05-bpf-vlan",
+      "source_files": ["modules/05-configuring-routers-and-switches/lab.mdx", "instructor/m05-guide.mdx"],
+      "pcap": "m05-routers-switches/m05-vlan-trunk-intervlan.pcap",
+      "tool": "tcpdump",
+      "filter": "vlan",
+      "expected_count": 49
+    },
+    {
+      "id": "m05-bpf-vlan10",
+      "source_files": ["modules/05-configuring-routers-and-switches/lab.mdx", "instructor/m05-guide.mdx"],
+      "pcap": "m05-routers-switches/m05-vlan-trunk-intervlan.pcap",
+      "tool": "tcpdump",
+      "filter": "vlan 10",
+      "expected_count": 16
+    },
+    {
+      "id": "m05-bpf-untagged-tcp22-pitfall",
+      "source_files": ["modules/05-configuring-routers-and-switches/lab.mdx", "instructor/m05-guide.mdx"],
+      "pcap": "m05-routers-switches/m05-vlan-trunk-intervlan.pcap",
+      "tool": "tcpdump",
+      "filter": "tcp port 22",
+      "expected_count": 0
+    },
+    {
+      "id": "m05-bpf-vlan-tcp22",
+      "source_files": ["modules/05-configuring-routers-and-switches/lab.mdx", "instructor/m05-guide.mdx"],
+      "pcap": "m05-routers-switches/m05-vlan-trunk-intervlan.pcap",
+      "tool": "tcpdump",
+      "filter": "vlan and tcp port 22",
+      "expected_count": 23
+    }
+  ]
+}
