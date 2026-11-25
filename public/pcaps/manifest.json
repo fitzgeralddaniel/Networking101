@@ -84,7 +84,7 @@
         "SSH",
         "NTP"
       ],
-      "sha256": "e53d8c385b4d50bf59cab7e776a1001775de4f7a0b35c567a399e1e5b8f11dfd",
+      "sha256": "93e987c6b1702d0e5d50154430d7393a5ba955746b580238f367d9024c794223",
       "bytes": 3132
     },
     {
@@ -107,7 +107,7 @@
         "NTP",
         "ICMP"
       ],
-      "sha256": "3d09344c34bb4cb452b8e41a4b790effe783006a96b34fa30de4dcc8d71ee0a9",
+      "sha256": "57b9cc0781e3dd7ee6457f28c949770c582c38b4a850b1756eaf3c2c3caac77c",
       "bytes": 6661
     },
     {
@@ -126,7 +126,7 @@
         "HTTP",
         "SSH"
       ],
-      "sha256": "ca72b0f311fd621d5769c52967c043406876ade1d07e593d0f82911f7fab5641",
+      "sha256": "36a443a9fd7e8ac2a2428de4db14ee5706ce614371ba47c93e934f688303a600",
       "bytes": 4012
     },
     {
@@ -195,7 +195,7 @@
         "TLS",
         "HTTP"
       ],
-      "sha256": "2405c1cf9a7c7d6b77acab8d3f783cdc6941dfb5767178252e1f36638465c5c5",
+      "sha256": "06c9a5941089f0caed46508d293211d492bdd38aead14df63da9d3229fc51a97",
       "bytes": 12753
     },
     {
@@ -216,7 +216,7 @@
         "NTP",
         "SSH"
       ],
-      "sha256": "7bf81b428eddcb967562a7edb87e374ca9649978a8364e064a8e255685c24dd9",
+      "sha256": "b6f838c7dbb750a37f7cebe860be1059abc34041f25bf4cba87c94602ce626c7",
       "bytes": 9376
     },
     {
@@ -237,7 +237,7 @@
         "NTP",
         "SSH"
       ],
-      "sha256": "ef79e03da1c04a686675e6b7e539bc1b8e594b9f6b023bb0417488611aad9d07",
+      "sha256": "235fae0b3dddaa6ad1f65c2bc192354495ec5c4c64a36609c934c279ca42d98a",
       "bytes": 3317
     }
   ]

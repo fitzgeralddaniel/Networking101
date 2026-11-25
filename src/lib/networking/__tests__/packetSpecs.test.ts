@@ -87,6 +87,24 @@ describe('packetSpecs header definitions', () => {
   it('orders encapsulation stack from L7 down to L2', () => {
     expect(ENCAPSULATION_STACK.map((l) => l.layer)).toEqual(['L7', 'L4', 'L3', 'L2']);
   });
+
+  it('labels ARP as L2 / L3 Boundary and validates IPv4 sampleBytes RFC 1071 checksum', () => {
+    expect(PROTOCOL_SPECS.arp.layer).toBe('L2 / L3 Boundary');
+
+    const ipCsum = extractFieldBits(PROTOCOL_SPECS.ipv4.sampleBytes, 80, 16);
+    expect(ipCsum.hex).toBe('0x26e9');
+
+    const bytes = PROTOCOL_SPECS.ipv4.sampleBytes;
+    let sum = 0;
+    for (let i = 0; i < bytes.length; i += 2) {
+      sum += (bytes[i] << 8) | bytes[i + 1];
+    }
+    while (sum > 0xffff) {
+      sum = (sum & 0xffff) + (sum >>> 16);
+    }
+    expect(sum).toBe(0xffff);
+    expect(~sum & 0xffff).toBe(0);
+  });
 });
 
 describe('TCP control flags calculator', () => {
@@ -121,11 +139,16 @@ describe('TCP control flags calculator', () => {
     expect(xmas.presetLabel).toContain('Xmas');
   });
 
-  it('uses tcp.flags.reset (not tcp.flags.rst) in TShark hints for RST', () => {
+  it('uses tcp.flags.reset (not tcp.flags.rst) and tcp.flags.push (not tcp.flags.psh) in TShark hints', () => {
     const rstAck = encodeTcpControlFlags(['RST', 'ACK']);
     expect(rstAck.hex).toBe('0x14');
     expect(rstAck.tsharkFilterHint).toContain('tcp.flags.reset == 1');
     expect(rstAck.tsharkFilterHint).not.toContain('tcp.flags.rst');
+
+    const pshOnly = encodeTcpControlFlags(['PSH']);
+    expect(pshOnly.hex).toBe('0x08');
+    expect(pshOnly.tsharkFilterHint).toContain('tcp.flags.push == 1');
+    expect(pshOnly.tsharkFilterHint).not.toContain('tcp.flags.psh');
   });
 
   it('decodes arbitrary byte values and rejects invalid range', () => {

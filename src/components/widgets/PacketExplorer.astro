@@ -66,7 +66,7 @@ const tabOrder: ProtocolId[] = [
         role="tab"
         class="n101-btn"
         data-pe-tab={pid}
-        aria-pressed={pid === initialProtocol ? 'true' : 'false'}
+        aria-selected={pid === initialProtocol ? 'true' : 'false'}
       >
         {PROTOCOL_SPECS[pid].name} ({PROTOCOL_SPECS[pid].headerBytes}B)
       </button>
@@ -173,7 +173,10 @@ const tabOrder: ProtocolId[] = [
           Frag #1 MF=1 (0B)
         </button>
         <button type="button" class="n101-btn" data-pe-ip-preset="frag2">
-          Frag #2 MF=1 (1480B)
+          Middle Frag MF=1 (1480B)
+        </button>
+        <button type="button" class="n101-btn" data-pe-ip-preset="frag-final">
+          Final Frag MF=0 (1480B)
         </button>
       </div>
       <div class="n101-pe-readout n101-mono" data-pe-ip-readout></div>
@@ -356,7 +359,7 @@ const tabOrder: ProtocolId[] = [
       const activeField = spec.fields.find((f) => f.id === selectedFieldId);
 
       tabButtons.forEach((btn) => {
-        btn.setAttribute('aria-pressed', String(btn.dataset.peTab === activeProtocol));
+        btn.setAttribute('aria-selected', String(btn.dataset.peTab === activeProtocol));
       });
       if (rfcBadge) rfcBadge.textContent = spec.rfc;
       if (summaryEl) summaryEl.textContent = spec.summary;
@@ -432,6 +435,10 @@ const tabOrder: ProtocolId[] = [
         } else if (preset === 'frag2') {
           dfInput.checked = false;
           mfInput.checked = true;
+          offsetInput.value = '1480';
+        } else if (preset === 'frag-final') {
+          dfInput.checked = false;
+          mfInput.checked = false;
           offsetInput.value = '1480';
         }
         updateIpv4Tool();

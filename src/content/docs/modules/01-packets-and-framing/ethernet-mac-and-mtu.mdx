@@ -15,7 +15,7 @@ Layer 2 delivers frames across a **single broadcast domain** (a shared Ethernet 
 
 ## 1. IEEE 802.3 Ethernet II (DIX) Frame Format
 
-Modern IP networks use **Ethernet II (DIX)** framing (standardized alongside IEEE 802.3 and specified for IPv4 in **RFC 894**):
+Modern IP networks use **Ethernet II (DIX — DEC–Intel–Xerox)** framing (standardized alongside IEEE 802.3 and specified for IPv4 in **RFC 894**):
 
 ```text
 +-------------------+-------------------+-----------+---------------------------+-------+
@@ -27,7 +27,7 @@ Modern IP networks use **Ethernet II (DIX)** framing (standardized alongside IEE
 ```
 
 - **Minimum Ethernet frame size:** `64 B` on the wire (including `4 B` FCS), meaning the payload must be at least `46 B` (`60 B` in a libpcap capture without FCS). Shorter payloads (such as `28 B` ARP messages) are zero-padded to `46 B` by the NIC/PHY before transmission, though synthetic Scapy/virtual captures may record `42 B` (`14 + 28`) prior to NIC padding.
-- **EtherType (`>= 0x0600`):** Values ≥ `1536` (`0x0600`) identify the encapsulated protocol, distinguishing Ethernet II from legacy IEEE 802.3 length fields (≤ `1500`):
+- **EtherType (`>= 0x0600`):** Values ≥ `1536` (`0x0600`) identify the encapsulated protocol, distinguishing Ethernet II from IEEE 802.3 length fields (`<= 1500` / `<= 0x05DC`; values `1501–1535` are undefined):
   - `0x0800`: IPv4 (RFC 894)
   - `0x0806`: ARP (RFC 826)
   - `0x86DD`: IPv6 (RFC 2464)
@@ -37,13 +37,13 @@ Modern IP networks use **Ethernet II (DIX)** framing (standardized alongside IEE
 
 ## 2. 48-Bit MAC Addressing: Bit 0 (I/G) and Bit 1 (U/L)
 
-A 48-bit MAC address is written as six colon-separated octets (e.g., `02:00:10:00:00:11`). The **two least-significant bits of the first octet** carry hardware semantics (transmitted first on the wire in IEEE 802.3 bit order):
+A 48-bit MAC address is written as six colon-separated octets (e.g., `02:00:10:00:00:11`). The **two least-significant bits of the first octet** carry hardware semantics (transmitted first on the wire in IEEE 802.3 LSB-first bit order):
 
 - **Bit 0 (`0x01` mask) — I/G (Individual / Group):**
   - `0`: **Unicast** frame (single target NIC)
   - `1`: **Multicast / Broadcast** frame (`ff:ff:ff:ff:ff:ff` broadcast; `01:00:5e:xx:xx:xx` IPv4 multicast; `33:33:xx:xx:xx:xx` IPv6 multicast)
 - **Bit 1 (`0x02` mask) — U/L (Universal / Local):**
-  - `0`: **Universally Administered Address (UAA)** burned in by a vendor using an IEEE-assigned 24-bit OUI (bytes `0..2`)
+  - `0`: **Universally Administered Address (UAA)** burned in by a vendor using an IEEE-assigned 24-bit **OUI (Organizationally Unique Identifier)** (bytes `0..2`)
   - `1`: **Locally Administered Address (LAA)** overridden in software (e.g., hypervisors, containers, privacy MAC randomization, and our lab host `02:00:10:00:00:11` where `0x02 = 0000 0010b`)
 
 ---
@@ -62,7 +62,7 @@ Byte 0..5     Byte 6..11    Byte 12..13   Byte 14..15          Byte 16..17
 
 - **TPID (`0x8100`):** Tag Protocol Identifier; signals to the NIC/switch that a 4-byte 802.1Q tag follows.
 - **TCI (16 bits):**
-  - **PCP (3 bits):** Priority Code Point (802.1p QoS class `0..7`).
+  - **PCP (3 bits):** Priority Code Point (802.1p **QoS — Quality of Service** class `0..7`).
   - **DEI (1 bit):** Drop Eligible Indicator.
   - **VID (12 bits):** VLAN Identifier (`1..4094`; `0` = priority-tagged only, `4095` = reserved).
 - **Inner EtherType (`2 B`):** Identifies the encapsulated L3 payload (e.g., `0x0800` for IPv4).
@@ -88,19 +88,19 @@ Max IP payload per 1500 B MTU fragment = floor((1500 - 20) / 8) * 8 = 1480 B
 ip.frag_offset = (Byte Offset in Original IP Payload) / 8
 ```
 
-### Worked Example: 2000-Byte ICMP Payload (`m01-ethernet-framing-mtu.pcap`, Frames 8–9)
+### Worked Example: 2400-Byte ICMP Payload (`ip.id = 0x4d10`)
 
-Suppose `10.10.10.11` sends an ICMP Echo Request carrying `2000 B` of data (`8 B` ICMP header + `2000 B` data = `2008 B` IP payload; unfragmented IP packet would be `2028 B` > `1500 B` MTU):
+Suppose a host sends an ICMP Echo Request carrying `2400 B` of data (`8 B` ICMP header + `2400 B` data = `2408 B` IP payload; unfragmented IP packet would be `2428 B` > `1500 B` MTU):
 
-<div class="n101-diagram" aria-label="2008-Byte IPv4 Payload Split Across Two 1500B MTU Fragments">
+<div class="n101-diagram" aria-label="2408-Byte IPv4 Payload Split Across Two 1500B MTU Fragments">
   <svg viewBox="0 0 820 185" role="img" aria-labelledby="m01-frag-title">
-    <title id="m01-frag-title">IPv4 Fragmentation of 2008-Byte IP Payload Across 1500B Ethernet MTU</title>
+    <title id="m01-frag-title">IPv4 Fragmentation of 2408-Byte IP Payload Across 1500B Ethernet MTU</title>
     <rect x="16" y="16" width="788" height="36" rx="6" fill="var(--n101-surface-alt)" stroke="var(--n101-border)" stroke-width="1.5" />
-    <text x="410" y="39" text-anchor="middle" fill="var(--n101-text)" font-size="12" font-family="var(--sl-font-mono)">Original IPv4 Payload = 8B ICMP Header + 2000B Data = 2008B (ip.id = 0x1a2b, DF = 0)</text>
+    <text x="410" y="39" text-anchor="middle" fill="var(--n101-text)" font-size="12" font-family="var(--sl-font-mono)">Original IPv4 Payload = 8B ICMP Header + 2400B Data = 2408B (ip.id = 0x4d10, DF = 0)</text>
 
     <rect x="16" y="72" width="120" height="44" rx="4" fill="var(--n101-surface-alt)" stroke="var(--n101-border)" stroke-width="1.5" />
     <text x="76" y="92" text-anchor="middle" fill="var(--n101-accent-high)" font-size="11.5" font-weight="700">Eth II (14B)</text>
-    <text x="76" y="108" text-anchor="middle" fill="var(--n101-muted)" font-size="10.5" font-family="var(--sl-font-mono)">Frame 8</text>
+    <text x="76" y="108" text-anchor="middle" fill="var(--n101-muted)" font-size="10.5" font-family="var(--sl-font-mono)">Fragment 1</text>
 
     <rect x="140" y="72" width="140" height="44" rx="4" fill="var(--n101-surface-alt)" stroke="var(--n101-border)" stroke-width="1.5" />
     <text x="210" y="92" text-anchor="middle" fill="var(--n101-accent-high)" font-size="11.5" font-weight="700">IPv4 Hdr (20B)</text>
@@ -112,15 +112,15 @@ Suppose `10.10.10.11` sends an ICMP Echo Request carrying `2000 B` of data (`8 B
 
     <rect x="16" y="128" width="120" height="44" rx="4" fill="var(--n101-surface-alt)" stroke="var(--n101-border)" stroke-width="1.5" />
     <text x="76" y="148" text-anchor="middle" fill="var(--n101-accent-high)" font-size="11.5" font-weight="700">Eth II (14B)</text>
-    <text x="76" y="164" text-anchor="middle" fill="var(--n101-muted)" font-size="10.5" font-family="var(--sl-font-mono)">Frame 9</text>
+    <text x="76" y="164" text-anchor="middle" fill="var(--n101-muted)" font-size="10.5" font-family="var(--sl-font-mono)">Fragment 2</text>
 
     <rect x="140" y="128" width="140" height="44" rx="4" fill="var(--n101-surface-alt)" stroke="var(--n101-border)" stroke-width="1.5" />
     <text x="210" y="148" text-anchor="middle" fill="var(--n101-accent-high)" font-size="11.5" font-weight="700">IPv4 Hdr (20B)</text>
     <text x="210" y="164" text-anchor="middle" fill="var(--n101-muted)" font-size="10.5" font-family="var(--sl-font-mono)">MF=0, off=185 (0x00b9)</text>
 
-    <rect x="284" y="128" width="260" height="44" rx="4" fill="var(--n101-ok-bg)" stroke="var(--n101-ok)" stroke-width="1.5" />
-    <text x="414" y="148" text-anchor="middle" fill="var(--n101-ok)" font-size="11.5" font-weight="700">Fragment 2 Payload: 528B</text>
-    <text x="414" y="164" text-anchor="middle" fill="var(--n101-text)" font-size="10.5" font-family="var(--sl-font-mono)">ip.len = 548B | frame.len = 562B</text>
+    <rect x="284" y="128" width="320" height="44" rx="4" fill="var(--n101-ok-bg)" stroke="var(--n101-ok)" stroke-width="1.5" />
+    <text x="444" y="148" text-anchor="middle" fill="var(--n101-ok)" font-size="11.5" font-weight="700">Fragment 2 Payload: 928B</text>
+    <text x="444" y="164" text-anchor="middle" fill="var(--n101-text)" font-size="10.5" font-family="var(--sl-font-mono)">ip.len = 948B | frame.len = 962B</text>
 
   </svg>
 </div>
@@ -128,7 +128,7 @@ Suppose `10.10.10.11` sends an ICMP Echo Request carrying `2000 B` of data (`8 B
 Notice two operational consequences visible in packet captures:
 
 1. Only **Fragment 1** contains the Layer 4 (ICMP/UDP/TCP) header. Non-initial fragments (`ip.frag_offset > 0`) carry raw upper-layer payload bytes starting at byte `1480`.
-2. Both fragments share the same `ip.id` (`0x1a2b`), `src`, `dst`, and `proto`. In Fragment 2, the 16-bit Flags+Offset word is `0x00b9` (`000` flags + `185 = 0x00b9`), while Fragment 1 is `0x2000` (`001` MF=1 + `0`).
+2. Both fragments share the same `ip.id` (`0x4d10`), `src`, `dst`, and `proto`. In Fragment 2, the 16-bit Flags+Offset word is `0x00b9` (`000` flags + `185 = 0x00b9`), while Fragment 1 is `0x2000` (`001` MF=1 + `0`).
 
 <Aside type="caution" title="IPv6 Removes In-Flight Fragmentation">
   In **IPv6 (RFC 8200)**, routers **never** fragment packets in transit. If a packet exceeds the

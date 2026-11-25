@@ -60,7 +60,7 @@ IPv6 Fixed Header (40 bytes, RFC 8200)
 Classless Inter-Domain Routing (**RFC 4632**) partitions any 32-bit IPv4 integer `A` using a prefix length `p` in `[0, 32]`:
 
 - **Subnet Mask (`M`):** `p` leading `1` bits followed by `32 - p` trailing `0` bits: `M = (0xffffffff << (32 - p)) >>> 0` (for `p > 0`; `0` for `p = 0`).
-- **Wildcard Mask (`W`):** Bitwise complement used by Cisco IOS ACLs and OSPF network statements: `W = ~M >>> 0`.
+- **Wildcard Mask (`W`):** Bitwise complement used by Cisco IOS **ACLs (Access Control Lists)** and **OSPF (Open Shortest Path First)** network statements: `W = ~M >>> 0`.
 - **Network Address (`N`):** `N = (A & M) >>> 0` (all host bits forced to `0`).
 - **Directed Broadcast Address (`B`):** `B = (N | W) >>> 0` (all host bits forced to `1`).
 - **Total Addresses:** 2<sup>(32 - p)</sup>. For standard prefixes `p <= 30`, **usable host count** is 2<sup>(32 - p)</sup> - 2 (excluding `N` and `B`).
@@ -85,13 +85,13 @@ Classless Inter-Domain Routing (**RFC 4632**) partitions any 32-bit IPv4 integer
 
 ## 3. Reserved Ranges & RFC 3021 `/31` Edge Cases
 
-| CIDR Range                                          | Standard     | Operational Purpose                                                 |
-| :-------------------------------------------------- | :----------- | :------------------------------------------------------------------ |
-| `10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16`     | **RFC 1918** | Private enterprise addressing (non-routable on public Internet)     |
-| `100.64.0.0/10`                                     | **RFC 6598** | Shared Address Space for Carrier-Grade NAT (CGNAT)                  |
-| `169.254.0.0/16`                                    | **RFC 3927** | IPv4 Link-Local (APIPA / cloud instance metadata `169.254.169.254`) |
-| `192.0.2.0/24`, `198.51.100.0/24`, `203.0.113.0/24` | **RFC 5737** | `TEST-NET-1`, `TEST-NET-2`, `TEST-NET-3` documentation prefixes     |
-| `127.0.0.0/8`                                       | **RFC 1122** | Host loopback                                                       |
+| CIDR Range                                          | Standard     | Operational Purpose                                                                              |
+| :-------------------------------------------------- | :----------- | :----------------------------------------------------------------------------------------------- |
+| `10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16`     | **RFC 1918** | Private enterprise addressing (non-routable on public Internet)                                  |
+| `100.64.0.0/10`                                     | **RFC 6598** | Shared Address Space for Carrier-Grade **NAT (Network Address Translation)** (CGNAT)             |
+| `169.254.0.0/16`                                    | **RFC 3927** | IPv4 Link-Local (**APIPA — Automatic Private IP Addressing** / cloud metadata `169.254.169.254`) |
+| `192.0.2.0/24`, `198.51.100.0/24`, `203.0.113.0/24` | **RFC 5737** | `TEST-NET-1`, `TEST-NET-2`, `TEST-NET-3` documentation prefixes                                  |
+| `127.0.0.0/8`                                       | **RFC 1122** | Host loopback                                                                                    |
 
 <Aside type="note" title="RFC 3021 /31 Point-to-Point Links & /32 Host Routes">
   Under classical `2^h - 2` rules, a `/31` has 2<sup>1</sup> - 2 = `0` usable hosts, forcing
@@ -158,7 +158,7 @@ Test cross-octet bit boundaries, build VLSM tables, and verify your speed in **G
       ],
       correctIndex: 1,
       explanation:
-        'A /26 (size 64) can only start at offsets 0, 64, 128, 192. Allocating a /28 (size 16) at .0 first would misalign any subsequent /26 unless 48 bytes are skipped.',
+        'A /26 (size 64) can only start at offsets 0, 64, 128, 192. Allocating a /28 (size 16) at .0 first would misalign any subsequent /26 unless 48 IP addresses are skipped.',
     },
     {
       prompt:

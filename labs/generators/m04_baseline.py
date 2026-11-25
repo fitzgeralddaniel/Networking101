@@ -36,7 +36,9 @@ from labs.common import (  # noqa: E402
     BASE_EPOCH,
     IPS,
     MACS,
+    NTP_EPOCH_OFFSET,
     DeterministicClock,
+    deterministic_ciphertext,
     finalize_packet,
     reset_rng,
     write_deterministic_pcap,
@@ -161,7 +163,8 @@ def _tls_exchange(sni: str) -> list[tuple[str, bytes]]:
             ]
         )
     )
-    app = bytes(TLS(msg=[TLSApplicationData(data=f"GET /api/v1/status HTTP/1.1\r\nHost: {sni}\r\n\r\n".encode("ascii"))]))
+    app_len = len(f"GET /api/v1/status HTTP/1.1\r\nHost: {sni}\r\n\r\n".encode("ascii"))
+    app = bytes(TLS(msg=[TLSApplicationData(data=deterministic_ciphertext(f"m04-tls-app-{sni}", app_len))]))
     return [("c2s", ch), ("s2c", sh), ("c2s", app)]
 
 
@@ -178,14 +181,17 @@ def _ntp_pair(
     stratum: int = 2,
 ) -> list[Ether]:
     t_req = clk.tick(tick_req)
+    t_req_era = t_req + NTP_EPOCH_OFFSET
     req = finalize_packet(
         Ether(src=c_mac, dst=MACS["rtr_v10"])
         / IP(src=c_ip, dst=s_ip, id=ip_id_base, flags="DF", ttl=64)
         / UDP(sport=sport, dport=123)
-        / NTPHeader(version=4, mode=3, stratum=0, ref=0, orig=0, recv=0, sent=t_req),
+        / NTPHeader(version=4, mode=3, stratum=0, ref=0, orig=0, recv=0, sent=t_req_era),
         t_req,
     )
     t_resp = clk.tick(tick_resp)
+    t_resp_era = t_resp + NTP_EPOCH_OFFSET
+    ref_kwargs = {"ref_id": "GPS"} if stratum == 1 else {"id": IPS["ext_ntp"]}
     resp = finalize_packet(
         Ether(src=MACS["rtr_v10"], dst=c_mac)
         / IP(src=s_ip, dst=c_ip, id=ip_id_base + 1, flags="DF", ttl=s_ttl)
@@ -194,11 +200,11 @@ def _ntp_pair(
             version=4,
             mode=4,
             stratum=stratum,
-            id=IPS["ext_ntp"],
-            ref=t_req - 1.0,
-            orig=t_req,
-            recv=t_req + tick_resp / 2.0,
-            sent=t_resp,
+            ref=t_req_era - 1.0,
+            orig=t_req_era,
+            recv=t_req_era + tick_resp / 2.0,
+            sent=t_resp_era,
+            **ref_kwargs,
         ),
         t_resp,
     )

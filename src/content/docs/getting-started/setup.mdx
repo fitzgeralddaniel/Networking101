@@ -141,7 +141,30 @@ tshark -r public/pcaps/m01-packets/m01-ethernet-framing-mtu.pcap -c 5
 
 ---
 
-## 5. Troubleshooting
+## 5. CLI Primer: First Steps with `tshark` and `tcpdump`
+
+Every lab in this course pairs **`tshark`** (Wireshark's CLI dissector) with **`tcpdump`** (using classic Berkeley Packet Filters, **BPF**). Here is the minimal command vocabulary you will use from Module 1 onward:
+
+| Command / Flag                       | Tool      | Purpose                                                                                                                       |
+| :----------------------------------- | :-------- | :---------------------------------------------------------------------------------------------------------------------------- |
+| `tshark -r <file.pcap>`              | `tshark`  | Read packets offline from a `.pcap` file                                                                                      |
+| `-Y "<display_filter>"`              | `tshark`  | Filter dissected L2–L7 fields (e.g., `-Y "ip.addr == 10.10.10.11 && tcp.flags.reset == 1"`)                                   |
+| `-T fields -E header=y -e <field>`   | `tshark`  | Print specific columns instead of the default summary line (add `-E separator='\|'` for pipe-delimited output)                |
+| `-x`                                 | `tshark`  | Print raw hexadecimal and ASCII byte offsets for each matching frame                                                          |
+| `-q -z <tap>`                        | `tshark`  | Suppress per-packet lines (`-q`) and print summary tables (`io,phs`, `endpoints,ip`, `conv,tcp`, `follow,tcp,ascii,0`)        |
+| `tcpdump -nr <file.pcap> -v "<bpf>"` | `tcpdump` | Read offline without DNS lookups (`-n`), verbose decode (`-v`), using a **BPF** filter (`"host 10.10.10.11 and tcp port 80"`) |
+
+<Aside type="note" title="Display Filters (tshark -Y) vs. BPF Filters (tcpdump)">
+  **`tshark -Y`** runs full protocol dissectors across L2–L7 (including headers quoted inside ICMP
+  errors) and uses field-comparison syntax (`==`, `&&`, `||`). **`tcpdump` BPF** compiles stateless
+  bytecode checks against fixed outer-header offsets (`host`, `net`, `udp port 53`, `tcp[tcpflags] &
+  tcp-rst != 0`)—it does not inspect L7 payloads or recurse into ICMP error bodies. See the [Filter
+  Cheat Sheet](/reference/cheatsheet/) for side-by-side equivalents.
+</Aside>
+
+---
+
+## 6. Troubleshooting
 
 <Aside type="caution" title="Common Setup Pitfalls">
 - **PEP 668 (`externally-managed-environment`):** Never pass `--break-system-packages` to `pip`. Use `.venv/bin/pip install -r requirements.txt`.

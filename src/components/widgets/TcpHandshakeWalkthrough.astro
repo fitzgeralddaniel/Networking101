@@ -33,7 +33,7 @@ const { initialScenario = 'handshake-data-teardown', initialTab = 'fsm' } = Astr
         role="tab"
         class="n101-btn"
         data-tcp-view="fsm"
-        aria-pressed={initialTab === 'fsm' ? 'true' : 'false'}
+        aria-selected={initialTab === 'fsm' ? 'true' : 'false'}
       >
         TCP FSM Walkthrough
       </button>
@@ -42,7 +42,7 @@ const { initialScenario = 'handshake-data-teardown', initialTab = 'fsm' } = Astr
         role="tab"
         class="n101-btn"
         data-tcp-view="reference"
-        aria-pressed={initialTab === 'reference' ? 'true' : 'false'}
+        aria-selected={initialTab === 'reference' ? 'true' : 'false'}
       >
         Protocol &amp; Port Reference
       </button>
@@ -175,7 +175,7 @@ const { initialScenario = 'handshake-data-teardown', initialTab = 'fsm' } = Astr
     const viewBtns = Array.from(root.querySelectorAll<HTMLButtonElement>('[data-tcp-view]'));
     const panels = Array.from(root.querySelectorAll<HTMLElement>('[data-tcp-panel]'));
     const setView = (view: string) => {
-      viewBtns.forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.tcpView === view)));
+      viewBtns.forEach((b) => b.setAttribute('aria-selected', String(b.dataset.tcpView === view)));
       panels.forEach((p) => {
         p.hidden = p.dataset.tcpPanel !== view;
       });

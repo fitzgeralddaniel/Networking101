@@ -37,8 +37,9 @@ const quizId = `kc-${Math.random().toString(36).slice(2, 9)}`;
             </button>
           ))}
         </div>
-        <p class="n101-kc-feedback" hidden data-kc-feedback>
-          {q.explanation}
+        <p class="n101-kc-feedback" hidden data-kc-feedback aria-live="polite">
+          <strong data-kc-feedback-prefix></strong>
+          <span data-kc-feedback-text>{q.explanation}</span>
         </p>
       </fieldset>
     ))}
@@ -61,6 +62,7 @@ const quizId = `kc-${Math.random().toString(36).slice(2, 9)}`;
     items.forEach((item, idx) => {
       const correctIdx = Number(item.dataset.correct ?? '-1');
       const feedback = item.querySelector<HTMLElement>('[data-kc-feedback]');
+      const feedbackPrefix = item.querySelector<HTMLElement>('[data-kc-feedback-prefix]');
       const buttons = Array.from(item.querySelectorAll<HTMLButtonElement>('.n101-kc-opt'));
 
       buttons.forEach((btn) => {
@@ -84,6 +86,9 @@ const quizId = `kc-${Math.random().toString(36).slice(2, 9)}`;
             feedback.hidden = false;
             feedback.classList.remove('is-correct', 'is-wrong');
             feedback.classList.add(isCorrect ? 'is-correct' : 'is-wrong');
+          }
+          if (feedbackPrefix) {
+            feedbackPrefix.textContent = isCorrect ? 'Correct: ' : 'Incorrect: ';
           }
           updateScore();
         });

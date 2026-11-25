@@ -47,15 +47,15 @@ Where TCP enforces a connection state machine, byte-stream ordering, and congest
 
 ---
 
-## 3. Traceroute & `TTL = 1` Expiry (`m02-udp-vs-tcp-ttl.pcap`)
+## 3. Traceroute & `TTL = 1` Expiry
 
 Every router decrements `ip.ttl` by `1` before forwarding. If `TTL` reaches `0`, the router **must drop the packet** and return **ICMP Type 11 Code 0 (Time-to-live exceeded in transit)** to `ip.src`, embedding the triggering packet's **IP header + first 8 bytes of L4 payload** (`20 + 8 = 28 B`) inside the ICMP error body.
 
 <Aside type="caution" title="TShark Embedded-Header Dissection Gotcha">
   Because ICMP Type 11 (and Type 3) embeds the triggering `28 B` IP+UDP/TCP header, `tshark -Y
-  "udp"` or `-Y "udp.port == 33434"` matches **both** the original `TTL=1` UDP probe (Frame `12`)
-  **and** the returning ICMP Time Exceeded error (Frame `13`)! Conversely, `tcpdump` BPF `udp port
-  33434` checks the outer IP protocol (`17`) and matches **only Frame `12`**.
+  "udp"` or `-Y "ip.ttl == 1"` matches **both** an original `TTL=1` UDP traceroute probe **and** the
+  returning ICMP Time Exceeded error! Conversely, `tcpdump` BPF checks only the outer IP header
+  (`protocol == 17`, `ip[8]`) and matches **only the probe**.
 </Aside>
 
 ---
@@ -65,7 +65,7 @@ Every router decrements `ip.ttl` by `1` before forwarding. If `TTL` reaches `0`,
   questions={[
     {
       prompt:
-        'A host sends a 21-byte payload inside UDP over un-optioned IPv4 and standard Ethernet II (like Frame 12 in m02-udp-vs-tcp-ttl.pcap). What are udp.length, ip.len, and frame.len?',
+        'A host sends a 21-byte payload inside UDP over un-optioned IPv4 and standard Ethernet II. What are udp.length, ip.len, and frame.len?',
       options: [
         'udp.length=21, ip.len=41, frame.len=55',
         'udp.length=29, ip.len=49, frame.len=63',

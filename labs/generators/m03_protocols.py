@@ -36,7 +36,9 @@ from labs.common import (  # noqa: E402
     BASE_EPOCH,
     IPS,
     MACS,
+    NTP_EPOCH_OFFSET,
     DeterministicClock,
+    deterministic_ciphertext,
     finalize_packet,
     reset_rng,
     write_deterministic_pcap,
@@ -342,7 +344,7 @@ def _generate_app_protocols() -> dict[str, Any]:
             ]
         )
     )
-    tls_app = bytes(TLS(msg=[TLSApplicationData(data=b"GET /secure HTTP/1.1\r\nHost: app.example.com\r\n\r\n")]))
+    tls_app = bytes(TLS(msg=[TLSApplicationData(data=deterministic_ciphertext("m03-tls-app-client", 47))]))
     pkts.extend(
         _tcp_flow(
             clk,
@@ -377,18 +379,20 @@ def _generate_app_protocols() -> dict[str, Any]:
         )
     )
 
-    # 4. NTPv4 UDP 123 client request + server response (mode 3 -> mode 4)
+    # 4. NTPv4 UDP 123 client request + server response (mode 3 -> mode 4, RFC 5905 1900 epoch)
     t_ntp = clk.tick(0.010)
+    t_ntp_era = t_ntp + NTP_EPOCH_OFFSET
     pkts.append(
         finalize_packet(
             Ether(src=MACS["ws1"], dst=MACS["rtr_v10"])
             / IP(src=IPS["ws1"], dst=IPS["srv_dns"], id=0x4301, flags="DF", ttl=64)
             / UDP(sport=53123, dport=123)
-            / NTPHeader(version=4, mode=3, stratum=0, ref=0, orig=0, recv=0, sent=t_ntp),
+            / NTPHeader(version=4, mode=3, stratum=0, ref=0, orig=0, recv=0, sent=t_ntp_era),
             t_ntp,
         )
     )
     t_ntp_r = clk.tick(0.002)
+    t_ntp_r_era = t_ntp_r + NTP_EPOCH_OFFSET
     pkts.append(
         finalize_packet(
             Ether(src=MACS["rtr_v10"], dst=MACS["ws1"])
@@ -399,10 +403,10 @@ def _generate_app_protocols() -> dict[str, Any]:
                 mode=4,
                 stratum=2,
                 id=IPS["ext_ntp"],
-                ref=t_ntp - 1.0,
-                orig=t_ntp,
-                recv=t_ntp + 0.001,
-                sent=t_ntp_r,
+                ref=t_ntp_era - 1.0,
+                orig=t_ntp_era,
+                recv=t_ntp_era + 0.001,
+                sent=t_ntp_r_era,
             ),
             t_ntp_r,
         )

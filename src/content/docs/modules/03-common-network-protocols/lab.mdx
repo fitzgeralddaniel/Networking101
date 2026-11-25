@@ -63,13 +63,13 @@ Download or open both deterministic Module 3 captures:
 ## Tier 2 — Applied Analysis (Independent)
 
 1. **ICMP Destination Unreachable Correlation (`m03-arp-dhcp-dns-icmp.pcap`):**
-   Filter for `icmp.type == 3 && icmp.code == 1`. Identify which router reported the Host Unreachable error, which destination IP failed (`10.10.20.99`), and which earlier frame triggered it.
+   Filter for `icmp.type == 3 && icmp.code == 1`. Identify which router reported the Host Unreachable error, which destination IP failed, and which earlier frame triggered it.
 2. **TLS Cipher Negotiation & Encrypted Payload (`m03-http-tls-ssh-ntp.pcap`):**
    - Filter for the `ServerHello` (`tls.handshake.type == 2`) to identify the single negotiated cipher suite (`tls.handshake.ciphersuite`).
    - Filter for encrypted TLS Application Data (`tls.record.content_type == 23`). Which frame carries encrypted payload, and can `tshark` decode the HTTP request inside it without keys?
 3. **SSHv2 Banner Directionality & NTP Stratum (`m03-http-tls-ssh-ntp.pcap`):**
    - Filter for `ssh` and note which endpoint transmits its `SSH-2.0-OpenSSH_9.6p1` banner first (`port 22 -> 55022` or `55022 -> 22`).
-   - Filter for `ntp` and record `ntp.flags.mode`, `ntp.stratum`, and `ntp.refid` for both frames (`36` and `37`). Decode the hex `ntp.refid` into dotted-quad IPv4!
+   - Filter for `ntp` and record `ntp.flags.mode`, `ntp.stratum`, and `ntp.refid` for both NTP frames. Decode the non-zero hex `ntp.refid` into dotted-quad IPv4!
 
 <details>
 <summary>Hint 1 (Tier 2 — TLS & SSH Filters)</summary>
@@ -81,7 +81,7 @@ Use `tls.handshake.type == 2` for ServerHello, `tls.record.content_type == 23` f
 <details>
 <summary>Hint 2 (Tier 2 — Decoding NTP `refid` Hex)</summary>
 
-In `tshark -Y "ntp" -T fields -e frame.number -e ntp.flags.mode -e ntp.stratum -e ntp.refid`, convert each pair of hex digits in `c000027b` (`0xc0`, `0x00`, `0x02`, `0x7b`) to decimal.
+Run `tshark -Y "ntp" -T fields -E separator='|' -e frame.number -e ntp.flags.mode -e ntp.stratum -e ntp.refid`, then convert each pair of hex digits in the 4-byte `ntp.refid` value (`0xAA.0xBB.0xCC.0xDD`) to decimal.
 
 </details>
 
@@ -93,12 +93,12 @@ In `tshark -Y "ntp" -T fields -e frame.number -e ntp.flags.mode -e ntp.stratum -
    Write a `tcpdump` BPF filter on `m03-arp-dhcp-dns-icmp.pcap` that isolates all `4` DHCP DORA frames without matching DNS or ARP.
 2. **Extracting the HTTP/1.1 Cleartext Body & Reassembling Stream 0:**
    Use `tshark -r public/pcaps/m03-protocols/m03-http-tls-ssh-ntp.pcap -q -z follow,tcp,ascii,0` to reconstruct the complete cleartext TCP stream `0` (`51080 <-> 80`), then compare it with `follow,tcp,ascii,1` (`51443 <-> 443`).
-3. **Why `tcpdump` Captures TLS Handshake Setup (`tcp port 443` + `SYN`):**
-   Write a `tcpdump` BPF filter matching **only** `SYN` or `SYN+ACK` packets on port `443` in `m03-http-tls-ssh-ntp.pcap` (`tcp port 443 and (tcp[tcpflags] & tcp-syn != 0)`). Confirm the exact match count (`2` frames) and explain why BPF cannot filter directly on `tls.handshake.extensions_server_name` without brittle fixed-offset byte indexing.
+3. **Why `tcpdump` Captures TLS Handshake Setup (`port 443` + `SYN`):**
+   Write a `tcpdump` BPF filter matching **only** `SYN` or `SYN+ACK` packets on port `443` in `m03-http-tls-ssh-ntp.pcap`. Report the exact match count and explain why classic BPF cannot filter directly on `tls.handshake.extensions_server_name` without brittle fixed-offset byte indexing.
 
 <details>
-<summary>Hint 1 (Tier 3 — Stream Follow & BPF Limits)</summary>
+<summary>Hint 1 (Tier 3 — Stream Follow, BPF Port/Flag Filters & Limits)</summary>
 
-`tshark -q -z follow,tcp,ascii,0` prints the entire TCP byte stream for stream index `0`. BPF executes in a stateless kernel VM with bounded loops and no TLS/ASN.1 record parser, whereas `tshark` runs full stateful L7 dissectors.
+`tshark -q -z follow,tcp,ascii,0` prints the entire TCP byte stream for stream index `0`. For `tcpdump` BPF on port `443` `SYN`/`SYN+ACK` segments, combine `tcp port 443` with a `tcp[tcpflags] & tcp-syn != 0` bitmask (see the [Filter Cheat Sheet](/reference/cheatsheet/)). Classic BPF executes in a stateless kernel VM with bounded loops and no TLS/ASN.1 record parser, whereas `tshark` runs full stateful L7 dissectors.
 
 </details>

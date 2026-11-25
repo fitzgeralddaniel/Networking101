@@ -132,9 +132,9 @@ Run `tshark -r public/pcaps/m06-abnormal/m06-dns-tunneling-beaconing.pcap -Y 'ht
    - Run `tshark -r public/pcaps/m06-abnormal/m06-port-scans.pcap -Y "ip.src == 10.10.10.66" | wc -l` and explain why it returns **`18`** instead of **`12`**, even though `10.10.10.66` only transmitted `12` frames (`6` FIN probes + `6` UDP probes). Write a `tshark` filter that selects _only_ frames actually transmitted by `10.10.10.66`.
 
 <details>
-  <summary>Hint — Check what ICMP Type 3 Code 3 embeds and exclude icmp</summary>
+  <summary>Hint — Inspect an ICMP Type 3 Code 3 payload and exclude ICMP replies</summary>
 
-Frames 47, 49, 51, 53, 55, and 57 are ICMP Port Unreachable replies from `10.10.20.20` that embed `10.10.10.66`'s original IPv4 header inside the ICMP payload, causing `ip.src == 10.10.10.66` to match both outer and inner headers! Excluding `icmp` (`ip.src == 10.10.10.66 && !icmp`) yields the exact `12` frames transmitted by `10.10.10.66`.
+Inspect one ICMP error reply with `tshark -r public/pcaps/m06-abnormal/m06-port-scans.pcap -Y "icmp.type == 3 && icmp.code == 3" -V -c 1`. Notice how Wireshark dissects a second IPv4 header embedded inside the ICMP body (`RFC 792`). Combine `ip.src == 10.10.10.66` with a boolean negation that excludes ICMP error packets so only outer-header transmissions match.
 
 </details>
 

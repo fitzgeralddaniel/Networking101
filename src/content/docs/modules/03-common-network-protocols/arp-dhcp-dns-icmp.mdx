@@ -24,7 +24,7 @@ Ethernet switches forward frames by **48-bit MAC**, whereas OS routing tables sp
 
 ## 2. DHCP — Dynamic Host Configuration Protocol (RFC 2131)
 
-**DHCP** automates IPv4 lease assignment over **UDP `68` (client) ↔ UDP `67` (server)** using a four-step **DORA** state machine keyed by a 32-bit Transaction ID (`xid`, e.g., `0x3a7b1101`):
+**DHCP** automates IPv4 lease assignment over **UDP `68` (client) ↔ UDP `67` (server)** using a four-step **DORA (Discover, Offer, Request, Acknowledge)** state machine keyed by a 32-bit Transaction ID (`xid`, e.g., `0x3a7b1101`):
 
 ```text
 Client (MAC 02:00:10:00:00:11)                     DHCP Server / Relay
@@ -35,8 +35,8 @@ Client (MAC 02:00:10:00:00:11)                     DHCP Server / Relay
   |<-- 4. ACK       srv_dns:67 -> 255.255.255.255:68 ------|  opt 53 = 5, lease=86400s, mask, gw, dns
 ```
 
+- **Key Header & Option Fields:** **`yiaddr` ("Your IP Address")** carries the IPv4 address offered/assigned to the client by the server. Option `53` (`dhcp.option.dhcp`: `1`=Discover, `2`=Offer, `3`=Request, `5`=ACK), Option `1` (Subnet Mask), Option `3` (Router/Gateway), Option `6` (DNS Server), and Option `51` (Lease Time). Note that for brevity, our lab capture models a relayed/direct VLAN 10 `BOOTREPLY` without a separate router relay agent (`giaddr = 0.0.0.0`).
 - **Initial Lease vs. Renewal (`RENEWING`):** During initial DORA, the client has no IP yet and sends from `0.0.0.0:68` to `255.255.255.255:67`. Once leased, at **T1 (`0.5 * lease_time`)** the client enters `RENEWING` and sends a **unicast** `DHCP Request` directly from its leased IP (`10.10.10.12:68`) to the DHCP server (`10.10.20.53:67`)—a behavior we observe directly in Module 4's baseline capture!
-- **Key DHCP Options:** Option `53` (`dhcp.option.dhcp`: `1`=Discover, `2`=Offer, `3`=Request, `5`=ACK), Option `1` (Subnet Mask), Option `3` (Router/Gateway), Option `6` (DNS Server), Option `51` (Lease Time).
 
 ---
 
@@ -49,7 +49,7 @@ Standard **DNS** lookups run over **UDP `53`** (falling back to **TCP `53`** whe
 - **Common `QTYPE`s:** `1` (`A`, IPv4), `28` (`AAAA`, IPv6), `5` (`CNAME`), `15` (`MX`), `16` (`TXT`).
 - **Critical `RCODE`s (`dns.flags.rcode`):**
   - `0` (`NOERROR`): Valid answer (or valid domain with zero records of that `QTYPE`).
-  - `3` (`NXDOMAIN` / "No such name"): The queried domain does not exist. Occasional `NXDOMAIN` responses occur normally from typos (e.g., `cdm.example.net` vs. `cdn.example.net`), whereas sustained high-rate `NXDOMAIN` bursts signal DGA malware or DNS tunneling probes.
+  - `3` (`NXDOMAIN` / "No such name"): The queried domain does not exist. Occasional `NXDOMAIN` responses occur normally from typos (e.g., `cdm.example.net` vs. `cdn.example.net`), whereas sustained high-rate `NXDOMAIN` bursts signal **DGA (Domain Generation Algorithm)** malware or DNS tunneling probes.
 
 ---
 
@@ -67,10 +67,10 @@ Standard **DNS** lookups run over **UDP `53`** (falling back to **TCP `53`** whe
 | **ICMPv6** |           `Type 135 / 136`            | Neighbor Solicitation / Advertisement | Replaces IPv4 ARP via multicast solicited-node addresses     |
 
 <Aside type="note" title="ICMP Error Payload Quoting">
-  When a router emits **ICMP Type 3 Code 1** (as `10.10.10.1` does in `m03-arp-dhcp-dns-icmp.pcap`
-  Frame `16` when `10.10.10.11` pings unreachable `10.10.20.99`), RFC 792 mandates quoting the
-  **IPv4 header + first 8 bytes of the triggering packet** (`28 B`) so the sender's kernel can match
-  the error to the exact socket/ICMP `id`.
+  When a router emits **ICMP Type 3 Code 1 (Destination Host Unreachable)** because it cannot
+  ARP-resolve a target on the destination LAN, RFC 792 mandates quoting the **IPv4 header + first 8
+  bytes of the triggering packet** (`28 B`) so the sender's kernel can match the error to the exact
+  socket or ICMP `id`.
 </Aside>
 
 ---

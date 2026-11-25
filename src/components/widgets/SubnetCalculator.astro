@@ -28,7 +28,7 @@ const { initialCidr = '192.168.1.50/24', initialTab = 'analyzer' } = Astro.props
         role="tab"
         class="n101-btn"
         data-sc-mode="analyzer"
-        aria-pressed={initialTab === 'analyzer' ? 'true' : 'false'}
+        aria-selected={initialTab === 'analyzer' ? 'true' : 'false'}
       >
         CIDR Analyzer
       </button>
@@ -37,7 +37,7 @@ const { initialCidr = '192.168.1.50/24', initialTab = 'analyzer' } = Astro.props
         role="tab"
         class="n101-btn"
         data-sc-mode="vlsm"
-        aria-pressed={initialTab === 'vlsm' ? 'true' : 'false'}
+        aria-selected={initialTab === 'vlsm' ? 'true' : 'false'}
       >
         VLSM Planner
       </button>
@@ -46,7 +46,7 @@ const { initialCidr = '192.168.1.50/24', initialTab = 'analyzer' } = Astro.props
         role="tab"
         class="n101-btn"
         data-sc-mode="practice"
-        aria-pressed={initialTab === 'practice' ? 'true' : 'false'}
+        aria-selected={initialTab === 'practice' ? 'true' : 'false'}
       >
         Graded Practice
       </button>
@@ -159,7 +159,7 @@ const { initialCidr = '192.168.1.50/24', initialTab = 'analyzer' } = Astro.props
 
     <div class="n101-sc-binary-wrap">
       <div class="n101-sc-binary-head">
-        <span>32-Bit Network vs. Host Boundary</span>
+        <span>Input IP Bits — Network vs. Host Boundary</span>
         <span class="n101-mono" data-sc-out="boundary">
           Boundary: bit 24
         </span>
@@ -167,10 +167,13 @@ const { initialCidr = '192.168.1.50/24', initialTab = 'analyzer' } = Astro.props
       <div class="n101-sc-octets" data-sc-binary-grid></div>
       <div class="n101-sc-legend">
         <span>
-          <i class="n101-sc-swatch is-net"></i> Network bits
+          <i class="n101-sc-swatch is-net"></i> Network bits (preserved)
         </span>
         <span>
-          <i class="n101-sc-swatch is-host"></i> Host bits
+          <i class="n101-sc-swatch is-host"></i> Host bits = 0
+        </span>
+        <span>
+          <i class="n101-sc-swatch is-host-one"></i> Host bits = 1 (mask to 0 in network)
         </span>
       </div>
     </div>
@@ -181,15 +184,10 @@ const { initialCidr = '192.168.1.50/24', initialTab = 'analyzer' } = Astro.props
     <div class="n101-sc-vlsm-top">
       <label class="n101-sc-cidr-label">
         <span>Base CIDR Block</span>
-        <input
-          type="text"
-          class="n101-mono n101-sc-input"
-          value="192.168.10.0/24"
-          data-sc-vlsm-base
-        />
+        <input type="text" class="n101-mono n101-sc-input" value="10.20.0.0/24" data-sc-vlsm-base />
       </label>
       <label class="n101-sc-check">
-        <input type="checkbox" data-sc-vlsm-rfc3021 />
+        <input type="checkbox" checked data-sc-vlsm-rfc3021 />
         <span>Allow RFC 3021 /31 &amp; /32</span>
       </label>
       <button type="button" class="n101-btn" data-sc-vlsm-add>
@@ -238,14 +236,15 @@ const { initialCidr = '192.168.1.50/24', initialTab = 'analyzer' } = Astro.props
 
     <div class="n101-sc-qbox">
       <p class="n101-sc-qprompt" data-sc-qprompt></p>
-      <div class="n101-sc-qform">
+      <form class="n101-sc-qform" data-sc-qform>
         <input
           type="text"
           class="n101-mono n101-sc-input"
           placeholder="Type answer..."
+          aria-label="Practice answer"
           data-sc-qinput
         />
-        <button type="button" class="n101-btn n101-btn-primary" data-sc-qcheck>
+        <button type="submit" class="n101-btn n101-btn-primary" data-sc-qcheck>
           Check Answer
         </button>
         <button type="button" class="n101-btn" data-sc-qhint-btn>
@@ -254,9 +253,9 @@ const { initialCidr = '192.168.1.50/24', initialTab = 'analyzer' } = Astro.props
         <button type="button" class="n101-btn" data-sc-qnext>
           Next Question
         </button>
-      </div>
+      </form>
       <p class="n101-sc-qhint" hidden data-sc-qhint></p>
-      <p class="n101-sc-qfeedback" hidden data-sc-qfeedback></p>
+      <p class="n101-sc-qfeedback" hidden data-sc-qfeedback aria-live="polite"></p>
     </div>
   </div>
 </section>
@@ -280,7 +279,7 @@ const { initialCidr = '192.168.1.50/24', initialTab = 'analyzer' } = Astro.props
     const modeBtns = Array.from(root.querySelectorAll<HTMLButtonElement>('[data-sc-mode]'));
     const panels = Array.from(root.querySelectorAll<HTMLElement>('[data-sc-panel]'));
     const setMode = (mode: string) => {
-      modeBtns.forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.scMode === mode)));
+      modeBtns.forEach((b) => b.setAttribute('aria-selected', String(b.dataset.scMode === mode)));
       panels.forEach((p) => {
         p.hidden = p.dataset.scPanel !== mode;
       });
@@ -342,33 +341,42 @@ const { initialCidr = '192.168.1.50/24', initialTab = 'analyzer' } = Astro.props
 
         if (binaryGridEl) {
           binaryGridEl.replaceChildren();
-          res.binaryOctets.forEach((octet) => {
+          for (let octetIdx = 0; octetIdx < 4; octetIdx++) {
+            const hostByte = (res.hostInt >>> ((3 - octetIdx) * 8)) & 0xff;
+            const hostBits = hostByte.toString(2).padStart(8, '0');
+
             const octetCard = document.createElement('div');
             octetCard.className = 'n101-sc-octet';
 
             const octHead = document.createElement('div');
             octHead.className = 'n101-sc-octet-head n101-mono';
-            octHead.textContent = `Octet ${octet.octetIndex + 1} (${octet.decimal})`;
+            octHead.textContent = `Octet ${octetIdx + 1} (${hostByte})`;
 
             const bitsRow = document.createElement('div');
             bitsRow.className = 'n101-sc-bits-row';
 
             for (let b = 0; b < 8; b++) {
-              const globalBit = octet.octetIndex * 8 + b;
+              const globalBit = octetIdx * 8 + b;
               const bitEl = document.createElement('span');
               const isNet = globalBit < res.bitBoundaryIndex;
-              bitEl.className = `n101-sc-bit n101-mono ${isNet ? 'is-net' : 'is-host'}`;
+              const bitVal = hostBits[b] ?? '0';
+              const bitClass = isNet ? 'is-net' : bitVal === '1' ? 'is-host-one' : 'is-host';
+              bitEl.className = `n101-sc-bit n101-mono ${bitClass}`;
               if (globalBit === res.bitBoundaryIndex && res.bitBoundaryIndex > 0) {
                 bitEl.classList.add('is-boundary');
               }
-              bitEl.textContent = octet.bits[b] ?? '0';
-              bitEl.title = `Bit ${globalBit + 1}: ${isNet ? 'Network' : 'Host'}`;
+              bitEl.textContent = bitVal;
+              bitEl.title = isNet
+                ? `Bit ${globalBit + 1}: Network bit (preserved)`
+                : bitVal === '1'
+                  ? `Bit ${globalBit + 1}: Host bit = 1 (masks to 0 in network address)`
+                  : `Bit ${globalBit + 1}: Host bit = 0`;
               bitsRow.appendChild(bitEl);
             }
 
             octetCard.append(octHead, bitsRow);
             binaryGridEl.appendChild(octetCard);
-          });
+          }
         }
       } catch (err) {
         if (errorEl) {
@@ -422,9 +430,9 @@ const { initialCidr = '192.168.1.50/24', initialTab = 'analyzer' } = Astro.props
 
     const vlsmItems: VlsmRequirement[] = [
       { name: 'Engineering', hosts: 60 },
-      { name: 'Guest-WiFi', hosts: 25 },
-      { name: 'Ops-Mgmt', hosts: 12 },
-      { name: 'WAN-Link', hosts: 2 },
+      { name: 'App-Servers', hosts: 25 },
+      { name: 'Ops-Mgmt', hosts: 10 },
+      { name: 'P2P-Uplink', hosts: 2 },
     ];
 
     const renderVlsmTable = () => {
@@ -537,6 +545,7 @@ const { initialCidr = '192.168.1.50/24', initialTab = 'analyzer' } = Astro.props
 
     const tierBtns = Array.from(root.querySelectorAll<HTMLButtonElement>('[data-sc-tier]'));
     const scoreEl = root.querySelector<HTMLElement>('[data-sc-score]');
+    const qForm = root.querySelector<HTMLFormElement>('[data-sc-qform]');
     const qPromptEl = root.querySelector<HTMLElement>('[data-sc-qprompt]');
     const qInput = root.querySelector<HTMLInputElement>('[data-sc-qinput]');
     const qHintEl = root.querySelector<HTMLElement>('[data-sc-qhint]');
@@ -556,7 +565,7 @@ const { initialCidr = '192.168.1.50/24', initialTab = 'analyzer' } = Astro.props
       }
       if (qFeedbackEl) {
         qFeedbackEl.hidden = true;
-        qFeedbackEl.classList.remove('is-ok', 'is-err');
+        qFeedbackEl.classList.remove('is-ok', 'is-err', 'is-warn');
         qFeedbackEl.textContent = '';
       }
     };
@@ -577,11 +586,21 @@ const { initialCidr = '192.168.1.50/24', initialTab = 'analyzer' } = Astro.props
       if (qHintEl) qHintEl.hidden = false;
     });
 
-    root.querySelector<HTMLButtonElement>('[data-sc-qcheck]')?.addEventListener('click', () => {
+    qForm?.addEventListener('submit', (e) => {
+      e.preventDefault();
       if (!qInput || !qFeedbackEl) return;
+      if (qInput.value.trim().length === 0) {
+        qFeedbackEl.hidden = false;
+        qFeedbackEl.classList.remove('is-ok', 'is-err');
+        qFeedbackEl.classList.add('is-warn');
+        qFeedbackEl.textContent = 'Please enter an answer before checking.';
+        qInput.focus();
+        return;
+      }
+
       const result = checkPracticeAnswer(currentQ, qInput.value);
       qFeedbackEl.hidden = false;
-      qFeedbackEl.classList.remove('is-ok', 'is-err');
+      qFeedbackEl.classList.remove('is-ok', 'is-err', 'is-warn');
       qFeedbackEl.classList.add(result.correct ? 'is-ok' : 'is-err');
       qFeedbackEl.textContent = result.feedback;
 
@@ -777,12 +796,19 @@ const { initialCidr = '192.168.1.50/24', initialTab = 'analyzer' } = Astro.props
     color: var(--n101-ok);
   }
 
+  :global(.n101-sc-bit.is-host-one) {
+    background: var(--n101-warn-bg);
+    color: var(--n101-warn);
+    border: 1px dashed var(--n101-warn);
+  }
+
   :global(.n101-sc-bit.is-boundary) {
     border-left: 2px solid var(--n101-warn);
   }
 
   .n101-sc-legend {
     display: flex;
+    flex-wrap: wrap;
     gap: 1rem;
     margin-top: 0.6rem;
     font-size: 0.78rem;
@@ -806,6 +832,11 @@ const { initialCidr = '192.168.1.50/24', initialTab = 'analyzer' } = Astro.props
   .n101-sc-swatch.is-host {
     background: var(--n101-ok-bg);
     border: 1px solid var(--n101-ok);
+  }
+
+  .n101-sc-swatch.is-host-one {
+    background: var(--n101-warn-bg);
+    border: 1px dashed var(--n101-warn);
   }
 
   .n101-sc-vlsm-top {
@@ -917,5 +948,10 @@ const { initialCidr = '192.168.1.50/24', initialTab = 'analyzer' } = Astro.props
   .n101-sc-qfeedback.is-err {
     background: var(--n101-err-bg);
     border-left: 3px solid var(--n101-err);
+  }
+
+  .n101-sc-qfeedback.is-warn {
+    background: var(--n101-warn-bg);
+    border-left: 3px solid var(--n101-warn);
   }
 </style>

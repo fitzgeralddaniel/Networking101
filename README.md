@@ -8,15 +8,15 @@ An engineering-first, hands-on **Networking Fundamentals Course** built with **A
 
 ## Course Architecture & Modules
 
-| Module | Topic                               | Interactive Widgets                                                               | PCAP Lab(s)                                                                                                    |
-| :----- | :---------------------------------- | :-------------------------------------------------------------------------------- | :------------------------------------------------------------------------------------------------------------- |
-| **1**  | What Is a Packet & Framing          | `PacketExplorer`, `KnowledgeCheck`                                                | `m01-ethernet-framing-mtu.pcap`                                                                                |
-| **2**  | IP, TCP, and UDP                    | `SubnetCalculator`, `TcpHandshakeWalkthrough`, `PacketExplorer`, `KnowledgeCheck` | `m02-tcp-handshake-teardown.pcap`, `m02-udp-vs-tcp-ttl.pcap`                                                   |
-| **3**  | Common Network Protocols            | `TcpHandshakeWalkthrough`, `KnowledgeCheck`                                       | `m03-arp-dhcp-dns-icmp.pcap`, `m03-http-tls-ssh-ntp.pcap`                                                      |
-| **4**  | Baseline Normal Traffic             | `FilterSandbox`, `KnowledgeCheck`                                                 | `m04-baseline-normal-lan.pcap`                                                                                 |
-| **5**  | Configuring Routers & Switches      | `KnowledgeCheck`                                                                  | `m05-vlan-trunk-intervlan.pcap`                                                                                |
-| **6**  | Abnormal & Malicious Traffic        | `FilterSandbox`, `KnowledgeCheck`                                                 | `m06-port-scans.pcap`, `m06-arp-spoofing.pcap`, `m06-icmp-syn-floods.pcap`, `m06-dns-tunneling-beaconing.pcap` |
-| **7**  | Detecting & Remediating Bad Traffic | `FilterSandbox`, `KnowledgeCheck`                                                 | `m07-incident-triage-mixed.pcap`, `m07-post-remediation-verify.pcap`                                           |
+| Module | Topic                               | Interactive Widgets                                             | PCAP Lab(s)                                                                                                    |
+| :----- | :---------------------------------- | :-------------------------------------------------------------- | :------------------------------------------------------------------------------------------------------------- |
+| **1**  | What Is a Packet & Framing          | `PacketExplorer`, `KnowledgeCheck`                              | `m01-ethernet-framing-mtu.pcap`                                                                                |
+| **2**  | IP, TCP, and UDP                    | `SubnetCalculator`, `TcpHandshakeWalkthrough`, `KnowledgeCheck` | `m02-tcp-handshake-teardown.pcap`, `m02-udp-vs-tcp-ttl.pcap`                                                   |
+| **3**  | Common Network Protocols            | `TcpHandshakeWalkthrough`, `KnowledgeCheck`                     | `m03-arp-dhcp-dns-icmp.pcap`, `m03-http-tls-ssh-ntp.pcap`                                                      |
+| **4**  | Baseline Normal Traffic             | `FilterSandbox`, `KnowledgeCheck`                               | `m04-baseline-normal-lan.pcap`                                                                                 |
+| **5**  | Configuring Routers & Switches      | `KnowledgeCheck`                                                | `m05-vlan-trunk-intervlan.pcap`                                                                                |
+| **6**  | Abnormal & Malicious Traffic        | `FilterSandbox`, `KnowledgeCheck`                               | `m06-port-scans.pcap`, `m06-arp-spoofing.pcap`, `m06-icmp-syn-floods.pcap`, `m06-dns-tunneling-beaconing.pcap` |
+| **7**  | Detecting & Remediating Bad Traffic | `FilterSandbox`, `KnowledgeCheck`                               | `m07-incident-triage-mixed.pcap`, `m07-post-remediation-verify.pcap`                                           |
 
 Every module lab (`lab.mdx`) follows a **3-tier progression** (**Tier 1 Core Foundations**, **Tier 2 Applied Analysis** with progressive hints, and **Tier 3 Advanced/Stretch**), paired with dedicated instructor walkthroughs and verified answer keys under `/instructor/m01-guide/`–`/instructor/m07-guide/`.
 

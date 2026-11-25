@@ -2,7 +2,7 @@
 title: 'Module 6 Instructor Guide: Abnormal & Malicious Traffic'
 description: Teaching notes, anticipated student questions, verified tshark/tcpdump outputs, and complete Tier 1–3 solutions across all four Module 6 PCAPs.
 sidebar:
-  order: 6
+  order: 7
 ---
 
 import { Aside } from '@astrojs/starlight/components';
@@ -20,7 +20,7 @@ import { Aside } from '@astrojs/starlight/components';
 ## Anticipated Student Questions (Tough Q&A)
 
 1. **"Why didn't `tcp.flags.rst == 1` work in `tshark`?"**
-   - TShark/Wireshark 4.6.4 uses **`tcp.flags.reset == 1`**, not `tcp.flags.rst`. Meanwhile `tcpdump` BPF uses `tcp-rst` (`tcp[tcpflags] & tcp-rst != 0`). This is the single most common syntax error in student submissions.
+   - Wireshark / TShark 4.x uses **`tcp.flags.reset == 1`**, not `tcp.flags.rst`. Meanwhile `tcpdump` BPF uses `tcp-rst` (`tcp[tcpflags] & tcp-rst != 0`). This is the single most common syntax error in student submissions.
 2. **"Why does `ip.src == 10.10.10.66` match 18 frames in `m06-port-scans.pcap` when `10.10.10.66` only sent 12 probes?"**
    - Because `ICMP Type 3 Code 3` (Port Unreachable, Frames 47, 49, 51, 53, 55, 57) embeds the first 28 bytes of the triggering UDP/IPv4 packet (`RFC 792`). Wireshark dissects both outer and inner IP headers, so `ip.src == 10.10.10.66` matches the 6 FIN probes, 6 UDP probes, _and_ the 6 ICMP replies carrying `10.10.10.66` as the inner `ip.src`. Add `&& !icmp` to isolate transmitted frames (`12`).
 3. **"Can't attackers defeat C2 beacon detection just by adding random sleep jitter?"**
@@ -109,3 +109,17 @@ import { Aside } from '@astrojs/starlight/components';
 2. **Embedded-ICMP Filter Trap (`m06-port-scans.pcap`):**
    - `ip.src == 10.10.10.66` returns **`18`** frames because the `6` `ICMP Type 3 Code 3` replies from `10.10.20.20` (Frames 47, 49, 51, 53, 55, 57) embed the original `10.10.10.66 -> 10.10.20.20` IPv4 header inside their payload, and Wireshark exposes both outer and inner `ip.src` fields to display filters.
    - `ip.src == 10.10.10.66 && !icmp` returns **`12`** frames (`6` FIN probes + `6` UDP probes)—matching only the frames actually originated by `10.10.10.66`.
+
+---
+
+## Grading Checklist
+
+- **Tier 1 (Foundations — 50%):**
+  - Exact scan sweep counts (`12` SYN, `6` FIN, `6` Xmas, `6` ICMP Type 3 Code 3) verified in both `tshark` and `tcpdump` BPF.
+  - ARP conflict rows (`10.10.10.1 -> 02:00:10:00:00:01` vs. `02:00:66:00:00:66`), flood asymmetry (`31` ICMP Echo, `10` oversized `>1000 B`, `41` SYNs vs. `1` SYN+ACK), and beacon/TXT counts (`8` TXT queries, `8` `/beacon` GETs).
+- **Tier 2 (Applied Analysis — 35%):**
+  - Open ports (`22, 80, 443`) correlated across `SYN, ACK` and silent FIN/Xmas behavior (`RFC 9293 §3.10.7.1`/`§3.10.7.2`).
+  - Two-stage ARP proof (`eth.dst == 02:00:66:00:00:66` on Frames 11–13) + decoded `user:pass` (`m06-arp-spoofing.pcap`), flood source separation (`203.0.113.45` vs. `198.51.100.10–49`), and all three channels in `m06-dns-tunneling-beaconing.pcap` (`admin:SuperSecret123`, `*.tunnel.example.net` `8 TXT` + `4 A`, exact `5.000000 s` `/beacon`).
+- **Tier 3 (Deep-Dive Stretch — 15%):**
+  - Accurate `/poll` jittered C2 extraction (`10.10.10.66 -> 198.51.100.77:8443`, `μ = 7.9603 s`, `σ = 0.4726 s`, `CV ≈ 0.0594`).
+  - Correct explanation of the RFC 792 embedded-ICMP header trap (`18` vs. `12`) and working negated filter (`ip.src == 10.10.10.66 && !icmp`).

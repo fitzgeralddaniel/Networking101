@@ -73,3 +73,17 @@ Student `lab.mdx` pages intentionally omit Tier 2 and Tier 3 solutions (providin
 2. **Assuming TCP `ACK` counts packets instead of bytes:** Demonstrate with Module 2's `TcpHandshakeWalkthrough` and `m02-tcp-handshake-teardown.pcap` how `SYN` and `FIN` each consume 1 sequence number, while payload segments advance `SEQ`/`ACK` by `len(TCP.payload)`.
 3. **Mixing `tcpdump` BPF syntax with `tshark -Y` display filters:** Students frequently type `ip.addr == ...` into `tcpdump` or `host ...` into `tshark -Y`. Use `FilterSandbox` and Module 7's side-by-side table to drill the distinction early.
 4. **Confusing Cisco wildcard masks with subnet masks:** Point out explicitly that IOS ACL wildcard bits are the bitwise inverse (`~mask & 0xffffffff`) of CIDR masks, whereas Linux `nftables` uses standard `/prefix` notation.
+
+---
+
+## Classroom Operations & WSL2 / Student Troubleshooting
+
+- **WSL2 `http://localhost:4321` unreachable:** Normally, `npm run dev` inside WSL2 automatically forwards `localhost:4321` to the Windows host browser. If a Windows browser cannot connect, launch `npm run dev -- --host` inside WSL2, or restart WSL networking from PowerShell (`wsl --shutdown`) and re-open the terminal.
+- **macOS `tshark` not found on `PATH`:** Running `brew install wireshark` installs `tshark` into `/opt/homebrew/bin` (Apple Silicon) or `/usr/local/bin` (Intel). If a student installed only the desktop app (`brew install --cask wireshark`), either run `brew install wireshark` or add `/Applications/Wireshark.app/Contents/MacOS` to their shell `PATH`. (`tcpdump` ships with macOS by default.)
+- **Windows native Wireshark GUI vs. WSL2 CLI:** Have Windows students run `tshark`, `tcpdump`, and Python commands inside **WSL2 (Ubuntu)** so bash quoting (`'...'` vs. `"..."`) and repository paths match the labs verbatim. They can still inspect any `.pcap` visually in the native Windows Wireshark GUI by opening `\\wsl$\Ubuntu\home\<user>\Networking101\public\pcaps\...` or downloading from `/labs/` in the local portal.
+- **Pre-class PCAP & assertion sanity check:** Before starting a cohort lab session, verify that all 13 deterministic captures and every lesson/guide filter claim pass cleanly against the local `tshark`/`tcpdump` installation:
+
+  ```bash
+  .venv/bin/python labs/verify_pcaps.py
+  .venv/bin/python labs/verify_lesson_claims.py
+  ```

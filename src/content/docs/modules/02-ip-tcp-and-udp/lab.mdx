@@ -1,6 +1,6 @@
 ---
-title: 'Module 2 Lab: TCP State, SEQ/ACK & UDP vs. TTL'
-description: Three-tier packet lab tracing raw TCP SEQ/ACK math, FIN teardown, RST+ACK refusals, UDP vs TCP statefulness, and TTL=1 ICMP expiry.
+title: 'Module 2 Lab: Subnetting, TCP State & UDP vs. TTL'
+description: Two-part lab combining CIDR/VLSM/wildcard subnet design with three-tier tshark/tcpdump analysis of TCP SEQ/ACK math, FIN teardown, RST+ACK refusals, and TTL=1 expiry.
 sidebar:
   order: 5
 ---
@@ -9,18 +9,49 @@ import { Aside, Steps } from '@astrojs/starlight/components';
 
 ## Lab Captures & Objective
 
-Download or open both deterministic Module 2 captures:
+In **Part A**, you will design an IPv4 CIDR/VLSM addressing plan with Cisco IOS wildcard masks and RFC 3021 `/31` uplinks. In **Part B**, you will verify raw TCP sequence math and UDP TTL expiry across both deterministic Module 2 captures:
 
 - **Capture 1:** [`m02-tcp-handshake-teardown.pcap`](/pcaps/m02-ip-tcp-udp/m02-tcp-handshake-teardown.pcap) (`13` frames) — `public/pcaps/m02-ip-tcp-udp/m02-tcp-handshake-teardown.pcap`
 - **Capture 2:** [`m02-udp-vs-tcp-ttl.pcap`](/pcaps/m02-ip-tcp-udp/m02-udp-vs-tcp-ttl.pcap) (`13` frames) — `public/pcaps/m02-ip-tcp-udp/m02-udp-vs-tcp-ttl.pcap`
 
 <Aside type="note" title="Spoiler Policy">
-**Tier 1** is guided. **Tier 2** and **Tier 3** provide progressive `<details>` hints only—full walkthroughs and exact outputs are in the [Module 2 Instructor Guide](/instructor/m02-guide/).
+**Tier 1** is guided. **Tier 2** and **Tier 3** provide progressive `<details>` hints only—full walkthroughs, VLSM answer tables, and exact PCAP outputs live in the [Module 2 Instructor Guide](/instructor/m02-guide/).
 </Aside>
 
 ---
 
-## Tier 1 — Core Foundations (Guided)
+## Part A: CIDR, VLSM & Wildcard Design
+
+### Tier 1 — Cross-Octet CIDR & RFC 3021 `/31` Warmup
+
+1. Given host address **`10.30.1.45/23`**, calculate its network address, directed broadcast address, dotted-decimal subnet mask, Cisco IOS ACL wildcard mask, first/last usable host IPs, and total usable host count.
+2. Given point-to-point router uplink **`10.30.1.192/31`** under **RFC 3021**, determine its subnet mask, wildcard mask, usable interface count, and both usable IP addresses.
+
+### Tier 2 — Contiguous VLSM Allocation (`10.30.0.0/23`)
+
+Allocate contiguous, largest-first subnets inside **`10.30.0.0/23`** (with **RFC 3021 `/31`** enabled for 2-host router uplinks) for the following six segments:
+
+- `Workstations`: `120` hosts
+- `App-Servers`: `50` hosts
+- `Admin-Ops`: `25` hosts
+- `DMZ-Web`: `12` hosts
+- `Core-Uplink-A`: `2` hosts
+- `Core-Uplink-B`: `2` hosts
+
+For each segment, record the allocated **CIDR**, **usable host range**, **subnet mask**, and **Cisco IOS wildcard mask**, plus the remaining unallocated address space. Verify your plan interactively in the [Lesson 2.1 Subnet Calculator](/modules/02-ip-tcp-and-udp/ipv4-ipv6-and-subnetting/#5-interactive-cidr-vlsm--graded-subnet-practice).
+
+<details>
+<summary>Hint (Part A — Bitwise Alignment & Wildcard Inversion)</summary>
+
+Sort requirements descending by host count (`120, 50, 25, 12, 2, 2`) so each subnet starts at an integer multiple of its block size (`2^(32 - p)`). For any prefix `/p`, wildcard mask = `255.255.255.255 - subnet_mask` (bitwise `~mask >>> 0`).
+
+</details>
+
+---
+
+## Part B: Packet Trace Analysis
+
+### Tier 1 — Core Foundations (Guided)
 
 <Steps>
 
@@ -31,7 +62,7 @@ Download or open both deterministic Module 2 captures:
    ```bash
    tshark -r public/pcaps/m02-ip-tcp-udp/m02-tcp-handshake-teardown.pcap \
      -o tcp.relative_sequence_numbers:false \
-     -T fields -E header=y \
+     -T fields -E header=y -E separator='|' \
      -e frame.number -e tcp.srcport -e tcp.dstport -e tcp.flags.str -e tcp.seq -e tcp.ack -e tcp.len
    ```
 
@@ -41,10 +72,10 @@ Download or open both deterministic Module 2 captures:
 
    ```bash
    tshark -r public/pcaps/m02-ip-tcp-udp/m02-tcp-handshake-teardown.pcap \
-     -Y "tcp.flags.syn == 1 && tcp.flags.ack == 0" -T fields -e frame.number -e tcp.srcport -e tcp.dstport
+     -Y "tcp.flags.syn == 1 && tcp.flags.ack == 0" -T fields -E separator='|' -e frame.number -e tcp.srcport -e tcp.dstport
 
    tshark -r public/pcaps/m02-ip-tcp-udp/m02-tcp-handshake-teardown.pcap \
-     -Y "tcp.flags == 0x12" -T fields -e frame.number -e tcp.srcport -e tcp.dstport
+     -Y "tcp.flags == 0x12" -T fields -E separator='|' -e frame.number -e tcp.srcport -e tcp.dstport
    ```
 
    Note that `tcp.flags.syn == 1 && tcp.flags.ack == 0` matches `2` frames (`1` on port `80` and `12` on closed port `8443`), while `tcp.flags == 0x12` matches only `1` (`SYN+ACK` on Frame `2`).
@@ -54,7 +85,7 @@ Download or open both deterministic Module 2 captures:
    ```bash
    tshark -r public/pcaps/m02-ip-tcp-udp/m02-tcp-handshake-teardown.pcap \
      -o tcp.relative_sequence_numbers:false \
-     -Y "tcp.flags.reset == 1" -T fields -e frame.number -e tcp.srcport -e tcp.dstport -e tcp.seq -e tcp.ack
+     -Y "tcp.flags.reset == 1" -T fields -E separator='|' -e frame.number -e tcp.srcport -e tcp.dstport -e tcp.seq -e tcp.ack
    ```
 
    Confirm Frame `13` (`8443 -> 51001`, `RST+ACK`, `tcp.seq = 0`, `tcp.ack = 200001`).
@@ -63,44 +94,51 @@ Download or open both deterministic Module 2 captures:
 
 ---
 
-## Tier 2 — Applied Analysis (Independent)
+### Tier 2 — Applied Analysis (Independent)
 
 1. **4-Way `FIN` Sequence Accounting (`m02-tcp-handshake-teardown.pcap`):**
-   Filter for all `FIN` segments (`tcp.flags.fin == 1`) with raw sequence numbers enabled. Record the exact `tcp.seq` and `tcp.ack` values on Frames `8` and `10`, and verify how Frame `11` proves that a `FIN` consumes `1` sequence number.
+   Filter for all `FIN` segments (`tcp.flags.fin == 1`) with raw sequence numbers enabled. Record the exact `tcp.seq` and `tcp.ack` values on Frames `8` and `10`, and verify how the subsequent `ACK` frames prove that each `FIN` consumes `1` sequence number.
 2. **Data Payload vs. Pure `ACK` Filtering:**
-   Write a `tshark` filter for `m02-tcp-handshake-teardown.pcap` that isolates only segments carrying L7 payload (`tcp.flags == 0x18 && tcp.len > 0`). How many bytes did the server send in Frame `6`, and what `tcp.ack` value does the client return in Frame `7`?
+   Write a `tshark` filter for `m02-tcp-handshake-teardown.pcap` that isolates only segments carrying L7 payload (`PSH+ACK` with `tcp.len > 0`). How many bytes did the server send in Frame `6`, and what `tcp.ack` value does the client return in Frame `7`?
 3. **UDP vs. TCP State & TTL Expiry (`m02-udp-vs-tcp-ttl.pcap`):**
    - Compare the initial mDNS-port UDP exchange (Frames `1–2`) against the TCP `HEAD /health` flow (Frames `3–11`). How many packets does each take to complete its exchange?
-   - Filter for `icmp.type == 11` in `m02-udp-vs-tcp-ttl.pcap` and identify which host generated the ICMP Time Exceeded message (`10.10.10.1`) and why (`ip.ttl` of Frame `12`).
+   - Filter for `icmp.type == 11` in `m02-udp-vs-tcp-ttl.pcap` and identify which host generated the ICMP Time Exceeded message, which target `IP:port` triggered it, and why (`ip.ttl` of the probe frame).
 
 <details>
 <summary>Hint 1 (Tier 2 — FIN & Payload Filters)</summary>
 
-Combine `-o tcp.relative_sequence_numbers:false` with `-Y "tcp.flags.fin == 1"` and `-Y "tcp.flags == 0x18 && tcp.len > 0"`. Notice that in Frame `10` (`80 -> 51000`), `FIN+ACK` starts at `500129`, so Frame `11` acknowledges `500130`.
+Combine `-o tcp.relative_sequence_numbers:false` with `-Y "tcp.flags.fin == 1"` and `-Y "tcp.flags == 0x18 && tcp.len > 0"`. Compare each `FIN`'s `tcp.seq` against the `tcp.ack` in the very next frame (`Frame 9` and `Frame 11`).
 
 </details>
 
 <details>
 <summary>Hint 2 (Tier 2 — Inspecting TTL & Embedded Headers)</summary>
 
-Run `tshark -r public/pcaps/m02-ip-tcp-udp/m02-udp-vs-tcp-ttl.pcap -Y "icmp.type == 11" -V` to see both the outer IPv4 header (`10.10.10.1 -> 10.10.10.11`) and the quoted inner IPv4/UDP header (`10.10.10.11 -> 192.0.2.50`, `TTL=1`).
+Run `tshark -r public/pcaps/m02-ip-tcp-udp/m02-udp-vs-tcp-ttl.pcap -Y "icmp.type == 11" -V` to inspect both the outer IPv4 header (router source) and the quoted inner IPv4/UDP header (probe destination, port, and `TTL`).
 
 </details>
 
 ---
 
-## Tier 3 — Advanced / Deep-Dive Stretch
+### Tier 3 — Advanced / Deep-Dive Stretch
 
 1. **Combined `tcpdump` BPF Flag Bitmask:**
-   Write a single `tcpdump` BPF expression on `m02-tcp-handshake-teardown.pcap` that captures **only** `SYN` or `RST` segments (`tcp[tcpflags] & (tcp-syn|tcp-rst) != 0`). Verify the exact match count (`4` frames) and list which frames matched.
+   Write a single `tcpdump` BPF expression on `m02-tcp-handshake-teardown.pcap` that captures **only** `SYN` or `RST` segments (including `SYN+ACK` and `RST+ACK`). Report the exact match count and list which frames matched.
 2. **`tshark` vs. `tcpdump` Behavior on Quoted ICMP Error Payloads (`m02-udp-vs-tcp-ttl.pcap`):**
-   Run `tshark -r ... -Y "udp"` and compare the match count (`4`) against `tcpdump -nr ... -q "udp port 33434"` (`1`). Explain structurally why TShark includes Frame `13` in `udp` while `tcpdump` excludes it.
+   Compare `tshark -r ... -Y "udp"` against a `tcpdump` BPF filter targeting the traceroute UDP destination port in Frame `12`. Report both match counts and explain structurally why TShark includes Frame `13` in `udp` while `tcpdump` excludes it.
 3. **BPF Byte-Offset Inspection of `TTL == 1`:**
-   Use `tcpdump` byte-offset syntax (`ip[8] == 1`) on `m02-udp-vs-tcp-ttl.pcap` to match packets with `TTL == 1` directly from raw IPv4 header byte `8`. Why doesn't Frame `13` match `ip[8] == 1` in `tcpdump`, whereas in `tshark` `ip.ttl == 1` matches both Frame `12` and Frame `13`?
+   Use `tcpdump` raw IPv4 byte-offset syntax to match packets with outer `TTL == 1` in `m02-udp-vs-tcp-ttl.pcap`. Compare the match count against `tshark -Y "ip.ttl == 1"` and explain why Frame `13` behaves differently across the two tools.
 
 <details>
-<summary>Hint 1 (Tier 3 — Outer Header vs Recursive Dissection)</summary>
+<summary>Hint 1 (Tier 3 — BPF Flag Bitmasks & Port Filters)</summary>
 
-`tcpdump` BPF compiles bytecode offsets strictly against the **outer** headers starting at byte `0` of the frame (`ip[8]` is byte `8` of the outer IPv4 header, `TTL`). `tshark` dissects nested protocols inside ICMP error payloads and indexes both outer and inner fields under the same field names (`udp`, `ip.ttl`).
+In `libpcap` BPF, `tcp[tcpflags]` accesses byte `13` of the TCP header, and symbolic constants `tcp-syn` (`0x02`) and `tcp-rst` (`0x04`) can be combined with bitwise OR (`|`) and tested against `!= 0`. For the UDP traceroute probe, inspect Frame `12`'s destination port first, then match with `udp port <port>` in `tcpdump`. See the [Filter Cheat Sheet](/reference/cheatsheet/) for BPF syntax previews.
+
+</details>
+
+<details>
+<summary>Hint 2 (Tier 3 — IPv4 Byte-Offset TTL & Recursive Dissection)</summary>
+
+In an IPv4 header (starting at `ip[0]`), byte `8` (`ip[8]`) is the 8-bit `Time to Live` field. `tcpdump` BPF evaluates offsets strictly against the **outer** headers, whereas `tshark` dissects nested protocols inside ICMP error payloads and indexes both outer and inner fields under the same field names (`udp`, `ip.ttl`).
 
 </details>

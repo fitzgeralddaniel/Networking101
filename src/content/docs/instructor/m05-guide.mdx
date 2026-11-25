@@ -2,7 +2,7 @@
 title: 'Module 5 Instructor Guide: Routers, Switches, VLANs & ACLs'
 description: Teaching notes, anticipated STEM/CS misconceptions, verified tshark/tcpdump outputs, and full Tier 1–3 lab solutions for m05-vlan-trunk-intervlan.pcap.
 sidebar:
-  order: 5
+  order: 6
 ---
 
 import { Aside, Tabs, TabItem } from '@astrojs/starlight/components';
@@ -51,10 +51,11 @@ import { Aside, Tabs, TabItem } from '@astrojs/starlight/components';
    Verified `tshark` output:
 
    ```text
-   1|10|02:00:10:00:00:11|ff:ff:ff:ff:ff:ff|||
-   2|10|02:00:10:00:00:12|02:00:10:00:00:11|||
-   3|10|02:00:10:00:00:11|02:00:10:00:00:12|10.10.10.11|10.10.10.12|64
-   4|10|02:00:10:00:00:12|02:00:10:00:00:11|10.10.10.12|10.10.10.11|64
+   frame.number|vlan.id|eth.src|eth.dst|ip.src|ip.dst|ip.ttl|_ws.col.protocol
+   1|10|02:00:10:00:00:11|ff:ff:ff:ff:ff:ff||||ARP
+   2|10|02:00:10:00:00:12|02:00:10:00:00:11||||ARP
+   3|10|02:00:10:00:00:11|02:00:10:00:00:12|10.10.10.11|10.10.10.12|64|ICMP
+   4|10|02:00:10:00:00:12|02:00:10:00:00:11|10.10.10.12|10.10.10.11|64|ICMP
    ```
 
    `ws1` resolves `ws2` directly via ARP and sends ICMP Echo directly to `ws2`'s MAC (`02:00:10:00:00:12`). Neither the router MAC (`02:00:10:00:00:01`) nor TTL decrement occurs.
@@ -108,12 +109,12 @@ import { Aside, Tabs, TabItem } from '@astrojs/starlight/components';
 <Tabs>
   <TabItem label="Linux (nftables)">
     ```bash
-    sudo nft add table inet m05_fw
+    sudo nft 'add table inet m05_fw'
     sudo nft 'add chain inet m05_fw forward { type filter hook forward priority filter; policy drop; }'
-    sudo nft add rule inet m05_fw forward ct state established,related accept
-    sudo nft add rule inet m05_fw forward iifname "eth0.10" ip daddr 10.10.99.0/24 tcp dport 22 drop
-    sudo nft add rule inet m05_fw forward iifname "eth0.10" oifname "eth0.20" ip daddr 10.10.20.20 tcp dport { 80, 443 } ct state new accept
-    sudo nft add rule inet m05_fw forward iifname "eth0.99" oifname "eth0.20" ip saddr 10.10.99.10 ip daddr 10.10.20.20 tcp dport 22 ct state new accept
+    sudo nft 'add rule inet m05_fw forward ct state established,related accept'
+    sudo nft 'add rule inet m05_fw forward iifname "eth0.10" ip daddr 10.10.99.0/24 tcp dport 22 drop'
+    sudo nft 'add rule inet m05_fw forward iifname "eth0.10" oifname "eth0.20" ip daddr 10.10.20.20 tcp dport { 80, 443 } ct state new accept'
+    sudo nft 'add rule inet m05_fw forward iifname "eth0.99" oifname "eth0.20" ip saddr 10.10.99.10 ip daddr 10.10.20.20 tcp dport 22 ct state new accept'
     ```
   </TabItem>
   <TabItem label="Cisco IOS-style (Illustrative)">
@@ -136,3 +137,19 @@ import { Aside, Tabs, TabItem } from '@astrojs/starlight/components';
 
 - `tcpdump -nr ... -q "tcp port 22"` returns `0` because every frame in `m05-vlan-trunk-intervlan.pcap` carries an IEEE 802.1Q tag (`EtherType 0x8100` at bytes `12–13`), which shifts the IPv4 header from byte offset `14` to byte offset `18`.
 - `tcpdump -nr ... -q "vlan and tcp port 22"` evaluates `ether[12:2] == 0x8100`, shifts all subsequent protocol offsets by `+4` bytes, and matches all `23` port-22 frames (`22` authorized VLAN 99/20 + `1` blocked VLAN 10).
+
+---
+
+## Grading Checklist
+
+- **Tier 1 (Foundations — 50%):**
+  - Exact frame distribution (`49` total: `16` VLAN 10, `22` VLAN 20, `11` VLAN 99) verified via both `tshark` and `tcpdump` (`vlan 10/20/99`).
+  - Intra-VLAN switching proof on Frames 1–4 (`eth.dst` goes directly to `ws2`, `ip.ttl == 64`, no router MAC involved).
+  - Exact TTL counts (`25` at `TTL=64`, `22` at `TTL=63`, plus `2` ARP).
+- **Tier 2 (Applied Analysis — 35%):**
+  - Complete Frame 5 vs. Frame 6 field comparison (`vlan.id`, `eth.src`, `eth.dst`, `ip.ttl`, checksum change; L3 IPs and L4 ports/SEQ stay invariant) plus explanation of the `[TCP Retransmission]` SPAN artifact.
+  - All `3` un-decremented `TTL=64` packets identified (Frames 3–4 intra-VLAN ICMP + Frame 49 ACL-dropped SSH `SYN`).
+  - Authorized VLAN 99 -> VLAN 20 SSH (`22` frames) distinguished from blocked VLAN 10 -> VLAN 99 `SYN` (Frame 49).
+- **Tier 3 (Deep-Dive Stretch — 15%):**
+  - Least-privilege `nftables` (single-quoted, `deny` before broader `allow` or default-drop) or Cisco IOS `VLAN10_IN` ACL (wildcard `0.0.0.255`) plus a concrete rule-shadowing bug example.
+  - Clear cBPF byte-offset explanation (`+4` byte `0x8100` shift) for `tcp port 22` (`0`) vs. `vlan and tcp port 22` (`23`).

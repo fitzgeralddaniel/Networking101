@@ -15,7 +15,7 @@ By the end of Module 2, you will be able to:
 
 1. Compare the **20-byte IPv4 header (RFC 791)** and **40-byte fixed IPv6 header (RFC 8200)** field by field, including `TTL`/`Hop Limit` decrement semantics.
 2. Compute network, broadcast, subnet mask, Cisco wildcard mask, and usable host ranges for arbitrary CIDR prefixes (`/0`–`/32`), cross-octet masks, **RFC 3021 `/31`** point-to-point links, and **VLSM** allocations.
-3. Trace every transition of the **RFC 9293 TCP FSM** (`CLOSED`, `LISTEN`, `SYN_SENT`, `SYN_RECEIVED`, `ESTABLISHED`, `FIN_WAIT_1`, `FIN_WAIT_2`, `CLOSE_WAIT`, `LAST_ACK`, `TIME_WAIT`) and calculate exact raw `SEQ`/`ACK` values across `SYN`, payload segments, `FIN`, and `RST`.
+3. Trace every transition of the **RFC 9293 TCP FSM** (`CLOSED`, `LISTEN`, `SYN_SENT`, `SYN_RECEIVED`, `ESTABLISHED`, `FIN_WAIT_1`, `FIN_WAIT_2`, `CLOSE_WAIT`, `CLOSING`, `LAST_ACK`, `TIME_WAIT`) and calculate exact raw `SEQ`/`ACK` values across `SYN`, payload segments, `FIN`, and `RST`.
 4. Contrast **TCP** reliability, congestion control (RFC 5681), and statefulness against **UDP (RFC 768)** stateless datagrams and traceroute `TTL=1` expiry (`ICMP Type 11 Code 0`).
 
 ---
@@ -76,8 +76,12 @@ By the end of Module 2, you will be able to:
     Lesson 2.3 →](/modules/02-ip-tcp-and-udp/udp-and-transport-comparison/)
   </Card>
   <Card title="Module 2 Packet Lab" icon="laptop">
-    Three-tier `tshark` + `tcpdump` analysis across both Module 2 PCAP captures. [Open Module 2 Lab
-    →](/modules/02-ip-tcp-and-udp/lab/)
+    CIDR/VLSM design plus three-tier `tshark` and `tcpdump` analysis across both Module 2 PCAP
+    captures. [Open Module 2 Lab →](/modules/02-ip-tcp-and-udp/lab/)
+  </Card>
+  <Card title="Instructor Guide (M02)" icon="open-book">
+    Teaching notes, tough Q&A, CIDR/VLSM answer key, and complete Tier 1–3 solutions. [Open M02
+    Guide →](/instructor/m02-guide/)
   </Card>
 </CardGrid>
 

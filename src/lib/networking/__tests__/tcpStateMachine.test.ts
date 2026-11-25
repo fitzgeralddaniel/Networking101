@@ -57,7 +57,20 @@ describe('TCP state machine simulator', () => {
     expect(sim.steps[10].clientStateAfter).toBe('TIME_WAIT');
     expect(sim.steps[10].serverStateAfter).toBe('CLOSED');
     expect(sim.steps[10].packet?.ack).toBe(5034);
+    // Step 11: 2*MSL Expiry
     expect(sim.steps[11].clientStateAfter).toBe('CLOSED');
+
+    // Uses plaintext HTTP port 80 (not 443) and exact payloadPreview byte lengths
+    expect(sim.steps[0].explanation).toContain('port 80');
+    for (const step of sim.steps) {
+      if (step.packet) {
+        expect(step.packet.srcLabel).not.toContain(':443');
+        expect(step.packet.dstLabel).not.toContain(':443');
+        if (step.packet.payloadPreview !== undefined) {
+          expect(step.packet.payloadPreview.length).toBe(step.packet.payloadBytes);
+        }
+      }
+    }
   });
 
   it('simulates RST refusal on closed port using tcp.flags.reset filter', () => {
@@ -72,9 +85,23 @@ describe('TCP state machine simulator', () => {
 
   it('simulates half-open SYN_RECEIVED flood contrast', () => {
     const sim = simulateTcpScenario('syn-flood');
+    expect(sim.steps[0].clientStateAfter).toBe('CLOSED');
     expect(sim.steps.some((s) => s.serverStateAfter === 'SYN_RECEIVED')).toBe(true);
     expect(sim.steps.some((s) => s.backlogHalfOpenCount >= 128)).toBe(true);
     expect(sim.steps[sim.steps.length - 1].serverStateAfter).toBe('ESTABLISHED');
+  });
+
+  it('wraps 32-bit sequence increments modulo 2^32', () => {
+    const sim = simulateTcpScenario('handshake-data-teardown', {
+      clientIsn: 0xffffffff,
+      serverIsn: 0xfffffffe,
+    });
+    expect(sim.steps[1].packet?.seq).toBe(0xffffffff);
+    expect(sim.steps[1].clientNextSeq).toBe(0);
+    expect(sim.steps[2].packet?.ack).toBe(0);
+    expect(sim.steps[2].serverNextSeq).toBe(0xffffffff);
+    expect(sim.steps[4].clientNextSeq).toBe(18);
+    expect(sim.steps[7].clientNextSeq).toBe(19);
   });
 
   it('rejects negative ISNs', () => {

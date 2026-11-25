@@ -1,6 +1,6 @@
 export type ProtocolId = 'ethernet' | 'ethernet_8021q' | 'arp' | 'ipv4' | 'tcp' | 'udp' | 'icmpv4';
 
-export type OsiLayer = 'L2' | 'L3' | 'L4' | 'L7';
+export type OsiLayer = 'L2' | 'L2 / L3 Boundary' | 'L3' | 'L4' | 'L7';
 
 export interface PacketFieldSpec {
   id: string;
@@ -229,7 +229,7 @@ export const ETHERNET_8021Q_SPEC: ProtocolHeaderSpec = {
 export const ARP_SPEC: ProtocolHeaderSpec = {
   id: 'arp',
   name: 'ARP (Address Resolution Protocol)',
-  layer: 'L3',
+  layer: 'L2 / L3 Boundary',
   headerBytes: 28,
   wordWidthBits: 32,
   rfc: 'RFC 826',
@@ -475,7 +475,7 @@ export const IPV4_SPEC: ProtocolHeaderSpec = {
       rfc: 'RFC 791',
       description:
         '16-bit ones’-complement checksum covering only the IPv4 header (recomputed per hop as TTL changes).',
-      sampleMeaning: '0xb1e6',
+      sampleMeaning: '0x26e9',
     },
     {
       id: 'ip-src',
@@ -501,7 +501,7 @@ export const IPV4_SPEC: ProtocolHeaderSpec = {
     },
   ],
   sampleBytes: [
-    0x45, 0x00, 0x00, 0x3c, 0x1c, 0x46, 0x40, 0x00, 0x40, 0x06, 0xb1, 0xe6, 0xc0, 0xa8, 0x01, 0x0a,
+    0x45, 0x00, 0x00, 0x3c, 0x1c, 0x46, 0x40, 0x00, 0x40, 0x06, 0x26, 0xe9, 0xc0, 0xa8, 0x01, 0x0a,
     0x5d, 0xb8, 0xd8, 0x22,
   ],
 };
@@ -893,6 +893,17 @@ export function encodeTcpControlFlags(activeFlags: readonly TcpFlagName[]): TcpF
   return decodeTcpControlFlags(byteValue, orderedActive);
 }
 
+const TSHARK_TCP_FLAG_FIELDS: Record<TcpFlagName, string> = {
+  CWR: 'cwr',
+  ECE: 'ece',
+  URG: 'urg',
+  ACK: 'ack',
+  PSH: 'push',
+  RST: 'reset',
+  SYN: 'syn',
+  FIN: 'fin',
+};
+
 /**
  * Decodes an 8-bit TCP flags integer (0–255) into individual flags and filter expressions.
  */
@@ -917,8 +928,8 @@ export function decodeTcpControlFlags(
   if (activeFlags.includes('RST')) {
     tsharkFilterHint = `tcp.flags == ${hex} && tcp.flags.reset == 1`;
   } else if (activeFlags.length > 0) {
-    const first = activeFlags[0].toLowerCase();
-    tsharkFilterHint = `tcp.flags == ${hex} (or tcp.flags.${first} == 1)`;
+    const firstField = TSHARK_TCP_FLAG_FIELDS[activeFlags[0]];
+    tsharkFilterHint = `tcp.flags == ${hex} (or tcp.flags.${firstField} == 1)`;
   }
 
   return {

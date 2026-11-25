@@ -34,6 +34,7 @@ from labs.common import (  # noqa: E402
     IPS,
     MACS,
     DeterministicClock,
+    deterministic_ciphertext,
     finalize_packet,
     reset_rng,
     write_deterministic_pcap,
@@ -542,7 +543,7 @@ def _generate_dns_tunneling_beaconing() -> dict[str, Any]:
             ]
         )
     )
-    app = bytes(TLS(msg=[TLSApplicationData(data=b"GET / HTTP/1.1\r\nHost: www.example.com\r\n\r\n")]))
+    app = bytes(TLS(msg=[TLSApplicationData(data=deterministic_ciphertext("m06-tls-app-www", 41))]))
     c_seq, s_seq = 100000, 500000
     for idx, (d, fl, seq, ack, pay) in enumerate(
         [

@@ -43,8 +43,9 @@ By the end of this module, you will be able to:
   </Card>
 </CardGrid>
 
-<Aside type="caution" title="TShark 4.6.4 Flag Syntax Reminder">
-  In Wireshark / `tshark`, the TCP Reset flag field is **`tcp.flags.reset`** (not `tcp.flags.rst`),
-  whereas `tcpdump` BPF uses bitmask names such as **`tcp[tcpflags] & tcp-rst != 0`**. Always keep
-  capture-filter (BPF) syntax and display-filter (`tshark -Y`) syntax strictly separated.
+<Aside type="caution" title="Wireshark / TShark 4.x Flag Syntax Reminder">
+  In Wireshark / TShark 4.x, the TCP Reset flag field is **`tcp.flags.reset`** (not
+  `tcp.flags.rst`), whereas `tcpdump` BPF uses bitmask names such as **`tcp[tcpflags] & tcp-rst !=
+  0`**. Always keep capture-filter (BPF) syntax and display-filter (`tshark -Y`) syntax strictly
+  separated.
 </Aside>

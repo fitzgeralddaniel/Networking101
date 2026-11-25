@@ -83,8 +83,9 @@ def _routed_tcp_flow(
     def c2s(flags: str, payload: bytes = b"") -> None:
         nonlocal ip_id
         ip_id += 1
+        ack_num = 0 if flags == "S" else s_seq
         _routed_tcp_step(
-            clk, pkts, c_vlan, s_vlan, c_mac, rtr_c_mac, rtr_s_mac, s_mac, c_ip, s_ip, c_port, s_port, flags, c_seq, s_seq, ip_id, payload
+            clk, pkts, c_vlan, s_vlan, c_mac, rtr_c_mac, rtr_s_mac, s_mac, c_ip, s_ip, c_port, s_port, flags, c_seq, ack_num, ip_id, payload
         )
 
     def s2c(flags: str, payload: bytes = b"") -> None:

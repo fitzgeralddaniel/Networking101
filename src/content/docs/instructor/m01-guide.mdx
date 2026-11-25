@@ -1,6 +1,6 @@
 ---
-title: 'Instructor Guide — Module 1: Packets & Framing'
-description: Teaching notes, anticipated STEM Q&A, verified tshark/tcpdump commands, and full Tier 1–3 answer key for Module 1.
+title: 'Module 1 Instructor Guide: Packets & Framing'
+description: Teaching notes, live demo cues, anticipated STEM Q&A, verified tshark/tcpdump commands, grading checklist, and full Tier 1–3 answer key for Module 1.
 sidebar:
   order: 2
 ---
@@ -9,16 +9,17 @@ import { Aside } from '@astrojs/starlight/components';
 
 ## Teaching Notes & Pacing
 
-- **Target audience calibration:** STEM/CS learners already understand byte arrays, bitmasks, and structs. Lean directly on `ntohs()`/`ntohl()`, bit-shift masks, and `sk_buff` header prepending rather than envelope or postal analogies.
-- **Key mental model to lock in early:** Distinguish **NIC wire framing** (8B Preamble/SFD + L2 + L3 + L4 + Payload + 4B FCS + 12B IFG) from **libpcap capture length (`frame.len`)**, which omits Preamble/SFD and (on standard NICs) strips the 4B FCS. Explain why Frame 1–2 ARP packets in `m01-ethernet-framing-mtu.pcap` show `frame.len = 42` (`14 + 28`) even though IEEE 802.3 physical links pad short frames to `64 B` (`60 B` without FCS).
-- **802.1Q + BPF trap:** Emphasize that libpcap `vlan` is stateful inside the BPF compiler—placing `vlan` before `icmp` shifts all subsequent offset checks by `+4` bytes (`0x8100` + TCI).
+- **Target Capture:** `public/pcaps/m01-packets/m01-ethernet-framing-mtu.pcap` (`11` frames)
+- **Suggested Pacing:** 60 min lecture (`1.1` Encapsulation & Byte Order 25 min + `1.2` Ethernet II, 802.1Q & MTU 25 min + `KnowledgeCheck` 10 min), 60 min lab (Tier 1–2 in class, Tier 3 debrief).
+- **Live Demo Cues:** Open **`PacketExplorer`** (`initialProtocol="ipv4"` in Lesson 1.1 and `initialProtocol="ethernet_8021q"` in Lesson 1.2) on the projector. Click the `Version/IHL` (`0x45`) and `Flags & Fragment Offset` fields live to show how `DF=1` (`0x4000`), `MF=1` (`0x2000`), and `offset = 185` (`0x00b9`) map to 16-bit big-endian words, then switch to `ethernet_8021q` to show `TPID 0x8100` shifting IPv4 from byte `14` to byte `18`.
+- **Key Pedagogical Objective:** Distinguish **NIC wire framing** (8B Preamble/SFD + L2 + L3 + L4 + Payload + 4B FCS + 12B IFG) from **libpcap capture length (`frame.len`)**, which omits Preamble/SFD and (on standard NICs) strips the 4B FCS. Explain why Frames 1–2 ARP packets in `m01-ethernet-framing-mtu.pcap` show `frame.len = 42` (`14 + 28`) even though IEEE 802.3 physical links pad short frames to `64 B` (`60 B` without FCS).
 
 ---
 
-## Tough Technical Q&A
+## Anticipated Student Questions (Tough Q&A)
 
 1. **"Why is `ip.frag_offset` in 8-byte units instead of raw bytes?"**
-   - In **RFC 791**, the IPv4 `Total Length` field is 16 bits (`0..65,535` bytes), while the `Fragment Offset` field had to share a 16-bit word with the 3-bit `Flags` field, leaving 13 bits (`0..8191`). Scaling by `8` bytes (2<sup>13</sup> × 8 = `65,536 B`) lets 13 bits address the entire 64 KiB IPv4 datagram space, at the cost of requiring every non-final fragment payload to be a multiple of 8 bytes (`1480 = 185 * 8`).
+   - In **RFC 791**, the IPv4 `Total Length` field is 16 bits (`0..65,535` bytes), while the `Fragment Offset` field shares a 16-bit word with the 3-bit `Flags` field, leaving 13 bits (`0..8191`). Scaling by `8` bytes (2<sup>13</sup> × 8 = `65,536 B`) lets 13 bits address the entire 64 KiB IPv4 datagram space, requiring every non-final fragment payload to be a multiple of 8 bytes (`1480 = 185 * 8`).
 2. **"Why does `tshark -Y 'icmp'` match Frame 9 and not Frame 8 for `ip.id == 0x1a2b`?"**
    - By default (`ip.defragment: true`), Wireshark/TShark buffers non-terminal fragments (`ip.flags.mf == 1`) as `Fragmented IP protocol` and dissects the reassembled upper-layer protocol (`ICMP`) on the terminal fragment (`ip.flags.mf == 0`, Frame `9` and Frame `11`). Passing `-o ip.defragment:false` causes Frame `8` to dissect as `ICMP` (first 1480 B) and Frame `9` as `IPv4` raw fragment data.
 3. **"Does `02:00:10:00:00:11` pass across a router intact?"**
@@ -34,19 +35,32 @@ import { Aside } from '@astrojs/starlight/components';
 
    ```bash
    tshark -r public/pcaps/m01-packets/m01-ethernet-framing-mtu.pcap \
-     -T fields -E header=y \
+     -T fields -E header=y -E separator='|' \
      -e frame.number -e frame.len -e eth.src -e eth.dst -e eth.type
    ```
 
-   - `frame.number > 0`: **`11`** frames total.
+   - Total frames (`frame.number > 0`): **`11`** frames.
    - Distinct `eth.type` values: `0x0806` (ARP, frames 1–2), `0x0800` (IPv4, frames 3–4 and 8–11), `0x86dd` (IPv6, frames 5–6), `0x8100` (802.1Q, frame 7).
 
 2. **ARP inspection (`tshark` and `tcpdump`):**
-   - `tshark -r ... -Y "arp"`: matches **`2`** frames (`1` = opcode `1` Request `10.10.10.11 -> 10.10.10.1` to `ff:ff:ff:ff:ff:ff`; `2` = opcode `2` Reply `10.10.10.1 -> 10.10.10.11` unicast to `02:00:10:00:00:11`).
+
+   ```bash
+   tshark -r public/pcaps/m01-packets/m01-ethernet-framing-mtu.pcap \
+     -Y "arp" -T fields -E separator='|' -e frame.number -e arp.opcode -e arp.src.proto_ipv4 -e arp.dst.proto_ipv4
+   tcpdump -nr public/pcaps/m01-packets/m01-ethernet-framing-mtu.pcap -q "arp"
+   ```
+
+   - `tshark -Y "arp"`: matches **`2`** frames (`1|1|10.10.10.11|10.10.10.1` Request to `ff:ff:ff:ff:ff:ff`; `2|2|10.10.10.1|10.10.10.11` Reply unicast to `02:00:10:00:00:11`).
    - `tcpdump -nr ... -q "arp"`: matches **`2`** frames.
 
 3. **802.1Q VLAN tag (`vlan.id == 10`):**
-   - Matches **`1`** frame: Frame `7`, `frame.len = 69`, `eth.type = 0x8100`, `vlan.id = 10`, `vlan.etype = 0x0800`, `ip.len = 51`.
+
+   ```bash
+   tshark -r public/pcaps/m01-packets/m01-ethernet-framing-mtu.pcap \
+     -Y "vlan.id == 10" -T fields -E separator='|' -e frame.number -e frame.len -e eth.type -e vlan.id -e vlan.etype -e ip.len
+   ```
+
+   - Matches **`1`** frame: `7|69|0x8100|10|0x0800|51`.
    - Overhead check: `14 B` Ethernet II + `4 B` 802.1Q tag (`18 B` L2) + `51 B` IPv4 (`20 B` IP + `8 B` ICMP + `23 B` payload) = **`69 B`**.
 
 ### Tier 2 — Applied Analysis
@@ -54,18 +68,18 @@ import { Aside } from '@astrojs/starlight/components';
 1. **Unfragmented (`DF = 1`) vs. Fragmented (`MF = 1`) IPv4 packets:**
 
    ```bash
-   tshark -r public/pcaps/m01-packets/m01-ethernet-framing-mtu.pcap -Y "ip.flags.df == 1" -T fields -e frame.number -e ip.id
-   tshark -r public/pcaps/m01-packets/m01-ethernet-framing-mtu.pcap -Y "ip.flags.mf == 1" -T fields -e frame.number -e ip.id
+   tshark -r public/pcaps/m01-packets/m01-ethernet-framing-mtu.pcap -Y "ip.flags.df == 1" -T fields -E separator='|' -e frame.number -e ip.id
+   tshark -r public/pcaps/m01-packets/m01-ethernet-framing-mtu.pcap -Y "ip.flags.mf == 1" -T fields -E separator='|' -e frame.number -e ip.id
    ```
 
-   - `ip.flags.df == 1` matches **`3`** frames: Frame `3` (`0x1001`), Frame `4` (`0x2001`), Frame `7` (`0x1002`).
-   - `ip.flags.mf == 1` matches **`2`** frames: Frame `8` (`0x1a2b`), Frame `10` (`0x3c4d`).
+   - `ip.flags.df == 1` matches **`3`** frames: `3|0x1001`, `4|0x2001`, `7|0x1002`.
+   - `ip.flags.mf == 1` matches **`2`** frames: `8|0x1a2b`, `10|0x3c4d`.
 
 2. **Reconstructing Fragment Group `0x1a2b`:**
 
    ```bash
    tshark -r public/pcaps/m01-packets/m01-ethernet-framing-mtu.pcap \
-     -Y "ip.id == 0x1a2b" -T fields -e frame.number -e frame.len -e ip.len -e ip.flags.mf -e ip.frag_offset
+     -Y "ip.id == 0x1a2b" -T fields -E separator='|' -e frame.number -e frame.len -e ip.len -e ip.flags.mf -e ip.frag_offset
    ```
 
    Verified output (`2` frames):
@@ -73,16 +87,17 @@ import { Aside } from '@astrojs/starlight/components';
    - `9|562|548|False|185` → IP payload = `548 - 20 = 528 B`; `ip.frag_offset = 185` because `1480 / 8 = 185`.
    - Total IPv4 payload = `1480 + 528 = 2008 B` (`8 B` ICMP header + `2000 B` ICMP data payload).
 
-3. **IPv6 BPF filter (`tcpdump`):**
+3. **IPv6 BPF filter (`tcpdump`) & Hop Limit verification:**
 
    ```bash
-   tcpdump -nr public/pcaps/m01-packets/m01-ethernet-framing-mtu.pcap -q "ip6"
+   tcpdump -nr public/pcaps/m01-packets/m01-ethernet-framing-mtu.pcap -v "ip6"
+   tshark -r public/pcaps/m01-packets/m01-ethernet-framing-mtu.pcap -Y "ipv6" -T fields -E separator='|' -e frame.number -e ipv6.hlim
    ```
 
-   - Matches **`2`** frames (Frames `5` and `6`, `2001:db8:10::11` ↔ `2001:db8:20::20`).
-   - `tshark` confirms `ipv6.hlim = 64` on Frame `5` and `ipv6.hlim = 63` on Frame `6` (decremented by 1 at the router).
+   - `tcpdump -v "ip6"` matches **`2`** frames (`hlim 64` on the echo request and `hlim 63` on the echo reply—note that `-q` suppresses `hlim`, so `-v` is required in `tcpdump`).
+   - `tshark` prints `5|64` and `6|63` (`2001:db8:10::11` ↔ `2001:db8:20::20`, Hop Limit decremented by 1 at the router).
 
-### Tier 3 — Advanced / Deep-Dive Stretch
+### Tier 3 — Deep-Dive Stretch
 
 1. **Raw byte offsets of Frame `7` (`tshark -r ... -Y "frame.number == 7" -x`):**
    - `00..05`: `02 00 10 00 00 01` (Dst MAC)
@@ -90,13 +105,21 @@ import { Aside } from '@astrojs/starlight/components';
    - `12..13`: `81 00` (802.1Q TPID `0x8100`)
    - `14..15`: `00 0a` (PCP=`0`, DEI=`0`, VID=`0x00a = 10`)
    - `16..17`: `08 00` (Inner EtherType `0x0800` IPv4)
-   - `18`: `45` (IPv4 `Version=4, IHL=5`, shifted `+4` bytes relative to untagged frames where IPv4 starts at byte `14`)
+   - `18`: `45` (IPv4 `Version=4, IHL=5`, shifted **`+4` bytes** relative to untagged frames where IPv4 starts at byte `14`)
 
 2. **Reassembly and non-initial fragment behavior:**
    - `ip.frag_offset > 0` matches **`2`** frames (`9` with `ip.id == 0x1a2b`, `11` with `ip.id == 0x3c4d`, both at `frag_offset = 185`).
-   - `icmp.type == 8` matches **`3`** frames (`3`, `7`, `9`)—Frame `9` matches only because TShark reassembles `8 + 9` on Frame `9`. Frame `8` carries the actual wire ICMP header (`type 8`), while Frame `9` carries only bytes `1480..2007` of ICMP data on the wire; a stateless router/firewall without virtual fragment reassembly cannot inspect L4 fields in Frame `9` (`ip.frag_offset > 0`).
+   - `icmp.type == 8` matches **`3`** frames (`3`, `7`, `9`)—Frame `9` matches only because TShark reassembles `8 + 9` on Frame `9`. With `-o ip.defragment:false`, Frame `8` carries the actual wire ICMP header (`type 8`), while Frame `9` carries only bytes `1480..2007` of ICMP data on the wire; a stateless router/firewall without virtual fragment reassembly cannot inspect L4 fields in non-initial Fragment 2 (`ip.frag_offset > 0`).
    - `ip.id == 0x3c4d` is the symmetric fragmented Echo Reply (Frames `10` and `11`, `ttl=63`).
 
 3. **BPF `icmp` vs. `vlan and icmp`:**
    - `tcpdump -nr ... -q "icmp"` matches **`6`** frames (`3, 4, 8, 9, 10, 11`), including non-initial fragments `9` and `11` (`ip-proto-1`) because BPF `icmp` inspects IP protocol number `1` at `eth.type == 0x0800`. It **misses Frame `7`** because Frame `7` has `eth.type == 0x8100`.
    - `tcpdump -nr ... -q "vlan and icmp"` matches **`1`** frame (Frame `7`) because `vlan` advances the BPF link-layer offset by `+4` bytes.
+
+---
+
+## Grading Checklist
+
+- [ ] **Tier 1 (50%):** Reports `11` total frames, identifies all `4` outer EtherTypes (`0x0806`, `0x0800`, `0x86dd`, `0x8100`), confirms `2` ARP frames in both tools, and verifies Frame `7` length (`14 + 4 + 51 = 69 B`).
+- [ ] **Tier 2 (35%):** Correctly separates `DF=1` (`3` frames) from `MF=1` (`2` frames), computes `2008 B` original IPv4 payload (`2000 B` ICMP data) with `1480 / 8 = 185` offset, and uses `tcpdump -v "ip6"` (`2` frames, `hlim 64 -> 63`).
+- [ ] **Tier 3 (15%):** Identifies exact `+4 B` 802.1Q shift (`0x45` at byte `18`), distinguishes wire ICMP headers (`Fragment 1`) from TShark reassembly (`Fragment 2`), and explains why stateful `vlan` must precede `icmp` in `tcpdump` BPF.

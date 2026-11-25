@@ -24,6 +24,10 @@ You will verify L2/L3 encapsulation boundaries, EtherType demultiplexing, IEEE 8
 
 ## Tier 1 — Core Foundations (Guided)
 
+<Aside type="tip" title="CLI Flag Primer">
+  `-r <file>` reads a `.pcap` offline; `-Y "<expr>"` applies a `tshark` display filter; `-T fields -E header=y -e <col>` prints named columns with a header row (add `-E separator='|'` if you want pipe delimiters); and `tcpdump -nr <file>` reads offline without DNS lookups using a BPF filter. See the [Filter Cheat Sheet](/reference/cheatsheet/) for quick syntax comparisons.
+</Aside>
+
 <Steps>
 
 1. **Inspect the full 11-frame summary and L2 header fields:**
@@ -36,7 +40,7 @@ You will verify L2/L3 encapsulation boundaries, EtherType demultiplexing, IEEE 8
      -e frame.number -e frame.len -e eth.src -e eth.dst -e eth.type
    ```
 
-   Verify that `frame.number > 0` matches `11` total frames and identify the four distinct outer `eth.type` values (`0x0806`, `0x0800`, `0x86dd`, `0x8100`).
+   Verify that the capture contains `11` total frames and identify the four distinct outer `eth.type` values (`0x0806`, `0x0800`, `0x86dd`, `0x8100`).
 
 2. **Filter ARP frames using both `tshark` and `tcpdump` BPF:**
 
@@ -67,23 +71,23 @@ You will verify L2/L3 encapsulation boundaries, EtherType demultiplexing, IEEE 8
 Answer the following using `tshark` or `tcpdump` against `m01-ethernet-framing-mtu.pcap`:
 
 1. **Unfragmented vs. Fragmented IPv4 Flags:**
-   Write a `tshark` display filter to isolate all frames that have `DF = 1` (`ip.flags.df == 1`). How many frames match, and which frame numbers are they? Compare that to `ip.flags.mf == 1`.
+   Write a `tshark` display filter to isolate all frames with `DF = 1`, and a second filter for `MF = 1`. How many frames match each filter, and which frame numbers / `ip.id` values are they?
 2. **Reconstructing Fragment Group `0x1a2b`:**
-   Filter exclusively for IP identification `0x1a2b` (`ip.id == 0x1a2b`) and print `frame.number`, `frame.len`, `ip.len`, `ip.flags.mf`, and `ip.frag_offset`. Verify manually why `ip.frag_offset` on the second fragment equals `185` and compute the total original IPv4 payload size (ICMP header + ICMP data).
+   Filter exclusively for IP identification `0x1a2b` and print `frame.number`, `frame.len`, `ip.len`, `ip.flags.mf`, and `ip.frag_offset`. Verify manually why `ip.frag_offset` on the second fragment has that exact value, and compute the total original IPv4 payload size (ICMP header + ICMP data).
 3. **IPv6 EtherType Verification:**
    Write a `tcpdump` BPF filter (NOT a `tshark` display filter) that matches only the IPv6 frames in the capture. Confirm the match count and examine the `hop limit` change between the request and reply.
 
 <details>
 <summary>Hint 1 (Tier 2 — Display Filters for Flags & IP ID)</summary>
 
-In Wireshark/TShark 4.x display filters, `ip.flags.df == 1` and `ip.flags.mf == 1` test boolean header bits, while `ip.id == 0x1a2b` matches the 16-bit IPv4 Identification field. Print `-e frame.number -e frame.len -e ip.len -e ip.flags.mf -e ip.frag_offset`.
+In Wireshark/TShark 4.x display filters, `ip.flags.df == 1` and `ip.flags.mf == 1` test the Don't Fragment and More Fragments bits, while `ip.id == 0x1a2b` selects that 16-bit IPv4 Identification value. Print `-e frame.number -e frame.len -e ip.len -e ip.flags.mf -e ip.frag_offset`.
 
 </details>
 
 <details>
 <summary>Hint 2 (Tier 2 — Fragment Payload Arithmetic & BPF IPv6)</summary>
 
-Each fragment's IP payload length is `ip.len - 20` (for `IHL = 5`). Sum the IP payloads of both fragments and subtract `8 B` for the ICMP header. For `tcpdump` BPF, remember the `ip6` primitive (or `ether proto 0x86dd`).
+Each fragment's IP payload length is `ip.len - 20` (for `IHL = 5`), and `ip.frag_offset` counts in `8`-byte units. Sum the IP payloads of both fragments and subtract `8 B` for the ICMP header. For `tcpdump` BPF, pass `-v "ip6"` (or `ether proto 0x86dd`) so `hlim` is printed, and cross-check with `tshark -Y "ipv6" -T fields -e frame.number -e ipv6.hlim`.
 
 </details>
 
@@ -92,28 +96,26 @@ Each fragment's IP payload length is `ip.len - 20` (for `IHL = 5`). Sum the IP p
 ## Tier 3 — Advanced / Deep-Dive Stretch
 
 1. **Raw Byte-Offset Verification of `0x8100` vs. `0x0800`:**
-   Use `tshark -x` (or `tcpdump -xx`) on Frame `7` to locate the exact byte offsets of:
-   - Destination MAC (`0..5`)
-   - Source MAC (`6..11`)
-   - 802.1Q TPID `0x8100` (`12..13`)
-   - 802.1Q TCI `0x000a` (`14..15`, encoding `PCP=0, DEI=0, VID=10`)
-   - Inner EtherType `0x0800` (`16..17`)
-   - IPv4 `Version/IHL` byte `0x45` (`18`)
+   Use `tshark -x` (or `tcpdump -xx`) on Frame `7` to locate the exact byte ranges and hex values of:
+   - Destination MAC and Source MAC
+   - 802.1Q TPID (`0x8100`) and 802.1Q TCI (decode `PCP`, `DEI`, and `VID` from the two TCI bytes)
+   - Inner EtherType (`0x0800`)
+   - The first byte (`Version/IHL`) of the IPv4 header (and state by how many bytes IPv4 is shifted compared to an untagged frame)
 2. **ICMP Fragmentation & Non-Initial Fragment Visibility:**
-   Why does a `tshark` filter for `ip.frag_offset > 0` match frames `9` and `11`, whereas `icmp.type == 8` matches frames `3`, `7`, and `9` (plus frame `11`? Check empirically!)—and why would a stateless L4 firewall rule matching `icmp` fail on Fragment 1 (`ip.frag_offset == 0`) or Fragment 2 depending on reassembly? Test with `tshark` and explain how `ip.id == 0x3c4d` behaves for the fragmented Echo Reply.
+   Why does a `tshark` filter for `ip.frag_offset > 0` match non-initial fragments while `icmp.type == 8` matches frames `3`, `7`, and `9`? Test empirically with `tshark` (comparing default reassembly against `-o ip.defragment:false`), explain why a stateless L4 firewall rule matching `icmp` Type/Code fails on non-initial Fragment 2 (`ip.frag_offset > 0`), and describe how `ip.id == 0x3c4d` behaves for the fragmented Echo Reply.
 3. **BPF VLAN Filter Ordering Gotcha:**
    Compare `tcpdump -nr public/pcaps/m01-packets/m01-ethernet-framing-mtu.pcap "icmp"` vs. `"vlan and icmp"`. Explain why standard `icmp` BPF misses Frame `7`!
 
 <details>
-<summary>Hint 1 (Tier 3 — Inspecting Hex & VLAN BPF Behavior)</summary>
+<summary>Hint 1 (Tier 3 — Hex Offsets & VLAN BPF Behavior)</summary>
 
-In libpcap BPF, `vlan` shifts the protocol offset pointer by `+4` bytes for subsequent primitives in the expression. Without `vlan` in front, `icmp` checks byte `12..13` for `0x0800` and misses `0x8100`.
+An untagged Ethernet II header is `14 B` (`6 B` Dst MAC + `6 B` Src MAC + `2 B` EtherType), placing IPv4 at byte `14`. Adding an 802.1Q tag inserts `4 B` (`2 B` TPID + `2 B` TCI) right after the Source MAC. In `libpcap` BPF, `vlan` updates the compiler's link-layer offset by `+4` bytes for subsequent primitives—see the [Filter Cheat Sheet](/reference/cheatsheet/) for BPF vs. display-filter previews.
 
 </details>
 
 <details>
 <summary>Hint 2 (Tier 3 — TShark Reassembly & Fragment Offset > 0)</summary>
 
-Run `tshark -r public/pcaps/m01-packets/m01-ethernet-framing-mtu.pcap -Y "ip.frag_offset > 0"` and compare with `-Y "icmp"`. Observe that TShark performs IPv4 reassembly by default on the final fragment (`9` and `11`), while Frame `8` and Frame `10` appear only as `Fragmented IP protocol` unless reassembly is disabled (`-o ip.defragment:false`).
+Compare `tshark -r public/pcaps/m01-packets/m01-ethernet-framing-mtu.pcap -Y "icmp.type == 8"` with and without `-o ip.defragment:false`. Notice which frame actually carries the wire ICMP header (`ip.frag_offset == 0`) versus which frame triggers TShark's reassembled upper-layer dissection.
 
 </details>

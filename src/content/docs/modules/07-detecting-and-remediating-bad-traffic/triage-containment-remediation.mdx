@@ -37,29 +37,29 @@ export const m07Questions = [
   },
   {
     prompt:
-      'In m07-incident-triage-mixed.pcap, ws3 (10.10.10.13) is beaconing to 198.51.100.77:8080 and exfiltrating via *.exfil.example.net, while admin (10.10.99.10) legitimately SSHs to srv_web (10.10.20.20:22). Which containment action violates least privilege?',
+      'In an illustrative VLAN 30 incident, eng3 (10.30.30.44) is beaconing to 198.51.100.99:8080 and exfiltrating via *.c2.example.org, while ops_admin (10.30.50.10) legitimately SSHs to app_srv (10.30.40.20:22). Which containment action violates least privilege?',
     options: [
-      'Dropping outbound traffic from 10.10.10.13 to 198.51.100.77 and isolating ws3’s switch port.',
+      'Dropping bidirectional traffic between 10.30.30.44 and 198.51.100.99 and isolating eng3’s switch port.',
       'Blocking TCP port 22 globally across all VLANs to stop port scanning.',
-      'Dropping all traffic from 203.0.113.45/32 at the perimeter.',
-      'Shutting down or quarantining rogue_lan (10.10.10.66 / MAC 02:00:66:00:00:66) and enabling DAI on VLAN 10.',
+      'Dropping all traffic from external scanner 203.0.113.99/32 at the perimeter.',
+      'Shutting down or quarantining rogue host 10.30.30.88 (MAC 02:00:88:00:00:88) and enabling DAI on VLAN 30.',
     ],
     correctIndex: 1,
     explanation:
-      'Blocking TCP/22 globally breaks legitimate Admin SSH (10.10.99.10 -> 10.10.20.20:22). Least-privilege containment blocks specific attacker/compromised endpoints (203.0.113.45, 10.10.10.66, 198.51.100.77, and quarantine of ws3) while preserving healthy business flows.',
+      'Blocking TCP/22 globally breaks legitimate Ops SSH (10.30.50.10 -> 10.30.40.20:22). Least-privilege containment blocks specific attacker/compromised endpoints (203.0.113.99, 10.30.30.88, 198.51.100.99, and quarantine of eng3) while preserving healthy business flows.',
   },
   {
     prompt:
-      'After applying containment rules and restoring the LAN, which result in m07-post-remediation-verify.pcap confirms BOTH threat eradication and service continuity?',
+      'After applying containment rules and restoring VLAN 30, which result in a post-remediation verification capture confirms BOTH threat eradication and service continuity?',
     options: [
       'Zero frames of any kind appear in the verification capture.',
-      'Zero matches for 10.10.10.66, 203.0.113.45, 198.51.100.77, MAC 02:00:66:00:00:66, or *.exfil.*, while clean ARP (10.10.10.1 -> 02:00:10:00:00:01), DNS, HTTP, TLS, NTP, and Admin SSH succeed.',
+      'Zero matches for 10.30.30.88, 203.0.113.99, 198.51.100.99, MAC 02:00:88:00:00:88, or *.c2.example.org, while clean ARP (10.30.30.1 -> 02:00:30:00:00:01), DNS, HTTP, TLS, NTP, and Ops SSH succeed.',
       'Only ARP frames appear.',
       'TCP RST counts equal TCP SYN counts.',
     ],
     correctIndex: 1,
     explanation:
-      'Verification requires proving both negatives (zero residual IoCs from the incident) and positives (clean Gratuitous ARP restoration plus successful baseline DNS, HTTP, TLS, NTP, and Admin SSH).',
+      'Verification requires proving both negatives (zero residual IoCs from the incident) and positives (clean Gratuitous ARP restoration plus successful baseline DNS, HTTP, TLS, NTP, and Ops SSH).',
   },
 ];
 
@@ -73,99 +73,118 @@ Facing an unfamiliar incident PCAP with `grep`-style guessing misses half the st
    - L2 MITM: `arp.duplicate-address-detected || arp.duplicate-address-frame`, then verify victim `eth.dst`.
    - Recon / Scans: `tcp.flags == 0x029`, `tcp.flags == 0x001`, `tcp.flags.syn == 1 && tcp.flags.ack == 0`, `tcp.flags.reset == 1`.
    - Covert / C2: `dns.qry.type == 16`, `http.authorization`, `http.request.method == "GET"`.
-4. **Phase 4 — Timeline & Impact Correlation:** Map every IoC to **(a) compromised internal assets**, **(b) external attacker infrastructure**, and **(c) legitimate business flows** that must remain online.
+4. **Phase 4 — Timeline & Impact Correlation:** Map every **Indicator of Compromise (IoC)** to **(a) compromised internal assets**, **(b) external attacker infrastructure**, and **(c) legitimate business flows** that must remain online.
 
 ---
 
 ## 2. Choke-Point & Least-Privilege Containment Design
 
-Effective remediation matches each threat to the **correct enforcement layer** without collateral damage:
+Effective remediation matches each threat to the **correct enforcement layer** without collateral damage. Below is an **illustrative VLAN 30/40/50 incident** (`eng1` `10.30.30.11`, `eng2` `10.30.30.12`, gateway `10.30.30.1`, `app_srv` `10.30.40.20`, `dns_ntp` `10.30.40.53`, `ops_admin` `10.30.50.10`) showing how the methodology applies before you analyze Lab 7's `10.10.x.0/24` incident yourself:
 
-| Threat Vector                                                       | Root Mechanism                                                           | Best Enforcement Layer                                | Least-Privilege Control                                                                                                                                            |
-| :------------------------------------------------------------------ | :----------------------------------------------------------------------- | :---------------------------------------------------- | :----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Rogue internal ARP spoofer** (`10.10.10.66`, `02:00:66:00:00:66`) | Unauthenticated L2 ARP replies + internal SYN scan                       | **Access Switch (L2) + VLAN 10/20 Boundary**          | Shutdown/quarantine rogue switch port, enable **DHCP Snooping + Dynamic ARP Inspection (DAI)** on VLAN 10, send authoritative Gratuitous ARP for `10.10.10.1`.     |
-| **External scanner** (`203.0.113.45`)                               | Xmas (`0x029`) + SYN scan from outside                                   | **Perimeter Router / Edge Firewall (L3)**             | Drop `203.0.113.45/32` at WAN ingress (`deny ip host 203.0.113.45 any`) before packets reach `srv_web`.                                                            |
-| **Compromised workstation `ws3`** (`10.10.10.13`)                   | DNS `TXT` exfil (`*.exfil.example.net`) + HTTP C2 (`198.51.100.77:8080`) | **Egress Firewall + Internal DNS Resolver + Host IR** | Block egress to `198.51.100.77/32`, sinkhole/RPZ `exfil.example.net` on DNS (`10.10.20.53`), and isolate `10.10.10.13` to a remediation VLAN for forensic imaging. |
+| Threat Vector                                                       | Root Mechanism                                                        | Best Enforcement Layer                                                         | Least-Privilege Control                                                                                                                                                                                             |
+| :------------------------------------------------------------------ | :-------------------------------------------------------------------- | :----------------------------------------------------------------------------- | :------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| **Rogue internal ARP spoofer** (`10.30.30.88`, `02:00:88:00:00:88`) | Unauthenticated L2 ARP replies + internal SYN scan                    | **Access Switch (L2) + VLAN 30/40 Boundary**                                   | Shutdown/quarantine rogue switch port, enable **DHCP Snooping + Dynamic ARP Inspection (DAI)** on VLAN 30, send authoritative Gratuitous ARP for `10.30.30.1`.                                                      |
+| **External scanner** (`203.0.113.99`)                               | Xmas (`0x029`) + SYN scan from outside                                | **Perimeter Router / Edge Firewall (L3)**                                      | Drop `203.0.113.99/32` at WAN ingress (`deny ip host 203.0.113.99 any`) before packets reach `app_srv`.                                                                                                             |
+| **Compromised workstation `eng3`** (`10.30.30.44`)                  | DNS `TXT` exfil (`*.c2.example.org`) + HTTP C2 (`198.51.100.99:8080`) | **Egress Firewall + Internal DNS Resolver + Host Incident Response (Host IR)** | Block bidirectional traffic with `198.51.100.99/32`, sinkhole via **Response Policy Zone (RPZ)** for `c2.example.org` on DNS (`10.30.40.53`), and isolate `10.30.30.44` to a remediation VLAN for forensic imaging. |
 
 ---
 
 ## 3. Multi-Platform Containment Implementations
 
-Compare how the exact same least-privilege policy is authored on Linux (`nftables` + `iproute2`/bridge) and Cisco IOS-style infrastructure:
+Compare how the exact same least-privilege policy is authored on Linux (`nftables` + `iproute2`/bridge) and Cisco IOS-style infrastructure for our illustrative VLAN 30/40/50 incident:
 
 <Tabs>
   <TabItem label="Vendor-Neutral Policy">
     - **Perimeter / Forward Policy (First-Match / Default-Deny):**
-      1. Allow `established/related` sessions.
-      2. **Drop** all traffic from external scanner `203.0.113.45/32`.
-      3. **Drop** all traffic to/from C2 server `198.51.100.77/32`.
-      4. **Quarantine** compromised `ws3` (`10.10.10.13/32`) and rogue host `10.10.10.66/32` (allow zero lateral or external forwarding).
-      5. **Permit** legitimate baseline flows:
-         - `10.10.10.11`, `10.10.10.12` -> `10.10.20.53` (`UDP/53` DNS, `UDP/123` NTP)
-         - `10.10.10.11`, `10.10.10.12` -> `10.10.20.20` (`TCP/80, 443` HTTP/HTTPS)
-         - `10.10.99.10` (`admin`) -> `10.10.20.20` (`TCP/22` SSH)
-    - **L2 Remediation:** Disable rogue switch port (`02:00:66:00:00:66`), enable DAI + Port Security on VLAN 10, and flush/refresh victim ARP caches.
+      1. **Drop** all traffic to/from external scanner `203.0.113.99/32` and C2 server `198.51.100.99/32`.
+      2. **Quarantine** compromised `eng3` (`10.30.30.44/32`) and rogue host `10.30.30.88/32` bidirectionally (`saddr` and `daddr` — allow zero lateral or external forwarding).
+         *Ordering note:* Explicit IoC `drop` / quarantine rules **must precede** `Allow established/related`; otherwise an already-open C2 TCP flow keeps passing through the stateful `established` fast-path!
+      3. **Allow** `established/related` sessions for clean hosts.
+      4. **Permit** legitimate baseline flows:
+         - `10.30.30.11`, `10.30.30.12` -> `10.30.40.53` (`UDP/53` DNS, `UDP/123` NTP)
+         - `10.30.30.11`, `10.30.30.12` -> `10.30.40.20` (`TCP/80, 443` HTTP/HTTPS)
+         - `10.30.50.10` (`ops_admin`) -> `10.30.40.20` (`TCP/22` SSH)
+    - **L2 Remediation:** Disable rogue switch port (`02:00:88:00:00:88`), enable DAI + Port Security on VLAN 30 (with trusted uplink trunks and static ARP entries for non-DHCP hosts), and flush/refresh victim ARP caches.
   </TabItem>
   <TabItem label="Linux (nftables + iproute2)">
     ```bash
     # 1. Stateful least-privilege forward firewall on the Linux inter-VLAN router
-    sudo nft add table inet incident_contain
+    sudo nft 'add table inet incident_contain'
     sudo nft 'add chain inet incident_contain forward { type filter hook forward priority filter; policy drop; }'
 
-    # Explicit IoC blocks with counters for audit logging
-    sudo nft add rule inet incident_contain forward ip saddr 203.0.113.45 counter drop
-    sudo nft add rule inet incident_contain forward ip daddr 198.51.100.77 counter drop
-    sudo nft add rule inet incident_contain forward ip saddr { 10.10.10.13, 10.10.10.66 } counter drop
+    # Explicit bidirectional IoC blocks BEFORE ct state established,related accept
+    # (severs active C2/exfil flows immediately; also purge stale flows with conntrack -D)
+    sudo nft 'add rule inet incident_contain forward ip saddr 203.0.113.99 counter drop'
+    sudo nft 'add rule inet incident_contain forward ip daddr 203.0.113.99 counter drop'
+    sudo nft 'add rule inet incident_contain forward ip saddr 198.51.100.99 counter drop'
+    sudo nft 'add rule inet incident_contain forward ip daddr 198.51.100.99 counter drop'
+    sudo nft 'add rule inet incident_contain forward ip saddr { 10.30.30.44, 10.30.30.88 } counter drop'
+    sudo nft 'add rule inet incident_contain forward ip daddr { 10.30.30.44, 10.30.30.88 } counter drop'
 
     # Stateful return path + surgical business allow-list
-    sudo nft add rule inet incident_contain forward ct state established,related accept
-    sudo nft add rule inet incident_contain forward ip saddr { 10.10.10.11, 10.10.10.12 } ip daddr 10.10.20.53 udp dport { 53, 123 } accept
-    sudo nft add rule inet incident_contain forward ip saddr { 10.10.10.11, 10.10.10.12 } ip daddr 10.10.20.20 tcp dport { 80, 443 } ct state new accept
-    sudo nft add rule inet incident_contain forward ip saddr 10.10.99.10 ip daddr 10.10.20.20 tcp dport 22 ct state new accept
+    sudo nft 'add rule inet incident_contain forward ct state established,related accept'
+    sudo nft 'add rule inet incident_contain forward ip saddr { 10.30.30.11, 10.30.30.12 } ip daddr 10.30.40.53 udp dport { 53, 123 } accept'
+    sudo nft 'add rule inet incident_contain forward ip saddr { 10.30.30.11, 10.30.30.12 } ip daddr 10.30.40.20 tcp dport { 80, 443 } ct state new accept'
+    sudo nft 'add rule inet incident_contain forward ip saddr 10.30.50.10 ip daddr 10.30.40.20 tcp dport 22 ct state new accept'
 
-    # 2. L2 bridge port containment & Gratuitous ARP restoration (via arping on VLAN 10)
+    # Purge any existing conntrack entries for the C2/compromised endpoints
+    sudo conntrack -D -d 198.51.100.99
+    sudo conntrack -D -s 10.30.30.44
+
+    # 2. L2 bridge port containment & Gratuitous ARP restoration (via arping on VLAN 30)
     sudo ip link set dev eth_rogue down
-    sudo bridge fdb del 02:00:66:00:00:66 dev eth_rogue master
-    sudo arping -c 2 -A -I eth0.10 10.10.10.1
+    sudo bridge fdb del 02:00:88:00:00:88 dev eth_rogue master
+    sudo arping -c 2 -A -I eth0.30 10.30.30.1
     ```
 
   </TabItem>
   <TabItem label="Cisco IOS-style (Illustrative)">
     ```text
-    ! 1. L2 Access Switch Containment (DHCP Snooping + DAI + Shutdown Rogue Port)
+    ! 1. L2 Access Switch Containment (DHCP Snooping + DAI + Trusted Uplink + Quarantine)
     ip dhcp snooping
-    ip dhcp snooping vlan 10
-    ip arp inspection vlan 10
+    ip dhcp snooping vlan 30
+    ip arp inspection vlan 30
+    !
+    ! Static ARP ACL for non-DHCP hosts (e.g., gateway or static servers)
+    arp access-list STATIC_VLAN30
+     permit ip host 10.30.30.1 mac host 0200.3000.0001
+    ip arp inspection filter STATIC_VLAN30 vlan 30
+    !
+    ! Trust the router/server uplink trunk so legitimate DHCP/ARP is not dropped!
+    interface GigabitEthernet1/0/24
+     description UPLINK_TRUNK_TO_ROUTER
+     ip dhcp snooping trust
+     ip arp inspection trust
     !
     interface GigabitEthernet1/0/6
-     description QUARANTINE_ROGUE_10.10.10.66
+     description QUARANTINE_ROGUE_10.30.30.88
      shutdown
     !
     interface GigabitEthernet1/0/3
-     description QUARANTINE_COMPROMISED_WS3_10.10.10.13
+     description QUARANTINE_COMPROMISED_ENG3_10.30.30.44
      switchport access vlan 998
 
     ! 2. Perimeter WAN Ingress ACL (block external scanner + C2)
     ip access-list extended WAN_IN
-     10 deny   ip host 203.0.113.45 any log
-     20 deny   ip host 198.51.100.77 any log
-     30 permit tcp any host 10.10.20.20 eq 80
-     40 permit tcp any host 10.10.20.20 eq 443
+     10 deny   ip host 203.0.113.99 any log
+     20 deny   ip host 198.51.100.99 any log
+     30 permit tcp any host 10.30.40.20 eq 80
+     40 permit tcp any host 10.30.40.20 eq 443
      50 deny   ip any any log
 
-    ! 3. VLAN 10 Ingress ACL (quarantine ws3/rogue, allow ws1/ws2 DNS/NTP/HTTP/HTTPS)
-    ip access-list extended VLAN10_CONTAIN_IN
-     10 deny   ip host 10.10.10.66 any log
-     20 deny   ip host 10.10.10.13 any log
-     30 deny   ip any host 198.51.100.77 log
-     40 permit udp 10.10.10.0 0.0.0.255 host 10.10.20.53 eq domain
-     50 permit udp 10.10.10.0 0.0.0.255 host 10.10.20.53 eq ntp
-     60 permit tcp 10.10.10.0 0.0.0.255 host 10.10.20.20 eq 80
-     70 permit tcp 10.10.10.0 0.0.0.255 host 10.10.20.20 eq 443
+    ! 3. VLAN 30 Ingress ACL (quarantine eng3/rogue, allow eng1/eng2 DNS/NTP/HTTP/HTTPS)
+    ip access-list extended VLAN30_CONTAIN_IN
+     10 deny   ip host 10.30.30.88 any log
+     20 deny   ip host 10.30.30.44 any log
+     30 deny   ip any host 198.51.100.99 log
+     40 permit udp 10.30.30.0 0.0.0.255 host 10.30.40.53 eq domain
+     50 permit udp 10.30.30.0 0.0.0.255 host 10.30.40.53 eq ntp
+     60 permit tcp 10.30.30.0 0.0.0.255 host 10.30.40.20 eq 80
+     70 permit tcp 10.30.30.0 0.0.0.255 host 10.30.40.20 eq 443
      80 deny   ip any any log
     ```
 
-    *Note:* Admin SSH (`10.10.99.10 -> 10.10.20.20:22`) enters on `Gi0/0.99`, completely unaffected by `VLAN10_CONTAIN_IN`.
+    *Notes:* (1) Ops SSH (`10.30.50.10 -> 10.30.40.20:22`) enters on `Gi0/0.50`, completely unaffected by `VLAN30_CONTAIN_IN`. (2) Because standard IOS extended ACLs are **stateless**, `WAN_IN` above only permits inbound web traffic to `10.30.40.20`; if internal hosts initiate outbound WAN connections, return packets (`established`) require an explicit `permit tcp any any established` (or stateful Zone-Based Firewall inspection) on `WAN_IN`.
 
   </TabItem>
 </Tabs>
@@ -174,15 +193,15 @@ Compare how the exact same least-privilege policy is authored on Linux (`nftable
 
 ## 4. Post-Remediation Verification Protocol
 
-Never declare an incident closed without a **verification PCAP** proving both halves of the contract:
+Never declare an incident closed without a **verification PCAP** proving both halves of the contract (shown below for our illustrative VLAN 30/40/50 incident):
 
 1. **Negative Checks (IoCs == 0):**
-   - `ip.addr == 10.10.10.66 || ip.addr == 203.0.113.45 || ip.addr == 198.51.100.77` -> `0`
-   - `eth.addr == 02:00:66:00:00:66` -> `0`
-   - `dns.qry.name contains "exfil"` -> `0`
+   - `ip.addr == 10.30.30.88 || ip.addr == 203.0.113.99 || ip.addr == 198.51.100.99` -> `0`
+   - `eth.addr == 02:00:88:00:00:88` -> `0`
+   - `dns.qry.name contains "c2.example.org"` -> `0`
 2. **Positive Checks (Business Continuity > 0):**
-   - Clean Gratuitous ARP restoring `10.10.10.1 -> 02:00:10:00:00:01`
-   - Healthy `dns`, `http`, `tls`, `ntp`, and `admin` `ssh` sessions completing cleanly with zero `RST` floods or hijacked MACs.
+   - Clean Gratuitous ARP restoring `10.30.30.1 -> 02:00:30:00:00:01`
+   - Healthy `dns`, `http`, `tls`, `ntp`, and `ops_admin` `ssh` sessions completing cleanly with zero `RST` floods or hijacked MACs.
 
 ---
 
@@ -192,6 +211,6 @@ Never declare an incident closed without a **verification PCAP** proving both ha
 
 ## 6. Authoritative References
 
-- **NIST SP 800-61 Rev. 2:** _Computer Security Incident Handling Guide_ (Detection, Analysis, Containment, Eradication, Recovery).
-- **`nft(8)`:** _Administration tool for packet filtering and classification in nftables_.
-- **RFC 826 / Switch DAI:** Dynamic ARP Inspection binding verification against DHCP snooping tables.
+- **NIST SP 800-61 Rev. 3 (2025):** _Incident Response Recommendations and Considerations for Cybersecurity Risk Management: A CSF 2.0 Community Profile_.
+- **`nft(8)` & `conntrack(8)`:** _Administration tools for packet filtering and connection-tracking state in Linux nftables_.
+- **RFC 826 / Switch DAI:** Dynamic ARP Inspection binding verification against DHCP snooping tables and trusted trunk ports.

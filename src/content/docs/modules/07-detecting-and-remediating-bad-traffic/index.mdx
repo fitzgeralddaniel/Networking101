@@ -45,7 +45,7 @@ By the end of this module, you will be able to:
 <Aside type="tip" title="Capstone Mindset: Do No Harm">
   In production incident response, slapping `deny ip any any` onto a router interface stops the
   attacker *and* takes down the company. Every containment rule in Module 7 is graded on **surgical
-  precision**: neutralize the rogue host (`10.10.10.66`), external scanner (`203.0.113.45`), and
-  compromised C2/exfil host (`10.10.10.13`) while keeping `ws1`, `ws2`, and `admin` (`10.10.99.10`)
-  online.
+  precision**: neutralize only the rogue LAN hosts, external scanners, and compromised endpoints you
+  confirm during triage while keeping healthy workstations, DNS/NTP, web services, and authorized
+  Admin SSH (`10.10.99.10`) online.
 </Aside>

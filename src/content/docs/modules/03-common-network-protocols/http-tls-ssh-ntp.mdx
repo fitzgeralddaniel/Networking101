@@ -32,12 +32,12 @@ Connection: close\r\n
 
 ## 2. TLS Handshake & Encrypted Record Boundary (RFC 8446 / RFC 5246)
 
-**HTTPS (`TCP 443`)** wraps HTTP inside **TLS**, which splits into a **plaintext-metadata handshake** followed by **AEAD-encrypted Application Data** (`tls.record.content_type == 23`):
+**HTTPS (`TCP 443`)** wraps HTTP inside **TLS**, which splits into a **plaintext-metadata handshake** followed by **AEAD (Authenticated Encryption with Associated Data)** encrypted Application Data (`tls.record.content_type == 23`):
 
 1. **`ClientHello` (`tls.handshake.type == 1`):** Sent right after the TCP 3-way handshake. Exposes:
    - Supported cipher suites (e.g., `0xc02f` = `TLS_ECDHE_RSA_WITH_AES_128_GCM_SHA256`, `0xc030` = `TLS_ECDHE_RSA_WITH_AES_256_GCM_SHA384`).
    - **SNI (`Server Name Indication`, `tls.handshake.extensions_server_name`):** Plaintext hostname (e.g., `app.example.com`) so a shared reverse proxy/CDN knows which X.509 certificate to present before decryption begins (unless Encrypted ClientHello / ECH is deployed).
-2. **`ServerHello` (`tls.handshake.type == 2`):** Selects one cipher suite (e.g., `0xc02f`), exchanges key-share parameters, and sends the server certificate.
+2. **`ServerHello` (`tls.handshake.type == 2`) & Follow-On Server Handshake Messages:** `ServerHello` itself selects one cipher suite (e.g., `0xc02f`) and random/key-share parameters. Separate handshake messages immediately follow: in **TLS 1.2**, plaintext `Certificate` (`type == 11`), `ServerKeyExchange` (`type == 12`), and `ServerHelloDone` (`type == 14`); in **TLS 1.3**, the server encrypts `{EncryptedExtensions, Certificate, CertificateVerify, Finished}` immediately after `ServerHello`.
 3. **`Application Data` (`tls.record.content_type == 23`):** All HTTP methods, URIs, headers, and bodies are encrypted—packet analysts see record lengths and timing, not plaintext HTTP.
 
 <Aside type="note" title="TLS 1.2 vs. TLS 1.3 Wire Signatures">
@@ -53,7 +53,7 @@ Connection: close\r\n
 
 **SSHv2 (`TCP 22`)** exhibits a distinctive wire signature right after the TCP 3-way handshake completes:
 
-1. **Server-Speaks-First Plaintext Banner Exchange (RFC 4253 §4.2):** Both sides exchange a cleartext version string terminated by `\r\n`, e.g. `SSH-2.0-OpenSSH_9.6p1`. In standard server implementations, the server sends its banner first (`22 -> ephemeral`), followed immediately by the client banner (`ephemeral -> 22`).
+1. **Plaintext Identification String Exchange (RFC 4253 §4.2):** Immediately after TCP establishment, both sides send a cleartext version string terminated by `\r\n`, e.g. `SSH-2.0-OpenSSH_9.6p1`. RFC 4253 §4.2 permits **concurrent** transmission by both client and server; in standard OpenSSH servers, the server typically emits its banner first (`22 -> ephemeral`), followed immediately by the client banner (`ephemeral -> 22`).
 2. **Binary Packet Key Exchange (`SSH_MSG_KEXINIT` + Diffie-Hellman):** Immediately after banners, both hosts negotiate key-exchange algorithms, host-key verification, and symmetric ciphers (`NEWKEYS`).
 3. **Encrypted Multiplexed Channels:** All subsequent authentication, shell keystrokes, and port-forwarding traffic are encrypted.
 
@@ -64,7 +64,7 @@ Connection: close\r\n
 **NTPv4 (`UDP 123`)** uses a `48 B` fixed payload (`90 B` total Ethernet/IPv4/UDP/NTP frame) carrying **64-bit timestamps** (`32`-bit seconds since 1900 + `32`-bit fractional seconds):
 
 - **Mode (`ntp.flags.mode`):** `3` = Client request (`stratum = 0` unspecified), `4` = Server response (`stratum = 1..15`, `stratum = 1` = primary reference clock, `stratum = 2` = synced to stratum 1).
-- **Reference ID (`ntp.refid`):** For Stratum 2+ servers over IPv4, `refid` encodes the upstream Stratum 1 IPv4 address in hex (e.g., `c000027b` = `192.0.2.123`).
+- **Reference ID (`ntp.refid`):** For Stratum 2+ servers over IPv4, `refid` encodes the upstream Stratum 1 IPv4 address in hex (e.g., `c6336401` = `0xc6.0x33.0x64.0x01 = 198.51.100.1`).
 - **Four-Timestamp Offset & Delay Equations:** Given client transmit `t1` (`orig`), server receive `t2` (`recv`), server transmit `t3` (`sent`), and client receive `t4`:
 
 ```text
@@ -76,7 +76,7 @@ delta (round-trip delay) = (t4 - t1) - (t3 - t2)
 
 ## Interactive Reference: Protocol Flows & Ports
 
-Switch to the **Protocol & Port Reference** tab to compare all eight Module 3 protocols side by side:
+Inspect the **Protocol & Port Reference** tab below (already selected) to compare all eight Module 3 protocols side by side:
 
 <TcpHandshakeWalkthrough initialTab="reference" />
 
@@ -113,16 +113,16 @@ Switch to the **Protocol & Port Reference** tab to compare all eight Module 3 pr
     },
     {
       prompt:
-        'In an NTPv4 packet capture, what do ntp.flags.mode == 4 and ntp.refid == c000027b signify?',
+        'In an NTPv4 packet capture, what do ntp.flags.mode == 4 and ntp.refid == c6336401 signify?',
       options: [
         'An NTP client request to broadcast address 255.255.255.255',
-        'An NTP server response synced to upstream reference IP 192.0.2.123',
+        'An NTP server response synced to upstream reference IP 198.51.100.1',
         'A corrupted NTP timestamp',
         'An NTP symmetric active peer failure',
       ],
       correctIndex: 1,
       explanation:
-        'Mode 4 is an NTP Server response, and 0xc000027b = 192.0.2.123 is the upstream IPv4 NTP reference ID.',
+        'Mode 4 is an NTP Server response, and 0xc6336401 = 198.51.100.1 is the upstream IPv4 NTP reference ID.',
     },
   ]}
 />

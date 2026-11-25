@@ -11,6 +11,7 @@ from scapy.all import ICMP, IP, TCP, UDP, Ether, IPv6, Packet, Raw, wrpcap
 
 SEED = 42
 BASE_EPOCH = 1768478400.0  # 2026-01-15T12:00:00Z
+NTP_EPOCH_OFFSET = 2208988800.0  # Seconds between 1900-01-01 (RFC 5905) and 1970-01-01 Unix epoch
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 PCAP_ROOT = REPO_ROOT / "public" / "pcaps"
@@ -135,3 +136,13 @@ def sha256_file(path: Path) -> str:
 
 def make_udp_payload(text: str) -> Raw:
     return Raw(load=text.encode("ascii"))
+
+
+def deterministic_ciphertext(tag: str, length: int = 48) -> bytes:
+    """Return deterministic high-entropy opaque bytes (no plaintext leaks inside TLS)."""
+    out = bytearray()
+    counter = 0
+    while len(out) < length:
+        out.extend(hashlib.sha256(f"{tag}:{counter}".encode("utf-8")).digest())
+        counter += 1
+    return bytes(out[:length])

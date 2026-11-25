@@ -73,6 +73,7 @@
 }
 
 .n101-btn[aria-pressed='true'],
+.n101-btn[aria-selected='true'],
 .n101-btn-primary {
   background: var(--n101-accent-low);
   border-color: var(--n101-accent);

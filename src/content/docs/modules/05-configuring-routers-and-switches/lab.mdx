@@ -13,14 +13,14 @@ Download or inspect the Module 5 trunk capture directly from your terminal:
 
 - **Capture file:** [`/pcaps/m05-routers-switches/m05-vlan-trunk-intervlan.pcap`](/pcaps/m05-routers-switches/m05-vlan-trunk-intervlan.pcap) (`49` frames)
 - **Local repo path:** `public/pcaps/m05-routers-switches/m05-vlan-trunk-intervlan.pcap`
-- **Vantage point:** SPAN/mirror on the **802.1Q trunk** between the switch and the inter-VLAN router carrying VLANs `10`, `20`, and `99`.
+- **Vantage point:** **VLAN-wide switch SPAN (port mirror)** capturing traffic across VLANs `10`, `20`, and `99` (plus the 802.1Q trunk to the inter-VLAN router). Because the SPAN mirrors all three VLANs alongside the router trunk, you observe both intra-VLAN unicast switching (Frames 1–4, which stay local to VLAN 10 per Lecture 5.1 CAM-table filtering) and both trunk legs of every inter-VLAN routed hop.
 
 ```text
   [ws1 10.10.10.11]--+
-                     +--[L2 Switch]====( 802.1Q Trunk: Capture Point )====[Router]
-  [ws2 10.10.10.12]--+     |  |                                          v10: 10.10.10.1
-                           |  +--[srv_web 10.10.20.20 (VLAN 20)]         v20: 10.10.20.1
-                           +-----[admin   10.10.99.10 (VLAN 99)]         v99: 10.10.99.1
+                     +--[L2 Switch (VLAN-wide SPAN)]====( 802.1Q Trunk )====[Router]
+  [ws2 10.10.10.12]--+     |  |                                              v10: 10.10.10.1
+                           |  +--[srv_web 10.10.20.20 (VLAN 20)]             v20: 10.10.20.1
+                           +-----[admin   10.10.99.10 (VLAN 99)]             v99: 10.10.99.1
 ```
 
 <Aside type="tip" title="How to Verify Your Answers">
@@ -128,9 +128,9 @@ Check `tshark -Y "tcp.dstport == 22 && ip.src == 10.10.10.11"` (and also inspect
    - Filter for all SSH/port-22 traffic (`tcp.port == 22`) in the capture. How many distinct TCP conversations target port `22`, which VLANs succeed, and which attempt fails?
 
 <details>
-  <summary>Hint — Group by source IP and VLAN</summary>
+  <summary>Hint — Group port-22 flows by source VLAN and handshake completion</summary>
 
-Compare `ip.src == 10.10.99.10 && tcp.dstport == 22` (VLAN 99 -> VLAN 20, Frames 27–48) with `ip.src == 10.10.10.11 && tcp.dstport == 22` (VLAN 10 -> VLAN 99, Frame 49).
+Filter for `tcp.port == 22` and print `-e frame.number -e vlan.id -e ip.src -e ip.dst -e tcp.flags.syn -e tcp.flags.ack -e _ws.col.Info`. Group the flows by `(vlan.id, ip.src, ip.dst)` and compare which conversation completes a 3-way handshake and banner exchange versus which stops after a single `SYN`.
 
 </details>
 
@@ -151,12 +151,12 @@ Place the `deny tcp 10.10.10.0/24 -> 10.10.99.0/24 port 22` rule _before_ any br
 </details>
 
 2. **BPF Offset Pitfall on 802.1Q Trunks:**
-   Why does `tcpdump -nr m05-vlan-trunk-intervlan.pcap -q "tcp port 22"` return **0** packets, whereas `tcpdump -nr m05-vlan-trunk-intervlan.pcap -q "vlan and tcp port 22"` returns **23** packets?
+   Why does `tcpdump -nr public/pcaps/m05-routers-switches/m05-vlan-trunk-intervlan.pcap -q "tcp port 22"` return **0** packets, whereas `tcpdump -nr public/pcaps/m05-routers-switches/m05-vlan-trunk-intervlan.pcap -q "vlan and tcp port 22"` returns **23** packets?
 
 <details>
-  <summary>Hint — Static BPF offsets vs. EtherType 0x8100</summary>
+  <summary>Hint — Compare cBPF bytecode and inspect raw Ethernet bytes</summary>
 
-Standard `tcp port 22` assumes an untagged Ethernet header (`EtherType` at byte offset 12 is `0x0800`). On an 802.1Q trunk, bytes 12–15 hold the 4-byte `0x8100` VLAN tag, shifting the IPv4 header 4 bytes right. The BPF keyword `vlan` dynamically shifts all subsequent L3/L4 offset checks by +4 bytes.
+Run `tcpdump -d "tcp port 22"` versus `tcpdump -d "vlan and tcp port 22"` to compare the compiled cBPF byte offsets, and inspect the first 18 bytes of Frame 27 with `tshark -r public/pcaps/m05-routers-switches/m05-vlan-trunk-intervlan.pcap -Y "frame.number == 27" -x` to see which EtherType sits at byte offset 12.
 
 </details>
 

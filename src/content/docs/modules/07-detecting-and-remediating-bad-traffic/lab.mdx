@@ -135,9 +135,9 @@ Put explicit IoC `drop`/`deny` rules at the top before `accept`/`permit` rules, 
    - Prove with exact `tshark` counts that **all** residual IoCs (`10.10.10.66`, `203.0.113.45`, `198.51.100.77`, `02:00:66:00:00:66`, `exfil`) are `0`, that Frame 1 restores `10.10.10.1`'s true MAC (`02:00:10:00:00:01`), and that DNS, HTTP, TLS, NTP, and Admin SSH (`55922 -> 22`) all complete cleanly.
 
 <details>
-  <summary>Hint — Verify both Frame 1 ARP and healthy L7 protocols</summary>
+  <summary>Hint — Compare -z io,phs against Tier 2 baseline flows and inspect Frame 1</summary>
 
-Check `arp` (`1` frame), `dns` (`4`), `http` (`2`), `tls` (`3`), `ntp` (`2`), and `ssh` (`2`).
+Run `tshark -r public/pcaps/m07-remediation/m07-post-remediation-verify.pcap -q -z io,phs` and compare the protocol hierarchy counts against the healthy baseline flows you catalogued in Tier 2 Q1, then inspect Frame 1 with `-Y "arp" -T fields -e frame.number -e arp.opcode -e arp.src.hw_mac -e arp.src.proto_ipv4`.
 
 </details>
 

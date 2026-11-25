@@ -15,14 +15,17 @@ When a user-space process writes bytes to a BSD socket (`send(fd, buf, len, 0)`)
 
 ## 1. Network Byte Order & RFC Bit Numbering
 
-Multi-byte integers in Internet protocols—such as TCP/UDP ports (`uint16_t`), IPv4 addresses (`uint32_t`), EtherTypes, and sequence numbers—are transmitted in **big-endian** order (**network byte order**, RFC 1700 / STD 2): the most significant byte (MSB) is placed at the lowest memory/wire byte offset.
+Multi-byte integers in Internet protocols—such as TCP/UDP ports (`uint16_t`), IPv4 addresses (`uint32_t`), EtherTypes, and sequence numbers—are transmitted in **big-endian** order (**network byte order**, specified by **IANA / RFC 3232**, which obsoleted Historic RFC 1700): the most significant byte (MSB) is placed at the lowest memory/wire byte offset.
 
 On little-endian CPUs (x86-64, AArch64), C/C++ network code converts host integers using `htons()` / `htonl()` on transmit and `ntohs()` / `ntohl()` on receive.
 
-<Aside type="note" title="RFC Bit-Order Convention">
+<Aside type="note" title="RFC Bit-Order Convention vs. IEEE 802.3 LSB-First">
   RFC header diagrams draw 32-bit words with **bit 0 as the most significant bit (MSB)** on the left
   and **bit 31 as the least significant bit (LSB)** on the right. For example, in byte 0 of an IPv4
-  header (`0x45`), bits `0..3` are `Version = 4` (`0100`) and bits `4..7` are `IHL = 5` (`0101`).
+  header (`0x45`), bits `0..3` are `Version = 4` (`0100`) and bits `4..7` are **IHL (Internet Header
+  Length)** `= 5` (`0101`, meaning `5 × 4 = 20 B`). By contrast, **IEEE 802.3** numbers bits inside
+  an Ethernet octet from **bit 0 as the LSB** (transmitted first on the wire)—which is why MAC
+  multicast/unicast status sits in bit 0 (`0x01`) of octet 0 in Lesson 1.2.
 </Aside>
 
 ```text
@@ -47,22 +50,22 @@ On little-endian CPUs (x86-64, AArch64), C/C++ network code converts host intege
 
 Each layer names its encapsulated unit differently and tracks its boundaries using explicit length or protocol-demultiplexing fields:
 
-| Layer                | PDU Name                       | Default Header Size                          | Demultiplexing Field                                               | Length / Boundary Field                                                      |
-| :------------------- | :----------------------------- | :------------------------------------------- | :----------------------------------------------------------------- | :--------------------------------------------------------------------------- |
-| **L7 (Application)** | Message / Payload              | Variable                                     | Application framing                                                | e.g., HTTP `Content-Length`, TLS Record Length                               |
-| **L4 (Transport)**   | Segment (TCP) / Datagram (UDP) | `20 B` TCP (`5–15` 32-bit words) / `8 B` UDP | `Dst Port` (16-bit)                                                | TCP `Data Offset` (`4` bits × 4); UDP `Length` (16-bit)                      |
-| **L3 (Network)**     | Packet                         | `20 B` IPv4 (`IHL=5`) / `40 B` IPv6          | IPv4 `Protocol` (`6`=TCP, `17`=UDP, `1`=ICMP) / IPv6 `Next Header` | IPv4 `Total Length` (header + payload); IPv6 `Payload Length` (payload only) |
-| **L2 (Data Link)**   | Frame                          | `14 B` Ethernet II (`+4 B` 802.1Q tag)       | `EtherType` (`0x0800`, `0x0806`, `0x86DD`, `0x8100`)               | Implicit via PHY SFD/IFG (except IEEE 802.3 length frames `< 0x0600`)        |
+| Layer                | PDU Name                       | Default Header Size                          | Demultiplexing Field                                               | Length / Boundary Field                                                                                       |
+| :------------------- | :----------------------------- | :------------------------------------------- | :----------------------------------------------------------------- | :------------------------------------------------------------------------------------------------------------ |
+| **L7 (Application)** | Message / Payload              | Variable                                     | Application framing                                                | e.g., HTTP `Content-Length`, TLS Record Length                                                                |
+| **L4 (Transport)**   | Segment (TCP) / Datagram (UDP) | `20 B` TCP (`5–15` 32-bit words) / `8 B` UDP | `Dst Port` (16-bit)                                                | TCP `Data Offset` (`4` bits × 4); UDP `Length` (16-bit)                                                       |
+| **L3 (Network)**     | Packet                         | `20 B` IPv4 (`IHL=5`) / `40 B` IPv6          | IPv4 `Protocol` (`6`=TCP, `17`=UDP, `1`=ICMP) / IPv6 `Next Header` | IPv4 `Total Length` (header + payload); IPv6 `Payload Length` (payload only)                                  |
+| **L2 (Data Link)**   | Frame                          | `14 B` Ethernet II (`+4 B` 802.1Q tag)       | `EtherType` (`0x0800`, `0x0806`, `0x86DD`, `0x8100`)               | Implicit via PHY SFD/IFG (except IEEE 802.3 length frames `<= 1500` / `<= 0x05DC`; `1501–1535` are undefined) |
 
 ### Worked Encapsulation Byte Math
 
-Consider a `64 B` HTTP request sent over TCP/IPv4 on standard Ethernet II (matching `m02-tcp-handshake-teardown.pcap` Frame 4):
+Consider an illustrative `64 B` HTTP payload sent over TCP/IPv4 on standard Ethernet II (compare this layout with the `98 B` ICMP Echo frame in `m01-ethernet-framing-mtu.pcap` Frame 3, which swaps the `20 B` TCP header for an `8 B` ICMP header + `56 B` data):
 
 - **L7 HTTP payload:** `64 B`
 - **L4 TCP header (no options):** `20 B` → TCP segment = `84 B`
 - **L3 IPv4 header (`IHL = 5`):** `20 B` → IPv4 Total Length (`ip.len`) = `20 + 20 + 64 = 104 B`
 - **L2 Ethernet II header (captured in PCAP):** `14 B` → `frame.len = 14 + 104 = 118 B`
-- **On the physical wire:** the NIC appends a `4 B` CRC-32 FCS trailer (`122 B`) preceded by an `8 B` Preamble + SFD (`130 B`) and followed by a `12 B` Interframe Gap (`96` bit-times). Libpcap/Wireshark captures strip the Preamble/SFD and (on standard NICs) the FCS, so `frame.len` reports `118 B`.
+- **On the physical wire:** the NIC appends a `4 B` CRC-32 **FCS (Frame Check Sequence)** trailer (`122 B`) preceded by an `8 B` Preamble + **SFD (Start Frame Delimiter)** (`130 B`) and followed by a `12 B` **IFG (Interframe Gap)** (`96` bit-times). Libpcap/Wireshark captures strip the Preamble/SFD and (on standard NICs) the FCS, so `frame.len` reports `118 B`.
 
 <div class="n101-diagram" aria-label="Nested Header Offsets in a 118-Byte Ethernet/IPv4/TCP/HTTP Frame">
   <svg viewBox="0 0 820 130" role="img" aria-labelledby="encap-offsets-title">
@@ -93,8 +96,8 @@ Consider a `64 B` HTTP request sent over TCP/IPv4 on standard Ethernet II (match
 ### Why Header Checksums Differ by Layer
 
 - **Layer 2 (Ethernet FCS):** 32-bit CRC over the entire L2 frame (excluding Preamble/SFD). Checked in NIC hardware; corrupted frames are dropped silently before reaching the kernel.
-- **Layer 3 (IPv4 Header Checksum):** 16-bit one's-complement sum over the **20–60 B IPv4 header only**. Because every router decrements `TTL` by 1, every router must recompute the IPv4 header checksum (RFC 1624 describes incremental updates). **IPv6 eliminated the L3 header checksum** (RFC 8200) to remove per-hop recomputation overhead.
-- **Layer 4 (TCP / UDP Checksum):** 16-bit one's-complement sum over a **12-byte IPv4 pseudo-header** (`Src IP`, `Dst IP`, `0x00`, `Proto`, `L4 Length`) + L4 header + L4 payload. In IPv4, the UDP checksum is optional (`0x0000` means disabled); in **IPv6, the UDP checksum is mandatory** because IPv6 has no L3 header checksum.
+- **Layer 3 (IPv4 Header Checksum):** 16-bit **one's-complement of the one's-complement sum** (**RFC 1071**) over the **20–60 B IPv4 header only**. Because every router decrements `TTL` by 1, every router must recompute the IPv4 header checksum (RFC 1624 describes incremental updates). **IPv6 eliminated the L3 header checksum** (RFC 8200) to remove per-hop recomputation overhead when routers decrement **Hop Limit** (IPv6's 8-bit counterpart to IPv4 `TTL`, covered in Lesson 2.1).
+- **Layer 4 (TCP / UDP Checksum):** 16-bit one's-complement of the one's-complement sum (RFC 1071) over a pseudo-header + L4 header + L4 payload: **12 bytes in IPv4** (`Src IP`, `Dst IP`, `0x00`, `Proto`, `L4 Length`) vs. **40 bytes in IPv6** (`Src IP`, `Dst IP`, `32-bit Upper-Layer Packet Length`, `3 zero bytes`, `Next Header`). In IPv4, the UDP checksum is optional (`0x0000` means disabled); in **IPv6, the UDP checksum is mandatory** because IPv6 has no L3 header checksum (with a narrow controlled-tunnel exception in **RFC 6935 / RFC 6936**).
 
 ---
 

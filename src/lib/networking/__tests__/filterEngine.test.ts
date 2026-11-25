@@ -129,6 +129,36 @@ describe('Display Filter (tshark -Y style)', () => {
     expect(evaluateDisplayFilter(baselinePackets, 'ip.ttl == 64').matchCount).toBe(36);
   });
 
+  it('evaluates newly added DNS, HTTP authorization, and TLS SNI display fields', () => {
+    expect(evaluateDisplayFilter(baselinePackets, 'dns.flags.rcode == 3').matchCount).toBe(1);
+    expect(evaluateDisplayFilter(baselinePackets, 'dns.flags.response == 1').matchCount).toBe(5);
+    expect(evaluateDisplayFilter(baselinePackets, 'dns.flags.response == 0').matchCount).toBe(5);
+    expect(evaluateDisplayFilter(baselinePackets, 'dns.flags.response').matchCount).toBe(5);
+    expect(
+      evaluateDisplayFilter(
+        baselinePackets,
+        'tls.handshake.extensions_server_name == "cdn.example.net"',
+      ).matchCount,
+    ).toBe(1);
+
+    expect(evaluateDisplayFilter(dnsBeaconPackets, 'dns.qry.type == 16').matchCount).toBe(16);
+    expect(evaluateDisplayFilter(triagePackets, 'dns.qry.type == 16').matchCount).toBe(10);
+    expect(evaluateDisplayFilter(dnsBeaconPackets, 'http.authorization').matchCount).toBe(1);
+    expect(
+      evaluateDisplayFilter(dnsBeaconPackets, 'http.authorization contains "Basic"').matchCount,
+    ).toBe(1);
+    expect(
+      evaluateDisplayFilter([{ ...syntheticVlanPacket, httpAuth: '' }], 'http.authorization')
+        .matchCount,
+    ).toBe(0);
+    expect(
+      evaluateDisplayFilter(
+        dnsBeaconPackets,
+        'tls.handshake.extensions_server_name == "www.example.com"',
+      ).matchCount,
+    ).toBe(1);
+  });
+
   it('provides helpful diagnostics for BPF syntax, tcp.flags.rst, and malformed expressions', () => {
     const rstErr = evaluateDisplayFilter(portScanPackets, 'tcp.flags.rst == 1');
     expect(rstErr.valid).toBe(false);
@@ -192,6 +222,19 @@ describe('BPF Filter (tcpdump style)', () => {
     expect(
       evaluateBpfFilter(portScanPackets, 'tcp[tcpflags] & (tcp-syn|tcp-ack) == 0').matchCount,
     ).toBe(15);
+  });
+
+  it('supports single = synonym and icmp[icmptype] / icmp[icmpcode] comparisons in BPF mode', () => {
+    expect(
+      evaluateBpfFilter(portScanPackets, 'icmp[icmptype] == 3 && icmp[icmpcode] == 3').matchCount,
+    ).toBe(6);
+    expect(
+      evaluateBpfFilter(portScanPackets, 'icmp[icmptype] = 3 and icmp[icmpcode] = 3').matchCount,
+    ).toBe(6);
+    expect(evaluateBpfFilter(portScanPackets, 'icmp[icmptype] != 3').matchCount).toBe(0);
+    expect(evaluateBpfFilter(baselinePackets, 'icmp[icmptype] = 8').matchCount).toBe(1);
+    expect(evaluateBpfFilter(baselinePackets, 'icmp[icmptype] != 8').matchCount).toBe(1);
+    expect(evaluateBpfFilter(baselinePackets, 'tcp[tcpflags] & tcp-syn = 2').matchCount).toBe(8);
   });
 
   it('provides helpful diagnostics for display-filter syntax and tcp-psh typos in BPF mode', () => {

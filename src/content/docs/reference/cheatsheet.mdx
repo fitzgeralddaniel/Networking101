@@ -34,19 +34,19 @@ Quick-reference tables verified against **`tshark` 4.6.4** and **`tcpdump` 4.99.
 
 ## 2. IPv4 CIDR, Subnet Mask, Wildcard Mask & Usable Hosts
 
-| CIDR      | Subnet Mask           | IOS Wildcard Mask |  Total IPs |     Usable Hosts | Typical Role / Engineering Note                          |
-| :-------- | :-------------------- | :---------------- | ---------: | ---------------: | :------------------------------------------------------- |
-| `/8`      | `255.0.0.0`           | `0.255.255.255`   | 16,777,216 |       16,777,214 | Legacy Class A / private `10.0.0.0/8` supernet           |
-| `/16`     | `255.255.0.0`         | `0.0.255.255`     |     65,536 |           65,534 | Legacy Class B / campus aggregate                        |
-| `/24`     | `255.255.255.0`       | `0.0.0.255`       |        256 |              254 | Standard enterprise VLAN subnet                          |
-| `/25`     | `255.255.255.128`     | `0.0.0.127`       |        128 |              126 | Half `/24`                                               |
-| `/26`     | `255.255.255.192`     | `0.0.0.63`        |         64 |               62 | Quarter `/24`                                            |
-| `/27`     | `255.255.255.224`     | `0.0.0.31`        |         32 |               30 | Small departmental / server VLAN                         |
-| `/28`     | `255.255.255.240`     | `0.0.0.15`        |         16 |               14 | Micro-segment / DMZ                                      |
-| `/29`     | `255.255.255.248`     | `0.0.0.7`         |          8 |                6 | Small transit / FHRP VIP segment                         |
-| `/30`     | `255.255.255.252`     | `0.0.0.3`         |          4 |                2 | Legacy point-to-point link (wastes 2 IPs)                |
-| **`/31`** | **`255.255.255.254`** | **`0.0.0.1`**     |      **2** | **2 (RFC 3021)** | **Point-to-point router link (no network/broadcast IP)** |
-| `/32`     | `255.255.255.255`     | `0.0.0.0`         |          1 |                1 | Host route, loopback, or exact ACL host match            |
+| CIDR      | Subnet Mask           | IOS Wildcard Mask |  Total IPs |     Usable Hosts | Typical Role / Engineering Note                                                        |
+| :-------- | :-------------------- | :---------------- | ---------: | ---------------: | :------------------------------------------------------------------------------------- |
+| `/8`      | `255.0.0.0`           | `0.255.255.255`   | 16,777,216 |       16,777,214 | Legacy Class A / private `10.0.0.0/8` supernet                                         |
+| `/16`     | `255.255.0.0`         | `0.0.255.255`     |     65,536 |           65,534 | Legacy Class B / campus aggregate                                                      |
+| `/24`     | `255.255.255.0`       | `0.0.0.255`       |        256 |              254 | Standard enterprise VLAN subnet                                                        |
+| `/25`     | `255.255.255.128`     | `0.0.0.127`       |        128 |              126 | Half `/24`                                                                             |
+| `/26`     | `255.255.255.192`     | `0.0.0.63`        |         64 |               62 | Quarter `/24`                                                                          |
+| `/27`     | `255.255.255.224`     | `0.0.0.31`        |         32 |               30 | Small departmental / server VLAN                                                       |
+| `/28`     | `255.255.255.240`     | `0.0.0.15`        |         16 |               14 | Micro-segment / DMZ                                                                    |
+| `/29`     | `255.255.255.248`     | `0.0.0.7`         |          8 |                6 | Small transit / FHRP VIP (First-Hop Redundancy Protocol Virtual IP, VRRP/HSRP) segment |
+| `/30`     | `255.255.255.252`     | `0.0.0.3`         |          4 |                2 | Legacy point-to-point link (wastes 2 IPs)                                              |
+| **`/31`** | **`255.255.255.254`** | **`0.0.0.1`**     |      **2** | **2 (RFC 3021)** | **Point-to-point router link (no network/broadcast IP)**                               |
+| `/32`     | `255.255.255.255`     | `0.0.0.0`         |          1 |                1 | Host route, loopback, or exact ACL host match                                          |
 
 ---
 
@@ -79,39 +79,41 @@ TCP flags occupy byte offset `13` (`tcp[tcpflags]` in `tcpdump`) of the TCP head
 | `PSH+ACK`     | `0x018`           | Typical application data segment (`0x08 \| 0x10`)                   |
 | **`Xmas`**    | **`0x029`**       | `FIN + PSH + URG` (`0x01 \| 0x08 \| 0x20`) — anomalous port scan    |
 
-<Aside type="caution" title="Wireshark/tshark 4.6.4 Field Name Gotcha">
-  Always use **`tcp.flags.reset == 1`**, **NOT** `tcp.flags.rst` (which `tshark 4.6.4` rejects as an
-  invalid filter field). Also note `ip.flags.mf` renders as `True`/`False` in `-T fields`, and
-  `ip.frag_offset` is reported in **8-byte units** (e.g., `185` = byte offset `1480`).
+<Aside type="caution" title="Wireshark / TShark 4.x Field Name Gotcha">
+  Always use **`tcp.flags.reset == 1`**, **NOT** `tcp.flags.rst` (which Wireshark / TShark 4.x
+  rejects as an invalid filter field). Also note `ip.flags.mf` renders as `True`/`False` in `-T
+  fields`, and `ip.frag_offset` is reported in **8-byte units** (e.g., `185` = byte offset `1480`).
 </Aside>
 
 ---
 
 ## 4. `tcpdump` BPF vs. Wireshark/`tshark` Display Filters
 
-| Goal                            | `tcpdump` Capture Filter (BPF)                  | Wireshark / `tshark -Y` Display Filter                                    |
-| :------------------------------ | :---------------------------------------------- | :------------------------------------------------------------------------ |
-| Host IP (src or dst)            | `host 10.10.10.11`                              | `ip.addr == 10.10.10.11`                                                  |
-| Source / Dest IP                | `src host 10.10.10.11` / `dst host 10.10.20.20` | `ip.src == 10.10.10.11` / `ip.dst == 10.10.20.20`                         |
-| Subnet / CIDR prefix            | `net 198.51.100.0/24`                           | `ip.src == 198.51.100.0/24`                                               |
-| Ethernet MAC address            | `ether host 02:00:66:00:00:66`                  | `eth.addr == 02:00:66:00:00:66`                                           |
-| ARP / Duplicate IP              | `arp`                                           | `arp` / `arp.duplicate-address-detected \|\| arp.duplicate-address-frame` |
-| TCP / UDP port                  | `tcp port 443` / `udp port 53`                  | `tcp.port == 443` / `udp.port == 53`                                      |
-| 802.1Q VLAN tag / ID            | `vlan` / `vlan 10`                              | `vlan` / `vlan.id == 10`                                                  |
-| TCP `SYN` only (`SYN=1, ACK=0`) | `tcp[tcpflags] & (tcp-syn\|tcp-ack) == tcp-syn` | `tcp.flags.syn == 1 && tcp.flags.ack == 0`                                |
-| TCP `RST` (any)                 | `tcp[tcpflags] & tcp-rst != 0`                  | `tcp.flags.reset == 1`                                                    |
-| TCP Xmas (`FIN+PSH+URG`)        | `tcp[tcpflags] & 0x29 == 0x29`                  | `tcp.flags == 0x029`                                                      |
-| IPv4 More Fragments (`MF=1`)    | `ip[6] & 0x20 != 0`                             | `ip.flags.mf == 1`                                                        |
-| IPv4 Non-zero Frag Offset       | `(ip[6:2] & 0x1fff) > 0`                        | `ip.frag_offset > 0`                                                      |
-| IPv4 `TTL == 1` (outer header)  | `ip[8] == 1`                                    | `ip.ttl == 1` _(also matches ICMP-embedded IP)_                           |
-| ICMP Echo / Time Exceeded       | `icmp[icmptype] == icmp-echo` / `icmp-timxceed` | `icmp.type == 8` / `icmp.type == 11 && icmp.code == 0`                    |
-| L7 DNS / HTTP / TLS             | _(port heuristic only, e.g. `udp port 53`)_     | `dns.qry.type == 16`, `http.authorization`, `tls.handshake.type == 1`     |
+| Goal                                     | `tcpdump` Capture Filter (BPF)                  | Wireshark / `tshark -Y` Display Filter                                    |
+| :--------------------------------------- | :---------------------------------------------- | :------------------------------------------------------------------------ |
+| Host IP (src or dst)                     | `host 10.10.10.11`                              | `ip.addr == 10.10.10.11`                                                  |
+| Source / Dest IP                         | `src host 10.10.10.11` / `dst host 10.10.20.20` | `ip.src == 10.10.10.11` / `ip.dst == 10.10.20.20`                         |
+| Subnet / CIDR prefix (src or dst)        | `net 198.51.100.0/24`                           | `ip.addr == 198.51.100.0/24`                                              |
+| Ethernet MAC address                     | `ether host 02:00:66:00:00:66`                  | `eth.addr == 02:00:66:00:00:66`                                           |
+| ARP / Duplicate IP                       | `arp`                                           | `arp` / `arp.duplicate-address-detected \|\| arp.duplicate-address-frame` |
+| TCP / UDP port                           | `tcp port 443` / `udp port 53`                  | `tcp.port == 443` / `udp.port == 53`                                      |
+| 802.1Q VLAN tag / ID                     | `vlan` / `vlan 10`                              | `vlan` / `vlan.id == 10`                                                  |
+| TCP `SYN` only (`SYN=1, ACK=0`)          | `tcp[tcpflags] & (tcp-syn\|tcp-ack) == tcp-syn` | `tcp.flags.syn == 1 && tcp.flags.ack == 0`                                |
+| TCP `RST` (any)                          | `tcp[tcpflags] & tcp-rst != 0`                  | `tcp.flags.reset == 1`                                                    |
+| TCP Xmas exact (`FIN+PSH+URG` only)      | `tcp[tcpflags] == 0x29`                         | `tcp.flags == 0x029`                                                      |
+| TCP Xmas mask (at least `FPU` flags set) | `tcp[tcpflags] & 0x29 == 0x29`                  | `tcp.flags.fin == 1 && tcp.flags.push == 1 && tcp.flags.urg == 1`         |
+| IPv4 More Fragments (`MF=1`)             | `ip[6] & 0x20 != 0`                             | `ip.flags.mf == 1`                                                        |
+| IPv4 Non-zero Frag Offset                | `(ip[6:2] & 0x1fff) > 0`                        | `ip.frag_offset > 0`                                                      |
+| IPv4 `TTL == 1` (outer header)           | `ip[8] == 1`                                    | `ip.ttl == 1` _(also matches ICMP-embedded IP)_                           |
+| ICMP Echo / Time Exceeded                | `icmp[icmptype] == icmp-echo` / `icmp-timxceed` | `icmp.type == 8` / `icmp.type == 11 && icmp.code == 0`                    |
+| L7 DNS / HTTP / TLS                      | _(port heuristic only, e.g. `udp port 53`)_     | `dns.qry.type == 16`, `http.authorization`, `tls.handshake.type == 1`     |
 
-<Aside type="note" title="BPF Bitwise Syntax in libpcap 1.10.6">
-  In `tcpdump`, bitwise masks against `tcp[tcpflags]` like `tcp[tcpflags] & 0x29 == 0x29` or
-  `tcp[tcpflags] & (tcp-syn|tcp-ack) == tcp-syn` compile cleanly, whereas grouping three named
-  constants on the right side of `==` can fail syntax parsing—prefer hex bitmasks (`0x29`) for
-  multi-flag masks.
+<Aside type="note" title="BPF Bitwise vs. Exact Flag Syntax">
+  In `libpcap` 1.10.6 (`tcpdump`) and the interactive `FilterSandbox`, both hex bitmasks
+  (`tcp[tcpflags] == 0x29` or `tcp[tcpflags] & 0x29 == 0x29`) and parenthesized named constants
+  (`tcp[tcpflags] == (tcp-fin|tcp-push|tcp-urg)`) compile cleanly. Keep the semantic distinction
+  clear: `==` requires **only** those flags set, whereas `& 0x29 == 0x29` matches any segment with
+  **at least** `FIN`, `PSH`, and `URG` set.
 </Aside>
 
 ---
@@ -122,7 +124,8 @@ TCP flags occupy byte offset `13` (`tcp[tcpflags]` in `tcpdump`) of the TCP head
 # 1. Protocol Hierarchy Statistics (packet + byte breakdown by protocol layer)
 tshark -r capture.pcap -q -z io,phs
 
-# 2. TCP / UDP Conversation Matrix (top talker pairs, durations, packet & byte asymmetry)
+# 2. IPv4 / TCP / UDP Conversation Matrices (top talker pairs, durations, packet & byte asymmetry)
+tshark -r capture.pcap -q -z conv,ip
 tshark -r capture.pcap -q -z conv,tcp
 tshark -r capture.pcap -q -z conv,udp
 
@@ -133,7 +136,13 @@ tshark -r capture.pcap -q -z endpoints,eth
 # 4. Time-Bucketed Cadence (10-second intervals to spot bursts or periodic beacons)
 tshark -r capture.pcap -q -z io,stat,10
 
-# 5. Structured Field Extraction (-T fields) for CSV/awk/sort pipelines
+# 5. Reassemble a TCP Stream's ASCII Payload (stream index 0)
+tshark -r capture.pcap -q -z follow,tcp,ascii,0
+
+# 6. Structured Field Extraction (-T fields with column headers) & Raw Wire SEQ/ACK Numbers
 tshark -r capture.pcap -Y "dns.flags.response == 0" \
-  -T fields -e frame.time_relative -e ip.src -e dns.qry.type -e dns.qry.name
+  -T fields -E header=y -e frame.time_relative -e ip.src -e dns.qry.type -e dns.qry.name
+
+tshark -r capture.pcap -o tcp.relative_sequence_numbers:false \
+  -T fields -E header=y -e frame.number -e tcp.seq -e tcp.ack -e tcp.flags.str
 ```

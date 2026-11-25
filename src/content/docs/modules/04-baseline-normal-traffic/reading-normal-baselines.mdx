@@ -15,7 +15,7 @@ When triaging a live incident in Modules 6 and 7, your fastest weapon is knowing
 
 ## 1. Macro Telemetry with `tshark -z`
 
-Before reading packet-by-packet, run `tshark`'s built-in `-q -z` summary taps to capture the capture's macro shape:
+Before reading packet-by-packet, run `tshark`'s built-in `-q -z` summary taps—starting with **`io,phs` (Protocol Hierarchy Statistics)**—to capture the trace's macro shape:
 
 | Command                            | Baseline Output in `m04-baseline-normal-lan.pcap`                                                                                                    | Diagnostic Signal                                                                                                |
 | :--------------------------------- | :--------------------------------------------------------------------------------------------------------------------------------------------------- | :--------------------------------------------------------------------------------------------------------------- |
@@ -29,13 +29,13 @@ Before reading packet-by-packet, run `tshark`'s built-in `-q -z` summary taps to
 
 1. **Isolated `DNS NXDOMAIN` (`RCODE = 3`) Followed by Correction:**
    - At `t = 10.993 s` (Frames `18–19`), `10.10.10.12` queries `cdm.example.net` and receives `NXDOMAIN`. `1.105 s` later (Frames `20–21`), it queries `cdn.example.net`, gets `192.0.2.50`, and immediately opens TLS `443` with `SNI = cdn.example.net`.
-   - **Baseline rule:** Human typos produce isolated `NXDOMAIN`s followed by valid resolution. Malicious DGA/DNS tunneling produces dozens of pseudorandom `NXDOMAIN` or `TXT` queries to a single apex domain with zero follow-on TCP connections.
+   - **Baseline rule:** Human typos produce isolated `NXDOMAIN`s followed by valid resolution. Malicious DGA/DNS tunneling produces dozens of pseudorandom `NXDOMAIN` or `TXT` queries to a single **apex domain** (the root/registrable domain such as `example.net`, as opposed to subdomains like `a1b2.example.net`) with zero follow-on TCP connections.
 2. **Unicast `ARP Request` Neighbor Refresh (RFC 1122 / Linux `NUD_PROBE`):**
-   - Frame `1` is a broadcast ARP (`ff:ff:ff:ff:ff:ff`), whereas Frame `37` (`t = 26.944 s`) is a **unicast** ARP Request (`02:00:10:00:00:12 -> 02:00:10:00:00:01`) refreshing `10.10.10.1`. Modern OSes send unicast ARP probes before expiring cached gateway entries; unlike ARP spoofing, there are **no unsolicited `op=2` replies** and **no duplicate IP-to-MAC mappings**.
+   - Frame `1` is a broadcast ARP (`ff:ff:ff:ff:ff:ff`), whereas Frame `37` (`t = 26.944 s`) is a **unicast** ARP Request (`02:00:10:00:00:12 -> 02:00:10:00:00:01`) refreshing `10.10.10.1`. Modern OSes send unicast **NUD (`Neighbor Unreachability Detection`, `NUD_PROBE`)** ARP probes before expiring cached gateway entries; unlike ARP spoofing, there are **no unsolicited `op=2` replies** and **no duplicate IP-to-MAC mappings**.
 3. **Unicast `DHCP Request / ACK` Renewal (`RENEWING`):**
    - Frames `35–36` (`t = 20.438 s`) show `10.10.10.12 -> 10.10.20.53` (`UDP 68 -> 67`, `Request` then `ACK`) without `Discover`/`Offer`. Per **RFC 2131**, clients renew at `T1` (`50%` of lease) via **unicast** directly to the server ID.
 4. **Periodic `NTPv4` Polling (`UDP 123`):**
-   - Three workstations sync time (`Mode 3 -> Mode 4`, `90 B` pairs) to either internal `10.10.20.53` (`stratum = 2`) or external `192.0.2.123` (`stratum = 1`). Fixed `90 B` `1`-RTT UDP pairs at low cadence are normal—unlike periodic C2 beaconing over HTTP/HTTPS or raw TCP.
+   - Three workstations sync time (`Mode 3 -> Mode 4`, `90 B` pairs) to either internal `10.10.20.53` (`stratum = 2`) or external `192.0.2.123` (`stratum = 1`). Fixed `90 B` `1`-RTT UDP pairs at low cadence are normal—unlike periodic **C2 (Command and Control)** beaconing over HTTP/HTTPS or raw TCP.
 5. **Authorized VLAN 99 Administrative `SSH` (`TCP 22`):**
    - Frames `56–68` show `10.10.99.10` (`admin` VLAN) running an ICMP health check followed by `SSH` to `10.10.20.20:22`. Baseline policy allows `10.10.99.0/24 -> 10.10.20.20:22`, whereas `SSH` from workstation VLAN `10.10.10.0/24` would violate policy.
 
@@ -44,7 +44,7 @@ Before reading packet-by-packet, run `tshark`'s built-in `-q -z` summary taps to
 ## 3. L3 TTL Invariants & DNS ↔ TLS Correlation
 
 - **Internal cross-VLAN traffic:** `ws1`/`ws2`/`ws3`/`admin` send with `TTL = 64`; replies from `srv_web` / `srv_dns` (across `1` router hop) arrive with **`TTL = 63`**.
-- **External WAN traffic:** Replies from `192.0.2.50` (CDN) and `192.0.2.123` (external Stratum-1 NTP) arrive with **`TTL = 56`** (`8` hops from `64`), matching `ip.ttl < 60` (`7` frames). Sudden shifts in a peer's observed `TTL` can indicate asymmetric routing or off-path spoofing.
+- **External WAN traffic:** Replies from remote Internet servers traversing _N_ router hops arrive with **`TTL = 64 - N`** (for example, `10` hops yields `TTL = 54`, well below `60`). Sudden shifts in a peer's observed `TTL` can indicate asymmetric routing or off-path spoofing.
 
 ---
 
@@ -87,16 +87,16 @@ Test `tshark` display filters and `tcpdump` BPF expressions live against the Mod
     },
     {
       prompt:
-        'In m04-baseline-normal-lan.pcap, why do packets from 192.0.2.50 and 192.0.2.123 arrive with ip.ttl == 56 while 10.10.20.20 arrives with ip.ttl == 63?',
+        'An internal VLAN 20 server arrives at a workstation with ip.ttl == 63, whereas an external CDN server arrives with ip.ttl == 54. Assuming both servers start with initial TTL = 64, why do they differ?',
       options: [
-        'External hosts start with TTL=56 by default',
-        'External packets traversed 8 router hops from an initial TTL of 64, whereas internal VLAN 20 servers are only 1 router hop away',
-        'TCP sets TTL=56 and UDP sets TTL=63',
-        'Wireshark subtracts 8 from external IPv4 TTLs',
+        'External hosts start with TTL=54 by default',
+        'External packets traversed 10 router hops from an initial TTL of 64, whereas internal VLAN 20 servers are only 1 router hop away',
+        'TCP sets TTL=54 and UDP sets TTL=63',
+        'Wireshark subtracts 10 from external IPv4 TTLs',
       ],
       correctIndex: 1,
       explanation:
-        'Both servers start at TTL=64; 10.10.20.20 crosses 1 router hop (63), while external 192.0.2.x hosts cross 8 hops (56).',
+        'Both servers start at TTL=64; the internal server crosses 1 router hop (63), while the external server crosses 10 hops (54).',
     },
   ]}
 />

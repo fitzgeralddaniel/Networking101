@@ -374,7 +374,7 @@ export function analyzeCidr(cidrInput: string): CidrAnalysis {
     rangeNote,
     isPointToPoint,
     isHostRoute,
-    isHostAddressNetwork: hostInt === networkInt,
+    isHostAddressNetwork: prefixLength <= 30 && hostInt === networkInt,
     isHostAddressBroadcast: prefixLength <= 30 && hostInt === broadcastInt,
   };
 }

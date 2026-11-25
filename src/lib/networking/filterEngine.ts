@@ -35,9 +35,14 @@ export interface SamplePacket {
   icmpCode: number | null;
   arpOpcode: number | null;
   dnsQuery: string | null;
+  dnsQtype?: number | null;
+  dnsRcode?: number | null;
+  dnsIsResponse?: boolean | null;
   httpMethod: string | null;
   httpUri: string | null;
+  httpAuth?: string | null;
   tlsHandshakeType: number | null;
+  tlsSni?: string | null;
   info: string;
 }
 
@@ -449,11 +454,23 @@ const DISPLAY_FIELDS: Record<string, DisplayFieldDef> = {
   'icmp.code': { kind: 'int', extract: (p) => nonNull(p.icmpCode) },
   'arp.opcode': { kind: 'int', extract: (p) => nonNull(p.arpOpcode) },
   'tls.handshake.type': { kind: 'int', extract: (p) => nonNull(p.tlsHandshakeType) },
+  'tls.handshake.extensions_server_name': {
+    kind: 'str',
+    extract: (p) => (p.tlsSni ? [p.tlsSni] : []),
+  },
   'frame.len': { kind: 'int', extract: (p) => [p.length] },
   'frame.number': { kind: 'int', extract: (p) => [p.frame] },
   'dns.qry.name': { kind: 'str', extract: (p) => nonNull(p.dnsQuery) },
+  'dns.qry.type': { kind: 'int', extract: (p) => nonNull(p.dnsQtype) },
+  'dns.flags.rcode': { kind: 'int', extract: (p) => nonNull(p.dnsRcode) },
+  'dns.flags.response': {
+    kind: 'bool',
+    extract: (p) =>
+      p.dnsIsResponse !== null && p.dnsIsResponse !== undefined ? [p.dnsIsResponse ? 1 : 0] : [],
+  },
   'http.request.method': { kind: 'str', extract: (p) => nonNull(p.httpMethod) },
   'http.request.uri': { kind: 'str', extract: (p) => nonNull(p.httpUri) },
+  'http.authorization': { kind: 'str', extract: (p) => (p.httpAuth ? [p.httpAuth] : []) },
 };
 
 function checkBpfLeakInDisplayMode(
@@ -708,7 +725,7 @@ function parseDisplayAtom(cursor: TokenCursor<DisplayToken>): AstNode {
     if (!(lower in DISPLAY_FIELDS)) {
       throw new FilterSyntaxError(
         `Unknown display filter field "${tok.value}".`,
-        'Supported fields include ip.addr, ip.src, ip.dst, eth.addr, tcp.port, udp.port, tcp.flags.*, icmp.type, icmp.code, arp.opcode, dns.qry.name, http.request.*, tls.handshake.type, vlan.id, ip.ttl, frame.len.',
+        'Supported fields include ip.addr, ip.src, ip.dst, eth.addr, tcp.port, udp.port, tcp.flags.*, icmp.type, icmp.code, arp.opcode, dns.qry.name, dns.qry.type, dns.flags.rcode, dns.flags.response, http.request.*, http.authorization, tls.handshake.type, tls.handshake.extensions_server_name, vlan.id, ip.ttl, frame.len.',
       );
     }
     return { kind: 'pred', test: buildDisplayComparison(lower, op, rhsTok.value) };
@@ -799,10 +816,9 @@ function tokenizeBpfFilter(expr: string): BpfToken[] {
       continue;
     }
     if (ch === '=') {
-      throw new FilterSyntaxError(
-        'Unexpected "=" in BPF filter.',
-        'Use "==" or "!=" in tcp[tcpflags] comparisons (e.g., tcp[tcpflags] & tcp-syn != 0).',
-      );
+      tokens.push({ kind: 'op', value: '==' });
+      i += 1;
+      continue;
     }
 
     let word = '';
@@ -900,6 +916,60 @@ function parseBpfMaskExpr(cursor: TokenCursor<BpfToken>): number {
   }
 
   throw new FilterSyntaxError(`Unexpected token "${tok.value}" in tcp[tcpflags] mask.`);
+}
+
+const BPF_ICMP_CONSTANTS: Record<string, number> = {
+  'icmp-echoreply': 0,
+  'icmp-unreach': 3,
+  'icmp-sourcequench': 4,
+  'icmp-redirect': 5,
+  'icmp-echo': 8,
+  'icmp-routeradvert': 9,
+  'icmp-routersolicit': 10,
+  'icmp-timxceed': 11,
+  'icmp-paramprob': 12,
+  'icmp-tstamp': 13,
+  'icmp-tstampreply': 14,
+  'icmp-ireq': 15,
+  'icmp-ireqreply': 16,
+  'icmp-maskreq': 17,
+  'icmp-maskreply': 18,
+};
+
+function parseBpfIcmpFieldPredicate(
+  field: 'type' | 'code',
+  cursor: TokenCursor<BpfToken>,
+): PacketPredicate {
+  const fieldLabel = field === 'type' ? 'icmp[icmptype]' : 'icmp[icmpcode]';
+  const opTok = cursor.next();
+  if (!opTok || opTok.kind !== 'op' || (opTok.value !== '==' && opTok.value !== '!=')) {
+    throw new FilterSyntaxError(
+      `Expected "=", "==", or "!=" in ${fieldLabel} comparison.`,
+      `Example: ${fieldLabel} == ${field === 'type' ? 8 : 3} or ${fieldLabel} != 0.`,
+    );
+  }
+
+  const rhsTok = cursor.next();
+  if (!rhsTok || rhsTok.kind !== 'word') {
+    throw new FilterSyntaxError(`Expected integer value after "${fieldLabel} ${opTok.value}".`);
+  }
+
+  const lowerRhs = rhsTok.value.toLowerCase();
+  const target =
+    field === 'type' && lowerRhs in BPF_ICMP_CONSTANTS
+      ? BPF_ICMP_CONSTANTS[lowerRhs]
+      : parseIntLiteral(rhsTok.value, fieldLabel);
+
+  if (target < 0 || target > 255) {
+    throw new FilterSyntaxError(`ICMP ${field} value ${target} out of range (0–255).`);
+  }
+
+  return (pkt) => {
+    if (pkt.ipProto !== 1) return false;
+    const actual = field === 'type' ? pkt.icmpType : pkt.icmpCode;
+    if (actual === null) return false;
+    return opTok.value === '==' ? actual === target : actual !== target;
+  };
 }
 
 function parseBpfTcpFlagsPredicate(cursor: TokenCursor<BpfToken>): PacketPredicate {
@@ -1071,6 +1141,14 @@ function parseBpfAtom(cursor: TokenCursor<BpfToken>): AstNode {
     return { kind: 'pred', test: parseBpfTcpFlagsPredicate(cursor) };
   }
 
+  // icmp[icmptype] / icmp[0] and icmp[icmpcode] / icmp[1]
+  if (lower === 'icmp[icmptype]' || lower === 'icmp[0]') {
+    return { kind: 'pred', test: parseBpfIcmpFieldPredicate('type', cursor) };
+  }
+  if (lower === 'icmp[icmpcode]' || lower === 'icmp[1]') {
+    return { kind: 'pred', test: parseBpfIcmpFieldPredicate('code', cursor) };
+  }
+
   // ether host|src|dst <mac>
   if (lower === 'ether') {
     const sub = requireNextBpfWord(cursor, 'ether').toLowerCase();
@@ -1183,7 +1261,7 @@ function parseBpfAtom(cursor: TokenCursor<BpfToken>): AstNode {
 
   throw new FilterSyntaxError(
     `Unknown BPF primitive "${tok.value}".`,
-    'Supported primitives: tcp, udp, icmp, arp, ip, vlan, host <ip>, net <cidr>, port <n>, ether host <mac>, tcp[tcpflags].',
+    'Supported primitives: tcp, udp, icmp, arp, ip, vlan, host <ip>, net <cidr>, port <n>, ether host <mac>, tcp[tcpflags], icmp[icmptype], icmp[icmpcode].',
   );
 }
 

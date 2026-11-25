@@ -197,8 +197,8 @@ function computeSeqConsumed(flags: readonly TcpSegmentFlag[], payloadBytes: numb
 
 function buildHandshakeDataTeardown(clientIsn: number, serverIsn: number): TcpScenarioDefinition {
   const steps: TcpSimulationStep[] = [];
-  let cSeq = clientIsn;
-  let sSeq = serverIsn;
+  let cSeq = clientIsn >>> 0;
+  let sSeq = serverIsn >>> 0;
 
   steps.push({
     stepIndex: 0,
@@ -211,9 +211,9 @@ function buildHandshakeDataTeardown(clientIsn: number, serverIsn: number): TcpSc
     serverNextSeq: sSeq,
     backlogHalfOpenCount: 0,
     packet: null,
-    seqAckMathNote: `Client ISN = ${clientIsn}, Server ISN = ${serverIsn}. No segments transmitted yet.`,
+    seqAckMathNote: `Client ISN = ${cSeq}, Server ISN = ${sSeq}. No segments transmitted yet.`,
     explanation:
-      'Server called bind()+listen() on port 443 and sits in LISTEN. Client prepares connect().',
+      'Server called bind()+listen() on port 80 and sits in LISTEN. Client prepares connect().',
   });
 
   // Step 1: SYN
@@ -222,7 +222,7 @@ function buildHandshakeDataTeardown(clientIsn: number, serverIsn: number): TcpSc
     const seq = cSeq;
     const ack = 0;
     const consumed = computeSeqConsumed(flags, 0);
-    cSeq += consumed;
+    cSeq = (cSeq + consumed) >>> 0;
     steps.push({
       stepIndex: 1,
       title: '1. Client -> Server: SYN (Active Open)',
@@ -236,7 +236,7 @@ function buildHandshakeDataTeardown(clientIsn: number, serverIsn: number): TcpSc
       packet: {
         direction: 'C->S',
         srcLabel: 'Client:54321',
-        dstLabel: 'Server:443',
+        dstLabel: 'Server:80',
         flags,
         seq,
         ack,
@@ -256,7 +256,7 @@ function buildHandshakeDataTeardown(clientIsn: number, serverIsn: number): TcpSc
     const seq = sSeq;
     const ack = cSeq;
     const consumed = computeSeqConsumed(flags, 0);
-    sSeq += consumed;
+    sSeq = (sSeq + consumed) >>> 0;
     steps.push({
       stepIndex: 2,
       title: '2. Server -> Client: SYN+ACK',
@@ -269,7 +269,7 @@ function buildHandshakeDataTeardown(clientIsn: number, serverIsn: number): TcpSc
       backlogHalfOpenCount: 1,
       packet: {
         direction: 'S->C',
-        srcLabel: 'Server:443',
+        srcLabel: 'Server:80',
         dstLabel: 'Client:54321',
         flags,
         seq,
@@ -303,7 +303,7 @@ function buildHandshakeDataTeardown(clientIsn: number, serverIsn: number): TcpSc
       packet: {
         direction: 'C->S',
         srcLabel: 'Client:54321',
-        dstLabel: 'Server:443',
+        dstLabel: 'Server:80',
         flags,
         seq,
         ack,
@@ -324,7 +324,7 @@ function buildHandshakeDataTeardown(clientIsn: number, serverIsn: number): TcpSc
     const seq = cSeq;
     const ack = sSeq;
     const consumed = computeSeqConsumed(flags, payloadBytes);
-    cSeq += consumed;
+    cSeq = (cSeq + consumed) >>> 0;
     steps.push({
       stepIndex: 4,
       title: '4. Client -> Server: PSH+ACK (18B Request)',
@@ -338,12 +338,12 @@ function buildHandshakeDataTeardown(clientIsn: number, serverIsn: number): TcpSc
       packet: {
         direction: 'C->S',
         srcLabel: 'Client:54321',
-        dstLabel: 'Server:443',
+        dstLabel: 'Server:80',
         flags,
         seq,
         ack,
         payloadBytes,
-        payloadPreview: 'GET / HTTP/1.1\\r\\n\\r\\n',
+        payloadPreview: 'GET / HTTP/1.1\r\n\r\n',
         seqConsumed: consumed,
         tsharkFilter: 'tcp.flags == 0x18 && tcp.len > 0',
       },
@@ -360,7 +360,7 @@ function buildHandshakeDataTeardown(clientIsn: number, serverIsn: number): TcpSc
     const seq = sSeq;
     const ack = cSeq;
     const consumed = computeSeqConsumed(flags, payloadBytes);
-    sSeq += consumed;
+    sSeq = (sSeq + consumed) >>> 0;
     steps.push({
       stepIndex: 5,
       title: '5. Server -> Client: PSH+ACK (32B Response)',
@@ -373,13 +373,13 @@ function buildHandshakeDataTeardown(clientIsn: number, serverIsn: number): TcpSc
       backlogHalfOpenCount: 0,
       packet: {
         direction: 'S->C',
-        srcLabel: 'Server:443',
+        srcLabel: 'Server:80',
         dstLabel: 'Client:54321',
         flags,
         seq,
         ack,
         payloadBytes,
-        payloadPreview: 'HTTP/1.1 200 OK\\r\\nContent-Length:0',
+        payloadPreview: 'HTTP/1.1 200 OK\r\n\r\nHello, world!',
         seqConsumed: consumed,
         tsharkFilter: 'tcp.flags == 0x18 && tcp.len == 32',
       },
@@ -408,7 +408,7 @@ function buildHandshakeDataTeardown(clientIsn: number, serverIsn: number): TcpSc
       packet: {
         direction: 'C->S',
         srcLabel: 'Client:54321',
-        dstLabel: 'Server:443',
+        dstLabel: 'Server:80',
         flags,
         seq,
         ack,
@@ -427,7 +427,7 @@ function buildHandshakeDataTeardown(clientIsn: number, serverIsn: number): TcpSc
     const seq = cSeq;
     const ack = sSeq;
     const consumed = computeSeqConsumed(flags, 0);
-    cSeq += consumed;
+    cSeq = (cSeq + consumed) >>> 0;
     steps.push({
       stepIndex: 7,
       title: '7. Client -> Server: FIN+ACK (Active Close)',
@@ -441,7 +441,7 @@ function buildHandshakeDataTeardown(clientIsn: number, serverIsn: number): TcpSc
       packet: {
         direction: 'C->S',
         srcLabel: 'Client:54321',
-        dstLabel: 'Server:443',
+        dstLabel: 'Server:80',
         flags,
         seq,
         ack,
@@ -473,7 +473,7 @@ function buildHandshakeDataTeardown(clientIsn: number, serverIsn: number): TcpSc
       backlogHalfOpenCount: 0,
       packet: {
         direction: 'S->C',
-        srcLabel: 'Server:443',
+        srcLabel: 'Server:80',
         dstLabel: 'Client:54321',
         flags,
         seq,
@@ -482,7 +482,7 @@ function buildHandshakeDataTeardown(clientIsn: number, serverIsn: number): TcpSc
         seqConsumed: consumed,
         tsharkFilter: 'tcp.flags == 0x10',
       },
-      seqAckMathNote: `Server ACK = ${ack} (${cSeq - 1} + 1) confirms Client's FIN. Server SEQ remains ${sSeq}.`,
+      seqAckMathNote: `Server ACK = ${ack} (${(cSeq - 1) >>> 0} + 1) confirms Client's FIN. Server SEQ remains ${sSeq}.`,
       explanation:
         'Client moves to FIN_WAIT_2; Server enters CLOSE_WAIT until the server process finishes and calls close().',
     });
@@ -494,7 +494,7 @@ function buildHandshakeDataTeardown(clientIsn: number, serverIsn: number): TcpSc
     const seq = sSeq;
     const ack = cSeq;
     const consumed = computeSeqConsumed(flags, 0);
-    sSeq += consumed;
+    sSeq = (sSeq + consumed) >>> 0;
     steps.push({
       stepIndex: 9,
       title: '9. Server -> Client: FIN+ACK (Passive Close)',
@@ -507,7 +507,7 @@ function buildHandshakeDataTeardown(clientIsn: number, serverIsn: number): TcpSc
       backlogHalfOpenCount: 0,
       packet: {
         direction: 'S->C',
-        srcLabel: 'Server:443',
+        srcLabel: 'Server:80',
         dstLabel: 'Client:54321',
         flags,
         seq,
@@ -541,7 +541,7 @@ function buildHandshakeDataTeardown(clientIsn: number, serverIsn: number): TcpSc
       packet: {
         direction: 'C->S',
         srcLabel: 'Client:54321',
-        dstLabel: 'Server:443',
+        dstLabel: 'Server:80',
         flags,
         seq,
         ack,
@@ -549,7 +549,7 @@ function buildHandshakeDataTeardown(clientIsn: number, serverIsn: number): TcpSc
         seqConsumed: consumed,
         tsharkFilter: 'tcp.flags == 0x10',
       },
-      seqAckMathNote: `Client ACK = ${ack} (${sSeq - 1} + 1) confirms Server's FIN.`,
+      seqAckMathNote: `Client ACK = ${ack} (${(sSeq - 1) >>> 0} + 1) confirms Server's FIN.`,
       explanation:
         'Server immediately enters CLOSED. Client enters TIME_WAIT for 2*MSL in case its final ACK was lost and Server retransmits FIN.',
     });
@@ -583,7 +583,7 @@ function buildHandshakeDataTeardown(clientIsn: number, serverIsn: number): TcpSc
 }
 
 function buildRstRefusal(clientIsn: number): TcpScenarioDefinition {
-  let cSeq = clientIsn;
+  let cSeq = clientIsn >>> 0;
   const steps: TcpSimulationStep[] = [
     {
       stepIndex: 0,
@@ -596,7 +596,7 @@ function buildRstRefusal(clientIsn: number): TcpScenarioDefinition {
       serverNextSeq: 0,
       backlogHalfOpenCount: 0,
       packet: null,
-      seqAckMathNote: `Client ISN = ${clientIsn}; target port 8080 is not listening (CLOSED).`,
+      seqAckMathNote: `Client ISN = ${cSeq}; target port 8080 is not listening (CLOSED).`,
       explanation: 'No process is bound to TCP port 8080 on the target host.',
     },
   ];
@@ -605,7 +605,7 @@ function buildRstRefusal(clientIsn: number): TcpScenarioDefinition {
   {
     const seq = cSeq;
     const consumed = computeSeqConsumed(['SYN'], 0);
-    cSeq += consumed;
+    cSeq = (cSeq + consumed) >>> 0;
     steps.push({
       stepIndex: 1,
       title: '1. Client -> Server: SYN to Closed Port 8080',
@@ -670,16 +670,18 @@ function buildRstRefusal(clientIsn: number): TcpScenarioDefinition {
 }
 
 function buildSynFlood(clientIsn: number, serverIsn: number): TcpScenarioDefinition {
+  const cIsn = clientIsn >>> 0;
+  const sIsn = serverIsn >>> 0;
   const steps: TcpSimulationStep[] = [
     {
       stepIndex: 0,
       title: 'Server Listening with Limited SYN Backlog',
       clientStateBefore: 'CLOSED',
-      clientStateAfter: 'LISTEN',
+      clientStateAfter: 'CLOSED',
       serverStateBefore: 'LISTEN',
       serverStateAfter: 'LISTEN',
-      clientNextSeq: clientIsn,
-      serverNextSeq: serverIsn,
+      clientNextSeq: cIsn,
+      serverNextSeq: sIsn,
       backlogHalfOpenCount: 0,
       packet: null,
       seqAckMathNote: 'Server SYN queue starts empty (0 half-open TCBs).',
@@ -693,8 +695,8 @@ function buildSynFlood(clientIsn: number, serverIsn: number): TcpScenarioDefinit
       clientStateAfter: 'CLOSED',
       serverStateBefore: 'LISTEN',
       serverStateAfter: 'SYN_RECEIVED',
-      clientNextSeq: clientIsn,
-      serverNextSeq: serverIsn,
+      clientNextSeq: cIsn,
+      serverNextSeq: sIsn,
       backlogHalfOpenCount: 1,
       packet: {
         direction: 'C->S',
@@ -718,21 +720,21 @@ function buildSynFlood(clientIsn: number, serverIsn: number): TcpScenarioDefinit
       clientStateAfter: 'CLOSED',
       serverStateBefore: 'SYN_RECEIVED',
       serverStateAfter: 'SYN_RECEIVED',
-      clientNextSeq: clientIsn,
-      serverNextSeq: serverIsn + 1,
+      clientNextSeq: cIsn,
+      serverNextSeq: (sIsn + 1) >>> 0,
       backlogHalfOpenCount: 1,
       packet: {
         direction: 'S->C',
         srcLabel: 'Server:443',
         dstLabel: 'Spoofed 198.51.100.11:1024',
         flags: ['SYN', 'ACK'],
-        seq: serverIsn,
+        seq: sIsn,
         ack: 2001,
         payloadBytes: 0,
         seqConsumed: 1,
         tsharkFilter: 'tcp.flags == 0x12',
       },
-      seqAckMathNote: `Server SYN+ACK uses SEQ=${serverIsn}, ACK=2001. Final ACK never arrives, so TCB lingers in SYN_RECEIVED.`,
+      seqAckMathNote: `Server SYN+ACK uses SEQ=${sIsn}, ACK=2001. Final ACK never arrives, so TCB lingers in SYN_RECEIVED.`,
       explanation:
         'Spoofed host never completes the 3rd step; Server holds the TCB and retries SYN+ACK with exponential backoff.',
     },
@@ -743,8 +745,8 @@ function buildSynFlood(clientIsn: number, serverIsn: number): TcpScenarioDefinit
       clientStateAfter: 'CLOSED',
       serverStateBefore: 'SYN_RECEIVED',
       serverStateAfter: 'SYN_RECEIVED',
-      clientNextSeq: clientIsn,
-      serverNextSeq: serverIsn + 1,
+      clientNextSeq: cIsn,
+      serverNextSeq: (sIsn + 1) >>> 0,
       backlogHalfOpenCount: 128,
       packet: {
         direction: 'C->S',
@@ -769,21 +771,21 @@ function buildSynFlood(clientIsn: number, serverIsn: number): TcpScenarioDefinit
       clientStateAfter: 'ESTABLISHED',
       serverStateBefore: 'SYN_RECEIVED',
       serverStateAfter: 'ESTABLISHED',
-      clientNextSeq: clientIsn + 1,
-      serverNextSeq: serverIsn + 1001,
+      clientNextSeq: (cIsn + 1) >>> 0,
+      serverNextSeq: (sIsn + 1001) >>> 0,
       backlogHalfOpenCount: 128,
       packet: {
         direction: 'C->S',
         srcLabel: 'Legit Client:54321',
         dstLabel: 'Server:443',
         flags: ['ACK'],
-        seq: clientIsn + 1,
-        ack: serverIsn + 1001,
+        seq: (cIsn + 1) >>> 0,
+        ack: (sIsn + 1001) >>> 0,
         payloadBytes: 0,
         seqConsumed: 0,
         tsharkFilter: 'tcp.flags == 0x10',
       },
-      seqAckMathNote: `With SYN cookies, Server encodes state into its ISN (${serverIsn + 1000}) without storing a half-open TCB, verifying ACK = ${serverIsn + 1001} on step 3.`,
+      seqAckMathNote: `With SYN cookies, Server encodes state into its ISN (${(sIsn + 1000) >>> 0}) without storing a half-open TCB, verifying ACK = ${(sIsn + 1001) >>> 0} on step 3.`,
       explanation:
         'SYN cookies allow legitimate clients to reach ESTABLISHED even while spoofed SYNs flood the port.',
     },

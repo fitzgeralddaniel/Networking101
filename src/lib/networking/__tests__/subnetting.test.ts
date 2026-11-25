@@ -60,6 +60,12 @@ describe('analyzeCidr', () => {
     expect(p2p.usableHostCount).toBe(2);
     expect(p2p.firstUsable).toBe('10.0.0.2');
     expect(p2p.lastUsable).toBe('10.0.0.3');
+    expect(p2p.isHostAddressNetwork).toBe(false);
+    expect(p2p.isHostAddressBroadcast).toBe(false);
+
+    const p2pPeer = analyzeCidr('10.0.0.3/31');
+    expect(p2pPeer.isHostAddressNetwork).toBe(false);
+    expect(p2pPeer.isHostAddressBroadcast).toBe(false);
 
     const host = analyzeCidr('8.8.8.8/32');
     expect(host.isHostRoute).toBe(true);
@@ -68,6 +74,12 @@ describe('analyzeCidr', () => {
     expect(host.firstUsable).toBe('8.8.8.8');
     expect(host.lastUsable).toBe('8.8.8.8');
     expect(host.rfcClass).toBe('Public / Global Unicast');
+    expect(host.isHostAddressNetwork).toBe(false);
+    expect(host.isHostAddressBroadcast).toBe(false);
+
+    expect(analyzeCidr('192.168.1.0/24').isHostAddressNetwork).toBe(true);
+    expect(analyzeCidr('192.168.1.255/24').isHostAddressBroadcast).toBe(true);
+    expect(analyzeCidr('192.168.1.50/24').isHostAddressNetwork).toBe(false);
 
     const full = analyzeCidr('0.0.0.0/0');
     expect(full.totalAddresses).toBe(4294967296);

@@ -33,7 +33,9 @@ from labs.common import (  # noqa: E402
     BASE_EPOCH,
     IPS,
     MACS,
+    NTP_EPOCH_OFFSET,
     DeterministicClock,
+    deterministic_ciphertext,
     finalize_packet,
     reset_rng,
     write_deterministic_pcap,
@@ -180,20 +182,23 @@ def _tls_exchanges(sni: str) -> list[tuple[str, bytes]]:
             ]
         )
     )
-    app = bytes(TLS(msg=[TLSApplicationData(data=f"GET / HTTP/1.1\r\nHost: {sni}\r\n\r\n".encode("ascii"))]))
+    app_len = len(f"GET / HTTP/1.1\r\nHost: {sni}\r\n\r\n".encode("ascii"))
+    app = bytes(TLS(msg=[TLSApplicationData(data=deterministic_ciphertext(f"m07-tls-app-{sni}", app_len))]))
     return [("c2s", ch), ("s2c", sh), ("c2s", app)]
 
 
 def _ntp_pair(clk: DeterministicClock, ip_id_base: int) -> list[Ether]:
     t_req = clk.tick(0.100)
+    t_req_era = t_req + NTP_EPOCH_OFFSET
     req = finalize_packet(
         Ether(src=MACS["ws1"], dst=MACS["rtr_v10"])
         / IP(src=IPS["ws1"], dst=IPS["srv_dns"], id=ip_id_base, flags="DF", ttl=64)
         / UDP(sport=53123, dport=123)
-        / NTPHeader(version=4, mode=3, stratum=0, ref=0, orig=0, recv=0, sent=t_req),
+        / NTPHeader(version=4, mode=3, stratum=0, ref=0, orig=0, recv=0, sent=t_req_era),
         t_req,
     )
     t_resp = clk.tick(0.003)
+    t_resp_era = t_resp + NTP_EPOCH_OFFSET
     resp = finalize_packet(
         Ether(src=MACS["rtr_v10"], dst=MACS["ws1"])
         / IP(src=IPS["srv_dns"], dst=IPS["ws1"], id=ip_id_base + 1, flags="DF", ttl=63)
@@ -203,10 +208,10 @@ def _ntp_pair(clk: DeterministicClock, ip_id_base: int) -> list[Ether]:
             mode=4,
             stratum=2,
             id=IPS["ext_ntp"],
-            ref=t_req - 1.0,
-            orig=t_req,
-            recv=t_req + 0.001,
-            sent=t_resp,
+            ref=t_req_era - 1.0,
+            orig=t_req_era,
+            recv=t_req_era + 0.001,
+            sent=t_resp_era,
         ),
         t_resp,
     )

@@ -86,17 +86,24 @@ Run `tshark -r public/pcaps/m04-baseline/m04-baseline-normal-lan.pcap -Y "ntp" -
 ## Tier 3 — Advanced / Deep-Dive Stretch
 
 1. **Separating Internal vs. External Flows by TTL:**
-   Write a `tshark` display filter using `ip.ttl < 60` on `m04-baseline-normal-lan.pcap`. How many frames match (`7`), which two source IPs do they come from, and how many router hops away are those external servers assuming initial `TTL = 64`?
+   Write a `tshark` display filter isolating frames whose `ip.ttl` indicates multiple external router hops (below `60`) on `m04-baseline-normal-lan.pcap`. How many frames match, which two source IPs do they come from, and how many router hops away are those external servers assuming initial `TTL = 64`?
 2. **BPF Equivalence Verification (`tcpdump`):**
-   Write two `tcpdump` BPF filters against `m04-baseline-normal-lan.pcap`:
-   - One matching all ARP and NTP frames (`arp or udp port 123` → `10` frames).
-   - One matching only the DHCP renewal (`udp port 67 or udp port 68` → `2` frames).
+   Write two `tcpdump` BPF filters against `m04-baseline-normal-lan.pcap` and report each exact match count:
+   - One matching all ARP and NTP frames.
+   - One matching only the DHCP renewal exchange.
 3. **Designing Quantitative Anomaly Thresholds:**
    Using this healthy baseline (`72` frames over `52.54 s`), propose concrete numeric alert thresholds for Module 6 detection across: (a) TCP `SYN : SYN+ACK` or `RST` ratio, (b) ARP reply-to-request ratio and MAC-per-IP count, (c) DNS `NXDOMAIN` rate per minute, and (d) authorized SSH source subnet (`10.10.99.0/24` vs. `10.10.10.0/24`).
 
 <details>
-<summary>Hint 1 (Tier 3 — TTL & Threshold Design)</summary>
+<summary>Hint 1 (Tier 3 — TTL & BPF Filter Syntax)</summary>
 
-External servers `192.0.2.50` and `192.0.2.123` arrive with `ip.ttl == 56` (`64 - 56 = 8` hops). For anomaly thresholds, contrast `SYN=4 / RST=0` against a port scan (`RST >> SYN+ACK` or `SYN >> SYN+ACK`) and `1` isolated `NXDOMAIN` against sustained high-entropy DGA bursts.
+In `tshark`, compare `ip.ttl < 60` and print `-e frame.number -e ip.src -e ip.ttl`, then subtract the observed TTL from `64`. In `tcpdump` BPF, join protocol/port primitives with `or` (`arp`, `udp port 123`, `udp port 67 or udp port 68`)—see the [Filter Cheat Sheet](/reference/cheatsheet/) for BPF syntax previews.
+
+</details>
+
+<details>
+<summary>Hint 2 (Tier 3 — Anomaly Threshold Design)</summary>
+
+Contrast the healthy baseline (`SYN=4, SYN+ACK=4, RST=0`, `1` isolated `NXDOMAIN`, `1:1` ARP IP-to-MAC mapping) against scan/flood/exfiltration conditions (`RST >> SYN+ACK`, `SYN >> SYN+ACK`, multiple MACs claiming the gateway IP, or sustained high-entropy DNS bursts).
 
 </details>

@@ -33,15 +33,15 @@ import KnowledgeCheck from '../../../../components/KnowledgeCheck.astro';
 +-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+
 ```
 
-- **Data Offset (4 bits):** Header length in 32-bit words (`5` = `20 B` minimum; up to `15` = `60 B` with TCP options such as MSS, Window Scale, SACK Permitted, and Timestamps).
+- **Data Offset (4 bits):** Header length in 32-bit words (`5` = `20 B` minimum; up to `15` = `60 B` with TCP options such as MSS, Window Scale, **SACK [Selective Acknowledgment]** Permitted, and Timestamps).
 - **8 Control Bits (Byte 13 of TCP header):**
-  - `FIN (0x01)`, `SYN (0x02)`, `RST (0x04)`, `PSH (0x08)`, `ACK (0x10)`, `URG (0x20)`, `ECE (0x40)`, `CWR (0x80)`.
+  - `FIN (0x01)` (Finish), `SYN (0x02)` (Synchronize), `RST (0x04)` (Reset), `PSH (0x08)` (**Push** buffered data to the application), `ACK (0x10)` (Acknowledgment), `URG (0x20)` (**Urgent** pointer significant), `ECE (0x40)` (**ECN-Echo**, Explicit Congestion Notification echo), `CWR (0x80)` (**Congestion Window Reduced**).
   - Common combinations: `SYN = 0x02`, `SYN+ACK = 0x12`, `ACK = 0x10`, `PSH+ACK = 0x18`, `FIN+ACK = 0x11`, `RST+ACK = 0x14`.
   - **TShark Pitfall:** Wireshark/TShark names the reset flag **`tcp.flags.reset`** (NOT `tcp.flags.rst`).
 
 ---
 
-## 2. The Sequence-Number Rule (RFC 9293 §3.3)
+## 2. The Sequence-Number Rule (RFC 9293 §3.4)
 
 Every TCP segment's `SEQ` and `ACK` follow one invariant equation:
 
@@ -53,32 +53,32 @@ Next SEQ = Current SEQ + len(TCP Payload) + (1 if SYN) + (1 if FIN)
 2. **Pure `ACK` segments (`len == 0`, no `SYN`/`FIN`) consume `0` sequence numbers.**
 3. **Cumulative `ACK`:** `ACK = X` means _"I have received all contiguous bytes up to `X - 1`, and `X` is the next sequence number I expect from you."_
 
-### Worked Trace (`m02-tcp-handshake-teardown.pcap`, Frames 1–11)
+### Illustrative Trace (Raw Sequence Numbers)
 
-With raw sequence numbers (`-o tcp.relative_sequence_numbers:false`), Client `10.10.10.11:51000` starts at `ISN_C = 100000` and Server `10.10.20.20:80` starts at `ISN_S = 500000`:
+With raw sequence numbers (`-o tcp.relative_sequence_numbers:false`), suppose Client `10.10.10.11:52100` chooses **ISN (Initial Sequence Number)** `ISN_C = 300000` and Server `10.10.20.20:80` chooses `ISN_S = 700000`, exchanging a `48 B` request and `96 B` response:
 
 ```text
-Client (10.10.10.11:51000)                  Server (10.10.20.20:80)
+Client (10.10.10.11:52100)                  Server (10.10.20.20:80)
   [CLOSED]                                    [LISTEN]
      |                                           |
-     |--- #1  [SYN]     SEQ=100000  ACK=0   ---->|  SYN consumes 1 -> cNext=100001
+     |--- #1  [SYN]     SEQ=300000  ACK=0   ---->|  SYN consumes 1 -> cNext=300001
   [SYN_SENT]                               [SYN_RECEIVED]
-     |<-- #2  [SYN,ACK] SEQ=500000  ACK=100001 --|  SYN consumes 1 -> sNext=500001
-     |--- #3  [ACK]     SEQ=100001  ACK=500001 ->|  Pure ACK (0 seq)
+     |<-- #2  [SYN,ACK] SEQ=700000  ACK=300001 --|  SYN consumes 1 -> sNext=700001
+     |--- #3  [ACK]     SEQ=300001  ACK=700001 ->|  Pure ACK (0 seq)
   [ESTABLISHED]                            [ESTABLISHED]
      |                                           |
-     |--- #4  [PSH,ACK] SEQ=100001  ACK=500001 (LEN=64B HTTP GET)  --->| cNext=100065
-     |<-- #5  [ACK]     SEQ=500001  ACK=100065 (LEN=0)             ----|
-     |<-- #6  [PSH,ACK] SEQ=500001  ACK=100065 (LEN=128B HTTP 200) ----| sNext=500129
-     |--- #7  [ACK]     SEQ=100065  ACK=500129 (LEN=0)             --->|
+     |--- #4  [PSH,ACK] SEQ=300001  ACK=700001 (LEN=48B HTTP GET)  --->| cNext=300049
+     |<-- #5  [ACK]     SEQ=700001  ACK=300049 (LEN=0)             ----|
+     |<-- #6  [PSH,ACK] SEQ=700001  ACK=300049 (LEN=96B HTTP 200)  ----| sNext=700097
+     |--- #7  [ACK]     SEQ=300049  ACK=700097 (LEN=0)             --->|
      |                                           |
-     |--- #8  [FIN,ACK] SEQ=100065  ACK=500129 ->|  FIN consumes 1 -> cNext=100066
+     |--- #8  [FIN,ACK] SEQ=300049  ACK=700097 ->|  FIN consumes 1 -> cNext=300050
   [FIN_WAIT_1]                             [CLOSE_WAIT]
-     |<-- #9  [ACK]     SEQ=500129  ACK=100066 --|
+     |<-- #9  [ACK]     SEQ=700097  ACK=300050 --|
   [FIN_WAIT_2]                                   |
-     |<-- #10 [FIN,ACK] SEQ=500129  ACK=100066 --|  FIN consumes 1 -> sNext=500130
+     |<-- #10 [FIN,ACK] SEQ=700097  ACK=300050 --|  FIN consumes 1 -> sNext=700098
   [TIME_WAIT]                              [LAST_ACK]
-     |--- #11 [ACK]     SEQ=100066  ACK=500130 ->|
+     |--- #11 [ACK]     SEQ=300050  ACK=700098 ->|
   (2*MSL wait)                             [CLOSED]
 ```
 
@@ -155,9 +155,9 @@ Client (10.10.10.11:51000)                  Server (10.10.20.20:80)
   </svg>
 </div>
 
-- **`TIME_WAIT` (2 × MSL):** Only the **active closer** (the side that sends the first `FIN`) enters `TIME_WAIT` for `2 × MSL` (typically `60–120 s` in POSIX kernels) so its final `ACK` can be retransmitted if lost and stale packets from the closed 4-tuple drain before the ephemeral port is reused.
-- **`RST+ACK` Connection Refusal:** If a client sends `SYN` (`SEQ=200000`) to a closed port (e.g., port `8443` in `m02-tcp-handshake-teardown.pcap` Frame 12–13), the kernel immediately replies with **`[RST, ACK] SEQ=0, ACK=200001`** (`tcp.flags == 0x14`), tearing down `SYN_SENT` without allocating socket state.
-- **Flow Control vs. Congestion Control (RFC 5681):** Advertised **`rwnd`** (`Window`) protects the _receiver's_ kernel buffer, whereas the sender-side **`cwnd`** (congestion window, governed by Slow Start, Congestion Avoidance, and Fast Retransmit/Recovery on 3 duplicate ACKs) prevents overloading intermediate router queues: `In-flight bytes <= min(rwnd, cwnd)`.
+- **`TIME_WAIT` (`2 × MSL`, Maximum Segment Lifetime):** In a normal asymmetric teardown, only the **active closer** (the side that sends the first `FIN`) enters `TIME_WAIT` for `2 × MSL` (typically `60–120 s` in POSIX kernels) so its final `ACK` can be retransmitted if lost and stale packets from the closed 4-tuple drain before the ephemeral port is reused. In a **simultaneous close** (where both peers transmit `FIN` before receiving the other's `FIN`), both transition `FIN_WAIT_1 -> CLOSING -> TIME_WAIT`.
+- **`RST+ACK` Connection Refusal:** If a client sends `SYN` (e.g., `SEQ=250000`) to a closed port, the kernel immediately replies with **`[RST, ACK] SEQ=0, ACK=250001`** (`tcp.flags == 0x14`), tearing down `SYN_SENT` without allocating socket state.
+- **Flow Control vs. Congestion Control (RFC 5681):** Advertised **`rwnd`** (`Window`) protects the _receiver's_ kernel buffer, whereas the sender-side **`cwnd`** (congestion window, governed by Slow Start, Congestion Avoidance, and Fast Retransmit/Recovery on 3 duplicate ACKs—using **RTT [Round-Trip Time]** pacing) prevents overloading intermediate router queues: `In-flight bytes <= min(rwnd, cwnd)`.
 
 ---
 

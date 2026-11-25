@@ -52,6 +52,14 @@ Two distinct filtering engines with incompatible syntax:
 
 Periodic outbound check-in traffic sent by compromised host malware to an external controller to fetch tasks or signal liveness. Fixed-interval beacons exhibit near-zero inter-arrival variance (e.g., every `5.0 s`), whereas jittered beacons add randomized delay around a baseline interval to evade naive periodicity detectors (`m06-dns-tunneling-beaconing.pcap`).
 
+### CAM / FDB (Content Addressable Memory / Forwarding Database)
+
+The hardware MAC address lookup table maintained by a Layer 2 switch mapping `(VLAN ID, 48-bit MAC)` pairs to egress switch ports. Populated dynamically by inspecting the source MAC of ingress frames; aged out after an inactivity timeout (typically `300 s`). Unknown unicast destinations are flooded out all other ports in the same VLAN.
+
+### cBPF (Classic Berkeley Packet Filter)
+
+A small, bounded, backward-jump-free kernel bytecode virtual machine compiled by `libpcap` from `pcap-filter(7)` expressions (such as `vlan 10 and tcp port 22`). Designed to execute in microseconds per packet at capture time using fixed header offsets (`tcpdump -d` prints the compiled cBPF instructions).
+
 ### CIDR (Classless Inter-Domain Routing — RFC 4632)
 
 IP addressing notation written as `address/prefix_length` (e.g., `10.10.20.0/24`), replacing legacy fixed Class A/B/C boundaries. The prefix length `N` specifies the `N` leading network bits; the remaining `32 - N` bits (IPv4) or `128 - N` bits (IPv6) identify hosts within the block.
@@ -64,9 +72,17 @@ A sender-side TCP state variable (measured in bytes or MSS segments) bounding ho
 
 ## D
 
+### DAI (Dynamic ARP Inspection) & DHCP Snooping
+
+Complementary Layer 2 switch security controls that defeat ARP spoofing (`m06-arp-spoofing.pcap`) and rogue DHCP servers. **DHCP Snooping** designates trusted uplink ports and builds a binding database of legitimate `(MAC, IP, VLAN, Port)` leases from observed `DHCPACK` messages; **DAI** validates every ingress ARP packet on untrusted access ports against that binding table and drops forged bindings.
+
 ### Default Gateway
 
 The Layer 3 router IP (or switch SVI) configured on a host for forwarding packets whose destination IP falls outside the host's local subnet mask. When sending off-subnet, the host ARPs for the **gateway's** MAC, not the remote destination's MAC.
+
+### DGA (Domain Generation Algorithm)
+
+An algorithmic routine used by malware to deterministically compute large lists of pseudo-random domain names from a seed (such as the current date) to locate rotating Command-and-Control (C2) servers. Produces spikes in high-entropy, unregistered domain queries returning DNS `NXDOMAIN` (`RCODE = 3`).
 
 ### DHCP DORA (Dynamic Host Configuration Protocol — RFC 2131)
 
@@ -80,6 +96,10 @@ The 4-message UDP (`68 -> 67 -> 68`) lease negotiation sequence:
 ### DNS `NXDOMAIN` (RFC 1035)
 
 DNS Response Code `RCODE = 3` (`Name Error`), meaning an authoritative name server confirmed that the queried domain name does not exist. In normal baselines, occasional typos generate isolated `NXDOMAIN` replies; high spikes often indicate DGA malware or misconfigured service discovery.
+
+### DNS Tunneling
+
+A covert exfiltration or C2 transport channel that encodes arbitrary data (e.g., Base32/hex chunks) into long, high-entropy DNS subdomain labels and receives encoded payloads back inside `TXT`, `CNAME`, `NULL`, or `A`/`AAAA` replies (`m06-dns-tunneling-beaconing.pcap`).
 
 ---
 
@@ -95,15 +115,39 @@ A 2-byte field at byte offset `12–13` of an Ethernet II header identifying whi
 
 ---
 
+## G
+
+### Gratuitous ARP
+
+An unsolicited ARP Request or Reply (`opcode 1` or `2`) in which a host sends its own IPv4 address as both Sender Protocol Address (`SPA`) and Target Protocol Address (`TPA`). Legitimately used to detect duplicate IPs during interface bring-up or update switch/peer caches after an FHRP failover; abused in ARP spoofing to overwrite neighbor caches without waiting for an ARP Request.
+
+---
+
 ## I
 
 ### ICMP (Internet Control Message Protocol — RFC 792 / RFC 4443)
 
 Control and diagnostic signaling carried directly over IP (IPv4 protocol `1`; IPv6 Next Header `58`). Key `(Type, Code)` pairs include Echo Request `(8, 0)`, Echo Reply `(0, 0)`, Destination Host Unreachable `(3, 1)`, Port Unreachable `(3, 3)`, and Time Exceeded `(11, 0)`.
 
+### IHL (Internet Header Length)
+
+The 4-bit lower nibble of byte `0` of an IPv4 header specifying header length in **32-bit (4-byte) words**. A standard IPv4 header with no options has `IHL = 5` (`5 × 4 = 20` bytes); options can expand `IHL` up to `15` (`60` bytes). In `libpcap` BPF, `ip[0] & 0x0f` extracts `IHL`.
+
+### IoC (Indicator of Compromise)
+
+An observable forensic artifact—such as a malicious IP, rogue MAC binding, high-entropy DNS query domain, C2 URI/User-Agent, or anomalous TCP flag signature—that provides evidence of intrusion or policy violation in packet captures or logs.
+
 ### ISN (Initial Sequence Number — RFC 9293 / RFC 6528)
 
 The 32-bit starting TCP sequence number chosen randomly by each endpoint during the `SYN` / `SYN+ACK` handshake. Randomizing the ISN prevents off-path TCP sequence prediction and session hijacking attacks.
+
+---
+
+## L
+
+### LPM (Longest Prefix Match)
+
+The Layer 3 forwarding algorithm used by routers to select the winning route for a destination IP `d` from the FIB: among all matching prefixes `(p, len)` where `(d & mask(len)) == p`, the router always picks the entry with the **largest prefix length `len`** (so `/32` beats `/24` beats `/16` beats `/0` default route, regardless of metric).
 
 ---
 
@@ -112,6 +156,10 @@ The 32-bit starting TCP sequence number chosen randomly by each endpoint during 
 ### MAC Address (Media Access Control Address)
 
 A 48-bit (6-byte) Layer 2 hardware identifier formatted as six hex octets (e.g., `02:00:10:00:00:11`). The first 3 bytes form the Organizationally Unique Identifier (OUI); bit 1 of the first byte indicates a locally administered address (`02:...`), and bit 0 indicates unicast (`0`) vs. multicast/broadcast (`1`). MAC addresses have **link-local scope** and are rewritten at every L3 router hop.
+
+### MSL (Maximum Segment Lifetime — RFC 9293)
+
+The maximum time a TCP segment is assumed to remain alive in the network before being discarded (traditionally defined as 2 minutes in RFC 9293; commonly `30–60 s` in modern OS kernels). An active closer stays in `TIME_WAIT` for `2*MSL` so delayed duplicate segments from the old connection expire before the same 4-tuple is reused.
 
 ### MSS (Maximum Segment Size — RFC 9293)
 
@@ -134,11 +182,57 @@ Rewriting IP headers at a boundary router or firewall:
 
 ---
 
+## P
+
+### PMTUD (Path MTU Discovery — RFC 1191 / RFC 8201)
+
+A dynamic mechanism where senders transmit packets with `DF = 1` (Don't Fragment, mandatory in IPv6) to discover the smallest link MTU along an end-to-end path. When an intermediate router encounters a smaller egress MTU, it drops the packet and returns **ICMP Type 3 Code 4** (IPv4 Fragmentation Needed) or **ICMPv6 Type 2** (Packet Too Big) carrying its next-hop MTU so the sender reduces segment size.
+
+### PVID (Port VLAN ID)
+
+The default VLAN assigned to untagged frames arriving on a switch port. On an **access port**, the PVID matches its sole VLAN and tags are stripped on egress; on an **802.1Q trunk port**, the PVID corresponds to the **native VLAN** carried untagged across the link.
+
+---
+
+## Q
+
+### QTYPE / RCODE
+
+Core DNS header/question fields inspected during protocol forensics (`m03-arp-dhcp-dns-icmp.pcap`, `m06-dns-tunneling-beaconing.pcap`):
+
+- **`QTYPE` (`dns.qry.type`):** Requested record type—e.g., `1` (`A`), `16` (`TXT`, frequently abused by DNS tunneling), `28` (`AAAA`), `5` (`CNAME`), `12` (`PTR`).
+- **`RCODE` (`dns.flags.rcode`):** 4-bit reply status code—e.g., `0` (`NOERROR`), `2` (`SERVFAIL`), `3` (`NXDOMAIN`), `5` (`REFUSED`).
+
+---
+
+## R
+
+### RIB / FIB (Routing Information Base / Forwarding Information Base)
+
+The two-tier routing tables separating control-plane selection from data-plane forwarding:
+
+- **RIB:** The control-plane database collecting candidate routes from connected subnets, static routes, and dynamic protocols (OSPF, BGP), breaking ties for identical prefixes by **Administrative Distance** and **Metric**.
+- **FIB:** The compiled forwarding table (radix trie / hardware TCAM) holding only the winning best path per prefix for fast **LPM** packet switching.
+
+### Router-on-a-Stick
+
+An inter-VLAN routing topology in which a single physical router interface connects to a switch **802.1Q trunk** port and uses tagged Layer 3 subinterfaces (e.g., `eth0.10`, `eth0.20`) as gateways for multiple VLANs. Traffic between VLANs traverses the same physical trunk twice (ingress on VLAN A, egress on VLAN B) before reaching the destination host, unlike an on-switch **SVI**.
+
+---
+
 ## S
 
 ### Sliding Window (`rwnd` — Receive Window)
 
 A 16-bit TCP header field (optionally left-shifted by the Window Scale factor, RFC 7323) advertising how many bytes of free receive-buffer space an endpoint currently has. Enables pipelined transmission of multiple segments in flight without waiting for individual per-segment `ACK`s.
+
+### SNI (Server Name Indication — RFC 6066)
+
+A TLS `ClientHello` extension (`tls.handshake.extensions_server_name`) sent in **cleartext** during the TLS handshake that announces the target DNS hostname (e.g., `portal.corp.internal`) before encryption keys are negotiated. Allows one IP/port `443` server to select the right certificate and lets defenders identify destination hostnames in encrypted HTTPS flows.
+
+### SPAN (Switched Port Analyzer)
+
+A switch port-mirroring feature that duplicates ingress and/or egress frames from monitored access ports, trunks, or entire VLANs to a dedicated capture port connected to a packet sniffer (`tcpdump` / Wireshark) without interrupting live forwarding.
 
 ### STP / RSTP (Spanning Tree Protocol — IEEE 802.1D / 802.1w)
 
@@ -148,6 +242,10 @@ Layer 2 control protocols that prevent Ethernet switching loops (broadcast storm
 
 A logical Layer 3 router interface bound to a VLAN inside a multilayer switch (e.g., `interface Vlan10` with IP `10.10.10.1/24`). Serves as the default gateway for hosts in that VLAN and performs inter-VLAN routing without an external "router-on-a-stick" trunk loop.
 
+### SYN Cookie (RFC 4987)
+
+A stateless TCP SYN-flood mitigation (`net.ipv4.tcp_syncookies=1`) in which a server avoids allocating a half-open `SYN_RECEIVED` **TCB** on incoming `SYN` packets. Instead, it encodes connection parameters (MSS tier, timestamp, cryptographic hash of the 4-tuple) into the server's 32-bit `ISN` and allocates state only if the client echoes `ISN + 1` in a valid third-step `ACK`.
+
 ### SYN Flood
 
 A transport-layer Denial-of-Service attack sending a high volume of TCP `SYN` packets (typically with spoofed source IPs) to exhaust the target's half-open `SYN_RECEIVED` connection table (`m06-icmp-syn-floods.pcap`), starving legitimate clients from completing handshakes.
@@ -156,12 +254,16 @@ A transport-layer Denial-of-Service attack sending a high volume of TCP `SYN` pa
 
 ## T
 
+### TCB (Transmission Control Block)
+
+The kernel data structure allocated per TCP socket to store its complete connection state: local/remote IP and port 4-tuple, current FSM state, send/receive sequence numbers (`SND.UNA`, `SND.NXT`, `RCV.NXT`), `cwnd`, `rwnd`, retransmission timers, and buffered segments.
+
 ### TCP FSM States (Finite State Machine — RFC 9293)
 
-The lifecycle states tracked per TCP socket:
+All 11 lifecycle states tracked per TCP socket in the TCB:
 
 - **Handshake:** `CLOSED` → `LISTEN` (server) / `SYN_SENT` (client) → `SYN_RECEIVED` (server) → `ESTABLISHED`
-- **Graceful Teardown:** `FIN_WAIT_1` → `FIN_WAIT_2` → `TIME_WAIT` (active closer, waits `2*MSL` to catch delayed segments); `CLOSE_WAIT` → `LAST_ACK` → `CLOSED` (passive closer)
+- **Graceful Teardown:** `FIN_WAIT_1` → `FIN_WAIT_2` → `TIME_WAIT` (active closer, waits `2*MSL` — twice the **Maximum Segment Lifetime** — to catch delayed segments); `FIN_WAIT_1` → `CLOSING` → `TIME_WAIT` (simultaneous close when both peers send `FIN` before receiving the other's `FIN`); `CLOSE_WAIT` → `LAST_ACK` → `CLOSED` (passive closer)
 - **Abrupt Abort:** `RST` immediately tears down the connection to `CLOSED`.
 
 ### Three-Way Handshake
@@ -170,11 +272,19 @@ TCP's connection establishment exchange (`SYN`, `SYN+ACK`, `ACK`) synchronizing 
 
 ### TLS Handshake (Transport Layer Security — RFC 8446)
 
-Cryptographic negotiation inside a TCP stream prior to encrypted `Application Data` (content type `23`): `ClientHello` (supported cipher suites, SNI, key share) → `ServerHello` (chosen cipher, server key share, certificates, `Finished`) → client `Finished`.
+Cryptographic negotiation inside a TCP stream (record content type `22`, Handshake) prior to encrypted `Application Data` (content type `23`): `ClientHello` (`tls.handshake.type == 1`; supported cipher suites, **Server Name Indication (SNI)**, key share) → `ServerHello` (`tls.handshake.type == 2`; chosen cipher suite and server key share), followed by distinct `Certificate` and `ServerKeyExchange` (TLS 1.2) or encrypted `{EncryptedExtensions, Certificate, CertificateVerify, Finished}` (TLS 1.3) handshake messages, and finally the client `Finished` message.
 
 ### TTL (Time to Live)
 
 An 8-bit IPv4 header field (`Hop Limit` in IPv6) initialized by the sender (commonly `64` on Linux/macOS, `128` on Windows) and decremented by `1` at every Layer 3 router hop (`64 -> 63` in `m05-vlan-trunk-intervlan.pcap`). When a router decrements TTL to `0`, it discards the packet and returns ICMP Time Exceeded (`Type 11, Code 0`)—the mechanism behind `traceroute`.
+
+---
+
+## U
+
+### uRPF (Unicast Reverse Path Forwarding — RFC 3704 / BCP 38)
+
+An ingress anti-spoofing check performed by routers: when a packet arrives on interface `I`, the router looks up the **source IP** in its FIB. In **Strict uRPF**, the packet is dropped unless the best route back to that source IP exits via the exact same interface `I`; in **Loose uRPF**, the source IP only needs to match a valid non-null FIB route. Defeats spoofed-source floods at network edges.
 
 ---
 

@@ -119,6 +119,61 @@ describe('Module 2 lesson & guide examples: CIDR, /31, /32, and VLSM', () => {
     expect(plan.allocations[3].firstUsable).toBe('10.20.0.112');
     expect(plan.allocations[3].lastUsable).toBe('10.20.0.113');
   });
+
+  it('verifies Module 2 Lab Part A CIDR, RFC 3021 /31, and VLSM plan on 10.30.0.0/23', () => {
+    const base = analyzeCidr('10.30.1.45/23');
+    expect(base.networkAddress).toBe('10.30.0.0');
+    expect(base.broadcastAddress).toBe('10.30.1.255');
+    expect(base.netmask).toBe('255.255.254.0');
+    expect(base.wildcardMask).toBe('0.0.1.255');
+    expect(base.firstUsable).toBe('10.30.0.1');
+    expect(base.lastUsable).toBe('10.30.1.254');
+    expect(base.usableHostCount).toBe(510);
+    expect(base.totalAddresses).toBe(512);
+
+    const uplink = analyzeCidr('10.30.1.192/31');
+    expect(uplink.isPointToPoint).toBe(true);
+    expect(uplink.netmask).toBe('255.255.255.254');
+    expect(uplink.wildcardMask).toBe('0.0.0.1');
+    expect(uplink.usableHostCount).toBe(2);
+    expect(uplink.firstUsable).toBe('10.30.1.192');
+    expect(uplink.lastUsable).toBe('10.30.1.193');
+
+    const plan = allocateVlsm(
+      '10.30.0.0/23',
+      [
+        { name: 'Workstations', hosts: 120 },
+        { name: 'App-Servers', hosts: 50 },
+        { name: 'Admin-Ops', hosts: 25 },
+        { name: 'DMZ-Web', hosts: 12 },
+        { name: 'Core-Uplink-A', hosts: 2 },
+        { name: 'Core-Uplink-B', hosts: 2 },
+      ],
+      { allowRfc3021: true },
+    );
+
+    expect(plan.fits).toBe(true);
+    expect(plan.totalAllocatedAddresses).toBe(244);
+    expect(plan.remainingAddresses).toBe(268);
+    expect(plan.utilizationPercent).toBe(47.66);
+
+    expect(plan.allocations.map((a) => a.cidr)).toEqual([
+      '10.30.0.0/25',
+      '10.30.0.128/26',
+      '10.30.0.192/27',
+      '10.30.0.224/28',
+      '10.30.0.240/31',
+      '10.30.0.242/31',
+    ]);
+    expect(plan.allocations.map((a) => a.wildcardMask)).toEqual([
+      '0.0.0.127',
+      '0.0.0.63',
+      '0.0.0.31',
+      '0.0.0.15',
+      '0.0.0.1',
+      '0.0.0.1',
+    ]);
+  });
 });
 
 describe('Module 2 lesson & guide examples: TCP FSM and SEQ/ACK arithmetic', () => {

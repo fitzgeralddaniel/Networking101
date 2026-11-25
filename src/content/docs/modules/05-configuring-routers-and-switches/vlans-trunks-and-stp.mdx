@@ -6,6 +6,49 @@ sidebar:
 ---
 
 import { Aside, Tabs, TabItem } from '@astrojs/starlight/components';
+import KnowledgeCheck from '../../../../components/KnowledgeCheck.astro';
+
+export const m05VlanQuestions = [
+  {
+    prompt:
+      'Three switches form a redundant triangle: SW-A (priority 32768, MAC 00:00:00:00:00:0a), SW-B (priority 4096, MAC 00:00:00:00:00:ff), and SW-C (priority 32768, MAC 00:00:00:00:00:01). Which switch is elected STP/RSTP Root Bridge?',
+    options: [
+      'SW-C because it has the lowest factory MAC address.',
+      'SW-A because 00:00:00:00:00:0a precedes 00:00:00:00:00:ff.',
+      'SW-B because Bridge ID comparison evaluates priority first (4096 < 32768), and MAC address is only a tie-breaker.',
+      'All three act as Root Bridges on a per-port basis.',
+    ],
+    correctIndex: 2,
+    explanation:
+      'STP/RSTP compares the 8-byte Bridge ID (Priority + Extended System ID + MAC) as an unsigned integer from most-significant bits downward. Priority is the top field, so SW-B (4096) beats both 32768 switches regardless of MAC.',
+  },
+  {
+    prompt:
+      'Why does RSTP (IEEE 802.1w) recover from a direct link failure in tens of milliseconds rather than the ~50 seconds required by classic STP (IEEE 802.1D)?',
+    options: [
+      'RSTP disables BPDU exchanges on trunk links.',
+      'RSTP replaces passive Max Age + Listening + Learning timers with an active Proposal/Agreement handshake on point-to-point links and collapses states into Discarding, Learning, and Forwarding.',
+      'RSTP adds an 8-bit TTL field to Ethernet II headers.',
+      'RSTP runs only on access ports and ignores trunks.',
+    ],
+    correctIndex: 1,
+    explanation:
+      'Classic 802.1D waits passively through Max Age (20 s), Listening (15 s), and Learning (15 s). RSTP (802.1w) uses explicit neighbor Proposal/Agreement synchronization on point-to-point links to transition non-edge ports to Forwarding almost immediately.',
+  },
+  {
+    prompt:
+      'Switch A configures an 802.1Q trunk with native VLAN 10, while Switch B configures the opposite end of that same trunk cable with native VLAN 99. What happens to frames sent from VLAN 10 on Switch A across the trunk?',
+    options: [
+      'Switch A inserts an 802.1Q tag with VID=10 so Switch B places them in VLAN 10.',
+      'Switch A transmits VLAN 10 frames untagged (because 10 is its native VLAN), and Switch B classifies incoming untagged frames into VLAN 99—bridging the two broadcast domains without an L3 router or ACL.',
+      'Both switches drop all tagged frames on the trunk.',
+      'The trunk automatically negotiates VLAN 1 as the fallback.',
+    ],
+    correctIndex: 1,
+    explanation:
+      'Native VLAN frames cross an 802.1Q trunk untagged. A mismatch causes Switch B to map untagged frames arriving from Switch A’s native VLAN 10 directly into Switch B’s native VLAN 99, bypassing L3 routing and ACLs.',
+  },
+];
 
 ## 1. Layer 2 Forwarding: CAM Tables, Learning & Flooding
 
@@ -177,7 +220,7 @@ Compare how the same L2 data-plane model maps onto vendor-neutral primitives, Li
 <Tabs>
   <TabItem label="Vendor-Neutral Concept">
     - Create VLAN objects (`10`, `20`, `99`) in the switch database so frames tagged with those VIDs are accepted rather than silently dropped.
-    - Configure **access ports** to accept untagged ingress frames, classify them into a single PVID (e.g., `10`), and strip the 802.1Q tag on egress.
+    - Configure **access ports** to accept untagged ingress frames, classify them into a single **Port VLAN ID (PVID)** (e.g., `10`), and strip the 802.1Q tag on egress.
     - Configure **trunk ports** with an explicit **allowed VLAN list** (`10,20,99`) to preserve 4-byte `0x8100` tags in both directions.
     - Enable **RSTP (`802.1w`)** on all inter-switch trunks, set explicit Root Bridge priority (`4096`) on the core/distribution switch, and enable **Edge + BPDU Guard** on host ports.
   </TabItem>
@@ -204,14 +247,14 @@ Compare how the same L2 data-plane model maps onto vendor-neutral primitives, Li
     bridge fdb show br br0
     ```
 
-    *Kernel note:* Linux `stp_state 1` runs classic `802.1D` STP in-kernel; production Linux switches (Cumulus/SONiC/`mstpd`) run userspace `mstpd` for `802.1w` RSTP/MSTP.
+    *Kernel note:* Linux `stp_state 1` runs classic `802.1D` STP in-kernel; production Linux switches (Cumulus/SONiC/`mstpd`) run userspace `mstpd` for `802.1w` RSTP / **Multiple Spanning Tree Protocol (MSTP, IEEE 802.1s)**.
 
   </TabItem>
   <TabItem label="Cisco IOS-style (Illustrative)">
-    *Platform caveat:* Older Catalyst platforms (e.g., 3560/3750) support ISL and require `switchport trunk encapsulation dot1q` before `switchport mode trunk`. Newer Catalyst 2960/9200/9300 platforms support only 802.1Q and reject or omit that command.
+    *Platform caveat:* Older Catalyst platforms (e.g., 3560/3750) support Cisco's legacy **Inter-Switch Link (ISL)** encapsulation and require `switchport trunk encapsulation dot1q` before `switchport mode trunk`. Newer Catalyst 2960/9200/9300 platforms support only 802.1Q and reject or omit that command.
 
     ```text
-    ! 1. Define VLANs and set Rapid-PVST+ root priority for VLANs 10,20,99
+    ! 1. Define VLANs and set Rapid Per-VLAN Spanning Tree Plus (Rapid-PVST+) root priority for VLANs 10,20,99
     vlan 10
      name USER_LAN
     vlan 20
@@ -241,7 +284,11 @@ Compare how the same L2 data-plane model maps onto vendor-neutral primitives, Li
 
 ---
 
-## 5. Authoritative References
+## 5. Knowledge Check
+
+<KnowledgeCheck title="VLANs, Trunks & STP Engineering Check" questions={m05VlanQuestions} />
+
+## 6. Authoritative References
 
 - **IEEE 802.1Q-2022:** _Bridges and Bridged Networks_ (4-byte VLAN tag format, TPID `0x8100`, VID `1–4094`, ingress filtering).
 - **IEEE 802.1D-2004 / IEEE 802.1w:** _Media Access Control (MAC) Bridges_ & _Rapid Reconfiguration of Spanning Tree_ (BPDU election, 32-bit path costs, Discarding/Learning/Forwarding).

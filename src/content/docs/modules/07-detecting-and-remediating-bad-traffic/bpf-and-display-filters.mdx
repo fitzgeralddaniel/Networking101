@@ -71,26 +71,32 @@ One of the most persistent mistakes in packet analysis is mixing `tcpdump` **cap
 
 ## 2. Side-by-Side Filter Reference (`pcap-filter(7)` vs. `tshark -Y`)
 
-| Goal                     | `tcpdump` / `tshark -f` (BPF)                 | `tshark -Y` / Wireshark Display Filter                            | Critical Pitfall                                                         |
-| :----------------------- | :-------------------------------------------- | :---------------------------------------------------------------- | :----------------------------------------------------------------------- | ------ | -------------------------------------------- |
-| **Boolean operators**    | `and`, `or`, `not`                            | `&&`, `                                                           |                                                                          | `, `!` | Mixing `&&` into `tcpdump` is a syntax error |
-| **Comparison**           | `=` or `==`, `!=`                             | `==`, `!=`, `>=`, `<=`                                            | Display filters require `==` (single `=` is invalid)                     |
-| **Host IP (either dir)** | `host 198.51.100.77`                          | `ip.addr == 198.51.100.77`                                        | Display filter `ip.addr` matches outer _and_ inner ICMP IPs              |
-| **Source CIDR subnet**   | `src net 198.51.100.0/24`                     | `ip.src == 198.51.100.0/24`                                       | `ip.src >= x && ip.src <= y` also works in `tshark`                      |
-| **MAC address**          | `ether dst 02:00:66:00:00:66`                 | `eth.dst == 02:00:66:00:00:66`                                    | BPF uses `ether host/src/dst`, not `eth.addr`                            |
-| **802.1Q + TCP port**    | `vlan and tcp port 22`                        | `vlan.id && tcp.port == 22`                                       | Without `vlan`, BPF reads untagged offsets (`0` matches on trunk!)       |
-| **SYN-only (`0x02`)**    | `tcp[tcpflags] == tcp-syn`                    | `tcp.flags.syn == 1 && tcp.flags.ack == 0`                        | `tcp[tcpflags] & tcp-syn != 0` also matches `SYN, ACK`!                  |
-| **Any RST (`0x04` bit)** | `tcp[tcpflags] & tcp-rst != 0`                | `tcp.flags.reset == 1`                                            | TShark 4.6.4 uses `tcp.flags.reset`, **not** `tcp.flags.rst`             |
-| **Xmas (`FPU = 0x29`)**  | `tcp[tcpflags] == 0x29`                       | `tcp.flags == 0x029`                                              | `FIN(1) + PSH(8) + URG(32) = 41 = 0x29`                                  |
-| **ICMP Port Unreach**    | `icmp[icmptype] == 3 and icmp[icmpcode] == 3` | `icmp.type == 3 && icmp.code == 3`                                | BPF uses `icmptype`/`icmpcode`, not `icmp.type`                          |
-| **ARP duplicates**       | _Not possible in BPF_ (`arp` only)            | `arp.duplicate-address-detected \|\| arp.duplicate-address-frame` | Requires stateful ARP table tracking in Wireshark                        |
-| **L7 DNS / HTTP**        | _Not practical in cBPF_ (`udp port 53`)       | `dns.qry.name contains "exfil"` / `http.authorization`            | Always capture `udp port 53` / `tcp port 8080`, filter L7 in `tshark -Y` |
+| Goal                     | `tcpdump` / `tshark -f` (BPF)                    | `tshark -Y` / Wireshark Display Filter                            | Critical Pitfall                                                                                                          |
+| :----------------------- | :----------------------------------------------- | :---------------------------------------------------------------- | :------------------------------------------------------------------------------------------------------------------------ |
+| **Boolean operators**    | `and`, `or`, `not` (or quoted `&&`, `\|\|`, `!`) | `&&`, `\|\|`, `!`                                                 | Unquoted `&&`/`\|\|` are parsed by `bash`/`zsh`; mixing Wireshark dot-fields (`ip.addr == ...`) into `tcpdump` is invalid |
+| **Comparison**           | `=` or `==`, `!=`                                | `==`, `!=`, `>=`, `<=`                                            | Display filters require `==` (single `=` is invalid)                                                                      |
+| **Host IP (either dir)** | `host 198.51.100.77`                             | `ip.addr == 198.51.100.77`                                        | Display filter `ip.addr` matches outer _and_ inner ICMP IPs                                                               |
+| **Source CIDR subnet**   | `src net 198.51.100.0/24`                        | `ip.src == 198.51.100.0/24`                                       | `ip.src >= x && ip.src <= y` also works in `tshark`                                                                       |
+| **MAC address**          | `ether dst 02:00:66:00:00:66`                    | `eth.dst == 02:00:66:00:00:66`                                    | BPF uses `ether host/src/dst`, not `eth.addr`                                                                             |
+| **802.1Q + TCP port**    | `vlan and tcp port 22`                           | `vlan.id && tcp.port == 22`                                       | Without `vlan`, BPF reads untagged offsets (`0` matches on trunk!)                                                        |
+| **SYN-only (`0x02`)**    | `tcp[tcpflags] == tcp-syn`                       | `tcp.flags.syn == 1 && tcp.flags.ack == 0`                        | `tcp[tcpflags] & tcp-syn != 0` also matches `SYN, ACK`!                                                                   |
+| **Any RST (`0x04` bit)** | `tcp[tcpflags] & tcp-rst != 0`                   | `tcp.flags.reset == 1`                                            | Wireshark / TShark 4.x uses `tcp.flags.reset`, **not** `tcp.flags.rst`                                                    |
+| **Xmas (`FPU = 0x29`)**  | `tcp[tcpflags] == 0x29`                          | `tcp.flags == 0x029`                                              | `FIN(1) + PSH(8) + URG(32) = 41 = 0x29`                                                                                   |
+| **ICMP Port Unreach**    | `icmp[icmptype] == 3 and icmp[icmpcode] == 3`    | `icmp.type == 3 && icmp.code == 3`                                | BPF uses `icmptype`/`icmpcode`, not `icmp.type`                                                                           |
+| **ARP duplicates**       | _Not possible in BPF_ (`arp` only)               | `arp.duplicate-address-detected \|\| arp.duplicate-address-frame` | Requires stateful ARP table tracking in Wireshark                                                                         |
+| **L7 DNS / HTTP**        | _Not practical in cBPF_ (`udp port 53`)          | `dns.qry.name contains "exfil"` / `http.authorization`            | Always capture `udp port 53` / `tcp port 8080`, filter L7 in `tshark -Y`                                                  |
 
 <Aside type="caution" title="Inspect Your BPF Bytecode with tcpdump -d">
   Whenever you are unsure what a `tcpdump` capture filter actually compiles to, pass `-d` to dump
-  the kernel cBPF instructions: ```bash tcpdump -d "vlan 10 and tcp port 22" ``` You will literally
-  see the `0x8100` EtherType check, the +4 index register shift, and the IPv4 protocol/port
-  comparisons.
+  the kernel cBPF instructions:
+
+```bash
+tcpdump -d "vlan 10 and tcp port 22"
+```
+
+You will literally see the `0x8100` EtherType check, the +4 index register shift, and the IPv4
+protocol/port comparisons.
+
 </Aside>
 
 ---

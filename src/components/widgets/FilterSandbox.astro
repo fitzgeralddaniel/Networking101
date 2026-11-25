@@ -32,6 +32,7 @@ const datasetMeta: Array<{ id: DatasetId; label: string; count: number }> = [
     count: samplePacketsJson.datasets.triage.packets.length,
   },
 ];
+const defaultChallenges = SANDBOX_CHALLENGES.filter((ch) => ch.dataset === defaultDataset);
 ---
 
 <section
@@ -47,6 +48,11 @@ const datasetMeta: Array<{ id: DatasetId; label: string; count: number }> = [
         Practice real <code class="n101-mono">tshark -Y</code> display filters and{' '}
         <code class="n101-mono">tcpdump</code> BPF capture filters against course PCAP packet
         traces.
+      </p>
+      <p class="n101-fs-scope-note">
+        Note: This sandbox evaluates <strong>outer packet headers</strong> and parsed fields (while
+        CLI <code class="n101-mono">tshark</code> also dissects inner IP headers quoted inside ICMP
+        error payloads).
       </p>
     </div>
     <div class="n101-fs-mode-toggle" role="group" aria-label="Filter Syntax Mode">
@@ -112,11 +118,11 @@ const datasetMeta: Array<{ id: DatasetId; label: string; count: number }> = [
     <div class="n101-fs-presets" data-fs-presets></div>
   </div>
 
-  <details class="n101-fs-challenges" open>
+  <details class="n101-fs-challenges">
     <summary class="n101-fs-challenges-summary">
       <span>Guided Triage Challenges (Tier 1–3)</span>
       <span class="n101-badge n101-mono" data-fs-solved-badge>
-        0 / {SANDBOX_CHALLENGES.length} solved
+        0 / {defaultChallenges.length} solved
       </span>
     </summary>
     <div class="n101-fs-challenge-body">
@@ -125,7 +131,7 @@ const datasetMeta: Array<{ id: DatasetId; label: string; count: number }> = [
           <span>Challenge:</span>
           <select class="n101-fs-select" data-fs-challenge-select>
             <option value="">-- Free exploration mode --</option>
-            {SANDBOX_CHALLENGES.map((ch) => (
+            {defaultChallenges.map((ch) => (
               <option value={ch.id}>
                 [Tier {ch.tier} · {ch.mode.toUpperCase()} · {ch.dataset}]{' '}
                 {ch.title.replace(/^Tier \d:\s*/, '')}
@@ -134,6 +140,10 @@ const datasetMeta: Array<{ id: DatasetId; label: string; count: number }> = [
           </select>
         </label>
         <div class="n101-fs-challenge-btns">
+          <label class="n101-fs-check">
+            <input type="checkbox" data-fs-show-all-challenges />
+            <span>Show all module challenges</span>
+          </label>
           <button type="button" class="n101-btn" data-fs-hint-btn disabled>
             Show Hint
           </button>
@@ -236,30 +246,94 @@ const datasetMeta: Array<{ id: DatasetId; label: string; count: number }> = [
     { pcap: string; packets: SamplePacket[] }
   >;
 
-  const PRESETS: Record<FilterMode, Array<{ label: string; expr: string }>> = {
-    display: [
-      { label: 'dns', expr: 'dns' },
-      { label: 'http', expr: 'http' },
-      { label: 'tls', expr: 'tls' },
-      { label: 'SYN only', expr: 'tcp.flags.syn == 1 && tcp.flags.ack == 0' },
-      { label: 'RST', expr: 'tcp.flags.reset == 1' },
-      { label: 'Xmas (0x029)', expr: 'tcp.flags == 0x029' },
-      { label: 'ICMP Unreach', expr: 'icmp.type == 3 && icmp.code == 3' },
-      { label: 'DNS tunnel', expr: 'dns.qry.name contains "tunnel.example.net"' },
-      { label: 'ARP Reply', expr: 'arp.opcode == 2' },
-    ],
-    bpf: [
-      { label: 'tcp', expr: 'tcp' },
-      { label: 'udp', expr: 'udp' },
-      { label: 'arp', expr: 'arp' },
-      { label: 'icmp', expr: 'icmp' },
-      { label: 'tcp port 443', expr: 'tcp port 443' },
-      { label: 'udp port 53', expr: 'udp port 53' },
-      { label: 'net 10.10.10.0/24', expr: 'net 10.10.10.0/24' },
-      { label: 'BPF RST', expr: 'tcp[tcpflags] & tcp-rst != 0' },
-      { label: 'BPF Xmas', expr: 'tcp[tcpflags] == (tcp-fin|tcp-push|tcp-urg)' },
-      { label: 'host 198.51.100.77', expr: 'host 198.51.100.77' },
-    ],
+  const PRESETS: Record<DatasetId, Record<FilterMode, Array<{ label: string; expr: string }>>> = {
+    baseline: {
+      display: [
+        { label: 'dns', expr: 'dns' },
+        { label: 'http', expr: 'http' },
+        { label: 'tls', expr: 'tls' },
+        { label: 'arp', expr: 'arp' },
+        { label: 'icmp', expr: 'icmp' },
+        { label: 'NXDOMAIN (rcode 3)', expr: 'dns.flags.rcode == 3' },
+        {
+          label: 'TLS SNI cdn.example.net',
+          expr: 'tls.handshake.extensions_server_name == "cdn.example.net"',
+        },
+        { label: 'SYN only', expr: 'tcp.flags.syn == 1 && tcp.flags.ack == 0' },
+        { label: 'ip.addr == 10.10.10.11', expr: 'ip.addr == 10.10.10.11' },
+      ],
+      bpf: [
+        { label: 'tcp', expr: 'tcp' },
+        { label: 'udp', expr: 'udp' },
+        { label: 'arp', expr: 'arp' },
+        { label: 'icmp', expr: 'icmp' },
+        { label: 'tcp port 443', expr: 'tcp port 443' },
+        { label: 'udp port 53', expr: 'udp port 53' },
+        { label: 'net 10.10.10.0/24', expr: 'net 10.10.10.0/24' },
+        { label: 'host 10.10.10.11', expr: 'host 10.10.10.11' },
+      ],
+    },
+    'port-scans': {
+      display: [
+        { label: 'SYN only', expr: 'tcp.flags.syn == 1 && tcp.flags.ack == 0' },
+        { label: 'RST', expr: 'tcp.flags.reset == 1' },
+        { label: 'Xmas (0x029)', expr: 'tcp.flags == 0x029' },
+        { label: 'FIN scan (0x001)', expr: 'tcp.flags == 0x001' },
+        { label: 'ICMP Unreach', expr: 'icmp.type == 3 && icmp.code == 3' },
+        { label: 'Scanner IP', expr: 'ip.src == 203.0.113.45' },
+      ],
+      bpf: [
+        { label: 'tcp', expr: 'tcp' },
+        { label: 'udp', expr: 'udp' },
+        { label: 'icmp', expr: 'icmp' },
+        { label: 'BPF RST', expr: 'tcp[tcpflags] & tcp-rst != 0' },
+        { label: 'BPF Xmas', expr: 'tcp[tcpflags] == (tcp-fin|tcp-push|tcp-urg)' },
+        { label: 'BPF ICMP Unreach', expr: 'icmp[icmptype] == 3 && icmp[icmpcode] == 3' },
+        { label: 'host 203.0.113.45', expr: 'host 203.0.113.45' },
+        { label: 'host 10.10.10.66', expr: 'host 10.10.10.66' },
+      ],
+    },
+    'dns-beacon': {
+      display: [
+        { label: 'dns', expr: 'dns' },
+        { label: 'DNS TXT (qtype 16)', expr: 'dns.qry.type == 16' },
+        { label: 'DNS tunnel', expr: 'dns.qry.name contains "tunnel.example.net"' },
+        { label: 'http', expr: 'http' },
+        { label: 'http.authorization', expr: 'http.authorization' },
+        { label: 'HTTP /beacon', expr: 'http.request.uri contains "/beacon"' },
+        { label: 'TLS SNI', expr: 'tls.handshake.extensions_server_name == "www.example.com"' },
+        { label: 'C2 IP', expr: 'ip.addr == 198.51.100.77' },
+      ],
+      bpf: [
+        { label: 'udp port 53', expr: 'udp port 53' },
+        { label: 'tcp port 8080', expr: 'tcp port 8080' },
+        { label: 'tcp port 8443', expr: 'tcp port 8443' },
+        { label: 'host 198.51.100.77', expr: 'host 198.51.100.77' },
+        { label: 'host 10.10.10.66', expr: 'host 10.10.10.66' },
+        { label: 'net 10.10.10.0/24', expr: 'net 10.10.10.0/24' },
+      ],
+    },
+    triage: {
+      display: [
+        { label: 'ARP Reply', expr: 'arp.opcode == 2' },
+        { label: 'Rogue MAC', expr: 'eth.src == 02:00:66:00:00:66' },
+        { label: 'Xmas (0x029)', expr: 'tcp.flags == 0x029' },
+        { label: 'DNS exfil', expr: 'dns.qry.name contains "exfil.example.net"' },
+        { label: 'DNS TXT (qtype 16)', expr: 'dns.qry.type == 16' },
+        { label: 'HTTP /checkin', expr: 'http.request.uri contains "/checkin"' },
+        { label: 'Rogue host', expr: 'ip.addr == 10.10.10.66' },
+        { label: 'C2 IP', expr: 'ip.addr == 198.51.100.77' },
+      ],
+      bpf: [
+        { label: 'arp', expr: 'arp' },
+        { label: 'udp port 53', expr: 'udp port 53' },
+        { label: 'BPF Xmas', expr: 'tcp[tcpflags] == (tcp-fin|tcp-push|tcp-urg)' },
+        { label: 'host 10.10.10.66', expr: 'host 10.10.10.66' },
+        { label: 'host 198.51.100.77', expr: 'host 198.51.100.77' },
+        { label: 'ether host rogue', expr: 'ether host 02:00:66:00:00:66' },
+        { label: 'net 198.51.100.0/24', expr: 'net 198.51.100.0/24' },
+      ],
+    },
   };
 
   function isDatasetId(val: string | undefined): val is DatasetId {
@@ -302,12 +376,14 @@ const datasetMeta: Array<{ id: DatasetId; label: string; count: number }> = [
     if (root.dataset.initialized === 'true') return;
     root.dataset.initialized = 'true';
 
-    const defaultDs = root.dataset.defaultDataset;
-    let activeDataset: DatasetId = isDatasetId(defaultDs) ? defaultDs : 'baseline';
+    const defaultDsRaw = root.dataset.defaultDataset;
+    const defaultDatasetId: DatasetId = isDatasetId(defaultDsRaw) ? defaultDsRaw : 'baseline';
+    let activeDataset: DatasetId = defaultDatasetId;
     let activeMode: FilterMode = 'display';
     let selectedFrame: number | null = null;
     let activeChallengeId: string = '';
     const solvedIds = new Set<string>();
+    const revealedIds = new Set<string>();
 
     const modeBtns = Array.from(root.querySelectorAll<HTMLButtonElement>('[data-fs-mode]'));
     const datasetBtns = Array.from(root.querySelectorAll<HTMLButtonElement>('[data-fs-dataset]'));
@@ -323,6 +399,9 @@ const datasetMeta: Array<{ id: DatasetId; label: string; count: number }> = [
     const tbodyEl = root.querySelector<HTMLTableSectionElement>('[data-fs-tbody]');
 
     const challengeSelect = root.querySelector<HTMLSelectElement>('[data-fs-challenge-select]');
+    const showAllChallengesEl = root.querySelector<HTMLInputElement>(
+      '[data-fs-show-all-challenges]',
+    );
     const hintBtn = root.querySelector<HTMLButtonElement>('[data-fs-hint-btn]');
     const solutionBtn = root.querySelector<HTMLButtonElement>('[data-fs-solution-btn]');
     const solvedBadge = root.querySelector<HTMLElement>('[data-fs-solved-badge]');
@@ -338,10 +417,37 @@ const datasetMeta: Array<{ id: DatasetId; label: string; count: number }> = [
     const drawerGrid = root.querySelector<HTMLElement>('[data-fs-drawer-grid]');
     const drawerField = (k: string) => root.querySelector<HTMLElement>(`[data-fs-d="${k}"]`);
 
+    const getVisibleChallenges = () =>
+      showAllChallengesEl?.checked
+        ? SANDBOX_CHALLENGES
+        : SANDBOX_CHALLENGES.filter((ch) => ch.dataset === defaultDatasetId);
+
+    const renderChallengeOptions = () => {
+      if (!challengeSelect) return;
+      const visible = getVisibleChallenges();
+      if (activeChallengeId && !visible.some((c) => c.id === activeChallengeId)) {
+        activeChallengeId = '';
+        if (chHintEl) chHintEl.hidden = true;
+      }
+      challengeSelect.replaceChildren();
+      const emptyOpt = document.createElement('option');
+      emptyOpt.value = '';
+      emptyOpt.textContent = '-- Free exploration mode --';
+      challengeSelect.appendChild(emptyOpt);
+
+      visible.forEach((ch) => {
+        const opt = document.createElement('option');
+        opt.value = ch.id;
+        opt.textContent = `[Tier ${ch.tier} · ${ch.mode.toUpperCase()} · ${ch.dataset}] ${ch.title.replace(/^Tier \d:\s*/, '')}`;
+        challengeSelect.appendChild(opt);
+      });
+      challengeSelect.value = activeChallengeId;
+    };
+
     const renderPresets = () => {
       if (!presetsEl) return;
       presetsEl.replaceChildren();
-      PRESETS[activeMode].forEach((preset) => {
+      PRESETS[activeDataset][activeMode].forEach((preset) => {
         const btn = document.createElement('button');
         btn.type = 'button';
         btn.className = 'n101-btn n101-mono n101-fs-preset-btn';
@@ -410,9 +516,20 @@ const datasetMeta: Array<{ id: DatasetId; label: string; count: number }> = [
       if (l7El) {
         const parts: string[] = [];
         if (pkt.dnsQuery) parts.push(`dns.qry.name="${pkt.dnsQuery}"`);
+        if (pkt.dnsQtype !== null && pkt.dnsQtype !== undefined) {
+          parts.push(`dns.qry.type=${pkt.dnsQtype}`);
+        }
+        if (pkt.dnsRcode !== null && pkt.dnsRcode !== undefined) {
+          parts.push(`dns.flags.rcode=${pkt.dnsRcode}`);
+        }
+        if (pkt.dnsIsResponse !== null && pkt.dnsIsResponse !== undefined) {
+          parts.push(`dns.flags.response=${pkt.dnsIsResponse ? 1 : 0}`);
+        }
         if (pkt.httpMethod) parts.push(`http.request.method="${pkt.httpMethod}"`);
         if (pkt.httpUri) parts.push(`http.request.uri="${pkt.httpUri}"`);
+        if (pkt.httpAuth) parts.push(`http.authorization="${pkt.httpAuth}"`);
         if (pkt.tlsHandshakeType !== null) parts.push(`tls.handshake.type=${pkt.tlsHandshakeType}`);
+        if (pkt.tlsSni) parts.push(`tls.handshake.extensions_server_name="${pkt.tlsSni}"`);
         l7El.textContent = parts.length > 0 ? parts.join(' | ') : 'No parsed L7 fields';
       }
     };
@@ -422,7 +539,12 @@ const datasetMeta: Array<{ id: DatasetId; label: string; count: number }> = [
       valid: boolean,
       exprTrimmed: string,
     ) => {
-      const ch = SANDBOX_CHALLENGES.find((c) => c.id === activeChallengeId);
+      const visibleChallenges = getVisibleChallenges();
+      const ch = visibleChallenges.find((c) => c.id === activeChallengeId);
+      const visibleSolvedCount = visibleChallenges.filter((c) => solvedIds.has(c.id)).length;
+      if (solvedBadge) {
+        solvedBadge.textContent = `${visibleSolvedCount} / ${visibleChallenges.length} solved`;
+      }
       if (!ch || !challengeCard) {
         if (challengeCard) challengeCard.hidden = true;
         if (hintBtn) hintBtn.disabled = true;
@@ -448,9 +570,14 @@ const datasetMeta: Array<{ id: DatasetId; label: string; count: number }> = [
       if (chStatusEl) {
         chStatusEl.classList.remove('is-ok', 'is-warn');
         if (exactMatch) {
-          solvedIds.add(ch.id);
-          chStatusEl.textContent = `Solved! (${ch.expectedCount} exact frames)`;
-          chStatusEl.classList.add('is-ok');
+          if (revealedIds.has(ch.id) && !solvedIds.has(ch.id)) {
+            chStatusEl.textContent = 'Solution revealed (not counted as solved)';
+            chStatusEl.classList.add('is-warn');
+          } else {
+            solvedIds.add(ch.id);
+            chStatusEl.textContent = `Solved! (${ch.expectedCount} exact frames)`;
+            chStatusEl.classList.add('is-ok');
+          }
         } else if (activeDataset !== ch.dataset || activeMode !== ch.mode) {
           chStatusEl.textContent = `Switch to ${ch.dataset} + ${ch.mode.toUpperCase()}`;
           chStatusEl.classList.add('is-warn');
@@ -459,7 +586,8 @@ const datasetMeta: Array<{ id: DatasetId; label: string; count: number }> = [
         }
       }
       if (solvedBadge) {
-        solvedBadge.textContent = `${solvedIds.size} / ${SANDBOX_CHALLENGES.length} solved`;
+        const updatedSolved = visibleChallenges.filter((c) => solvedIds.has(c.id)).length;
+        solvedBadge.textContent = `${updatedSolved} / ${visibleChallenges.length} solved`;
       }
     };
 
@@ -513,6 +641,7 @@ const datasetMeta: Array<{ id: DatasetId; label: string; count: number }> = [
           const isMatched = res.valid && matchedSet.has(pkt.frame);
           const tr = document.createElement('tr');
           tr.className = 'n101-fs-row';
+          tr.dataset.frame = String(pkt.frame);
           if (isMatched && expr.trim().length > 0) tr.classList.add('is-matched');
           if (!isMatched && expr.trim().length > 0) tr.classList.add('is-dim');
           if (pkt.frame === selectedFrame) tr.classList.add('is-selected');
@@ -549,7 +678,14 @@ const datasetMeta: Array<{ id: DatasetId; label: string; count: number }> = [
 
           const selectRow = () => {
             selectedFrame = pkt.frame;
-            renderAll();
+            if (tbodyEl) {
+              tbodyEl.querySelectorAll<HTMLTableRowElement>('tr.n101-fs-row').forEach((row) => {
+                const isSel = Number(row.dataset.frame) === selectedFrame;
+                row.classList.toggle('is-selected', isSel);
+                row.setAttribute('aria-selected', String(isSel));
+              });
+            }
+            renderInspector(packets);
           };
           tr.addEventListener('click', selectRow);
           tr.addEventListener('keydown', (e) => {
@@ -580,6 +716,7 @@ const datasetMeta: Array<{ id: DatasetId; label: string; count: number }> = [
       datasetBtns.forEach((b) =>
         b.setAttribute('aria-pressed', String(b.dataset.fsDataset === ds)),
       );
+      renderPresets();
       renderAll();
     };
 
@@ -627,6 +764,11 @@ const datasetMeta: Array<{ id: DatasetId; label: string; count: number }> = [
       renderAll();
     });
 
+    showAllChallengesEl?.addEventListener('change', () => {
+      renderChallengeOptions();
+      renderAll();
+    });
+
     hintBtn?.addEventListener('click', () => {
       if (chHintEl) chHintEl.hidden = !chHintEl.hidden;
     });
@@ -634,6 +776,7 @@ const datasetMeta: Array<{ id: DatasetId; label: string; count: number }> = [
     solutionBtn?.addEventListener('click', () => {
       const ch = SANDBOX_CHALLENGES.find((c) => c.id === activeChallengeId);
       if (ch && inputEl) {
+        revealedIds.add(ch.id);
         setDataset(ch.dataset);
         setMode(ch.mode);
         inputEl.value = ch.sampleSolution;
@@ -641,6 +784,7 @@ const datasetMeta: Array<{ id: DatasetId; label: string; count: number }> = [
       }
     });
 
+    renderChallengeOptions();
     renderPresets();
     renderAll();
   });
@@ -659,6 +803,12 @@ const datasetMeta: Array<{ id: DatasetId; label: string; count: number }> = [
   .n101-fs-sub {
     margin: 0.25rem 0 0;
     font-size: 0.9rem;
+    color: var(--n101-muted);
+  }
+
+  .n101-fs-scope-note {
+    margin: 0.35rem 0 0;
+    font-size: 0.8rem;
     color: var(--n101-muted);
   }
 
@@ -828,7 +978,9 @@ const datasetMeta: Array<{ id: DatasetId; label: string; count: number }> = [
 
   .n101-fs-challenge-btns {
     display: flex;
-    gap: 0.35rem;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.45rem;
   }
 
   .n101-fs-challenge-card {

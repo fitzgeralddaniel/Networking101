@@ -63,9 +63,14 @@ def extract_tshark_packets(pcap_path: Path, dataset_id: str, limit: int = 120) -
         "icmp.code",
         "arp.opcode",
         "dns.qry.name",
+        "dns.qry.type",
+        "dns.flags.rcode",
+        "dns.flags.response",
         "http.request.method",
         "http.request.uri",
+        "http.authorization",
         "tls.handshake.type",
+        "tls.handshake.extensions_server_name",
         "_ws.col.Info",
     ]
     cmd = [
@@ -139,9 +144,16 @@ def extract_tshark_packets(pcap_path: Path, dataset_id: str, limit: int = 120) -
                 "icmpCode": to_int(row["icmp.code"]),
                 "arpOpcode": to_int(row["arp.opcode"]),
                 "dnsQuery": row["dns.qry.name"] or None,
+                "dnsQtype": to_int(row["dns.qry.type"]),
+                "dnsRcode": to_int(row["dns.flags.rcode"]),
+                "dnsIsResponse": to_bool(row["dns.flags.response"])
+                if row["dns.flags.response"].strip()
+                else None,
                 "httpMethod": row["http.request.method"] or None,
                 "httpUri": row["http.request.uri"] or None,
+                "httpAuth": row["http.authorization"] or None,
                 "tlsHandshakeType": to_int(row["tls.handshake.type"]),
+                "tlsSni": row["tls.handshake.extensions_server_name"] or None,
                 "info": row["_ws.col.Info"],
             }
         )

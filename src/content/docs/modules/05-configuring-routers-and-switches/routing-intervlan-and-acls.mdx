@@ -11,25 +11,25 @@ import KnowledgeCheck from '../../../../components/KnowledgeCheck.astro';
 export const m05Questions = [
   {
     prompt:
-      'A workstation in VLAN 10 (10.10.10.11, MAC 02:00:10:00:00:11) sends a TCP SYN to a web server in VLAN 20 (10.10.20.20, MAC 02:00:20:00:00:20) via a Router-on-a-Stick. On the egress VLAN 20 trunk leg, which fields change relative to the ingress VLAN 10 frame?',
+      'A workstation in VLAN 30 (10.30.30.15, MAC 02:00:30:00:00:15) sends a TCP SYN to an application server in VLAN 40 (10.30.40.50, MAC 02:00:40:00:00:50) via a Router-on-a-Stick. On the egress VLAN 40 trunk leg, which fields change relative to the ingress VLAN 30 frame?',
     options: [
       'Only ip.src and ip.dst change; MACs stay identical end-to-end.',
       'eth.src, eth.dst, vlan.id, ip.ttl (decremented by 1), and the IPv4 header checksum change; ip.src, ip.dst, and TCP ports/seq stay identical.',
-      'Only vlan.id changes from 10 to 20; TTL only decrements across WAN links.',
-      'eth.dst changes to 02:00:20:00:00:20, but eth.src remains 02:00:10:00:00:11.',
+      'Only vlan.id changes from 30 to 40; TTL only decrements across WAN links.',
+      'eth.dst changes to 02:00:40:00:00:50, but eth.src remains 02:00:30:00:00:15.',
     ],
     correctIndex: 1,
     explanation:
-      'Every Layer 3 router strips the incoming L2 header, decrements IPv4 TTL by 1 (recomputing ip.checksum per RFC 1812), performs an LPM lookup + ARP resolution on VLAN 20, and constructs a brand-new Ethernet + 802.1Q header with eth.src = router VLAN 20 MAC, eth.dst = server MAC, and vlan.id = 20. Absent NAT, L3 IPs and L4 ports/SEQ/ACK do not change.',
+      'Every Layer 3 router strips the incoming L2 header, decrements IPv4 TTL by 1 (recomputing ip.checksum per RFC 1812), performs an LPM lookup + ARP resolution on VLAN 40, and constructs a brand-new Ethernet + 802.1Q header with eth.src = router VLAN 40 MAC, eth.dst = server MAC, and vlan.id = 40. Absent NAT, L3 IPs and L4 ports/SEQ/ACK do not change.',
   },
   {
     prompt:
-      'An IPv4 router holds routes for 10.10.0.0/16 (metric 10), 10.10.20.0/24 (metric 100), and 0.0.0.0/0 (metric 1). A packet arrives destined for 10.10.20.20. Which route is selected?',
+      'An IPv4 router holds routes for 10.30.0.0/16 (metric 10), 10.30.40.0/24 (metric 100), and 0.0.0.0/0 (metric 1). A packet arrives destined for 10.30.40.50. Which route is selected?',
     options: [
       '0.0.0.0/0 because it has the lowest metric (1).',
-      '10.10.0.0/16 because it has a lower metric than 10.10.20.0/24.',
-      '10.10.20.0/24 because Longest Prefix Match (/24 > /16 > /0) always takes precedence before metric or administrative distance.',
-      'Both 10.10.0.0/16 and 10.10.20.0/24 via Equal-Cost Multi-Path (ECMP).',
+      '10.30.0.0/16 because it has a lower metric than 10.30.40.0/24.',
+      '10.30.40.0/24 because Longest Prefix Match (/24 > /16 > /0) always takes precedence before metric or administrative distance.',
+      'Both 10.30.0.0/16 and 10.30.40.0/24 via Equal-Cost Multi-Path (ECMP).',
     ],
     correctIndex: 2,
     explanation:
@@ -37,29 +37,29 @@ export const m05Questions = [
   },
   {
     prompt:
-      'What Cisco IOS wildcard mask matches the subnet 10.10.99.0/24, and why do Linux nftables rules look different?',
+      'What Cisco IOS wildcard mask matches the subnet 10.30.50.0/24, and why do Linux nftables rules look different?',
     options: [
       '255.255.255.0; nftables uses hexadecimal masks.',
-      '0.0.0.255 (bitwise inverse of 255.255.255.0, where 0 = must match and 1 = ignore); nftables accepts standard CIDR prefix notation (10.10.99.0/24).',
+      '0.0.0.255 (bitwise inverse of 255.255.255.0, where 0 = must match and 1 = ignore); nftables accepts standard CIDR prefix notation (10.30.50.0/24).',
       '0.0.0.254; nftables requires a /31 mask.',
       '255.255.255.255; nftables ignores subnet masks.',
     ],
     correctIndex: 1,
     explanation:
-      'IOS ACL wildcard masks invert the subnet mask (~0xffffff00 & 0xffffffff = 0.0.0.255): 0 bits must match, 1 bits are "don’t care". Linux nftables natively accepts standard CIDR notation such as 10.10.99.0/24.',
+      'IOS ACL wildcard masks invert the subnet mask (~0xffffff00 & 0xffffffff = 0.0.0.255): 0 bits must match, 1 bits are "don’t care". Linux nftables natively accepts standard CIDR notation such as 10.30.50.0/24.',
   },
   {
     prompt:
-      'In a span capture taken on a switch trunk carrying VLANs 10, 20, and 99, Wireshark marks the post-router copy of a routed TCP packet as "[TCP Retransmission]". Why does that happen?',
+      'In a Switch Port Analyzer (SPAN) capture taken on a switch trunk carrying VLANs 30, 40, and 50, Wireshark marks the post-router copy of a routed TCP packet as "[TCP Retransmission]". Why does that happen?',
     options: [
       'The router experienced bufferbloat and retransmitted the segment.',
-      'Both the pre-router (VLAN 10, TTL=64) and post-router (VLAN 20, TTL=63) frames appear in the same capture with identical 4-tuple, SEQ/ACK, and IP ID, fooling Wireshark’s single-vantage heuristic.',
+      'Both the pre-router (VLAN 30, TTL=64) and post-router (VLAN 40, TTL=63) frames appear in the same capture with identical 4-tuple, SEQ/ACK, and IP ID, fooling Wireshark’s single-vantage heuristic.',
       '802.1Q tagging duplicates every TCP segment on the wire.',
       'The switch CAM table failed and flooded the frame.',
     ],
     correctIndex: 1,
     explanation:
-      'Because a trunk capture observes both the ingress leg to the router and the egress leg from the router in one PCAP, Wireshark sees the same (src_ip, dst_ip, sport, dport, seq) twice 0.5 ms apart and labels the second copy a retransmission—even though TTL dropped from 64 to 63 and the MACs/VLAN changed.',
+      'Because a trunk capture observes both the ingress leg to the router and the egress leg from the router in one PCAP, Wireshark sees the same (src_ip, dst_ip, sport, dport, seq) twice ~0.5 ms apart and labels the second copy a retransmission—even though TTL dropped from 64 to 63 and the MACs/VLAN changed.',
   },
 ];
 
@@ -67,46 +67,46 @@ export const m05Questions = [
 
 While a switch forwards within a single VLAN using exact 48-bit MAC matches, a router forwards **between** IP subnets using **Longest Prefix Match (LPM)** over its Forwarding Information Base (FIB):
 
-- **RIB vs. FIB:** The Routing Information Base (RIB) collects candidate routes from connected interfaces, static routes, and dynamic protocols (OSPF/BGP), breaking ties for the _same_ prefix by **Administrative Distance** (trustworthiness of the source) and **Metric** (cost). The best route per prefix is compiled into the hardware/kernel **FIB** (radix trie / TCAM).
+- **RIB vs. FIB:** The Routing Information Base (RIB) collects candidate routes from connected interfaces, static routes, and dynamic protocols (OSPF/BGP), breaking ties for the _same_ prefix by **Administrative Distance** (trustworthiness of the source) and **Metric** (cost). The best route per prefix is compiled into the hardware/kernel **FIB** (radix trie / **Ternary Content-Addressable Memory (TCAM)**).
 - **LPM Rule:** For destination IP `d`, match the route whose prefix `(p, len)` satisfies `(d & mask(len)) == p` with the **largest `len`**. Thus `/32` beats `/24` beats `/16` beats `/0` regardless of metric.
 
 Two physical topologies implement inter-VLAN routing:
 
-1. **Router-on-a-Stick (RoaS):** A single physical trunk link connects a switch to an external router carrying **802.1Q subinterfaces** (`eth0.10`, `eth0.20`, `eth0.99` or `Gi0/0.10`, `Gi0/0.20`, `Gi0/0.99`). Hairpinning traffic in and out of the same physical wire halves available full-duplex trunk bandwidth for cross-VLAN flows, which makes it ideal for **seeing both legs in a single trunk capture**.
-2. **Layer 3 Switch with SVIs (Switched Virtual Interfaces):** A multilayer switch embeds the routing engine directly on its ASIC, terminating each VLAN on a virtual L3 interface (`interface Vlan10`, `Vlan20`, `Vlan99` in IOS, or `br0.10`, `br0.20`, `br0.99` on a Linux VLAN bridge) and forwarding at wire speed without hairpinning over an external cable.
+1. **Router-on-a-Stick (RoaS):** A single physical trunk link connects a switch to an external router carrying **802.1Q subinterfaces** (`eth0.30`, `eth0.40`, `eth0.50` or `Gi0/0.30`, `Gi0/0.40`, `Gi0/0.50`). Hairpinning traffic in and out of the same physical wire halves available full-duplex trunk bandwidth for cross-VLAN flows, which makes it ideal for **seeing both legs in a single Switch Port Analyzer (SPAN) trunk capture**.
+2. **Layer 3 Switch with SVIs (Switched Virtual Interfaces):** A multilayer switch embeds the routing engine directly on its ASIC, terminating each VLAN on a virtual L3 interface (`interface Vlan30`, `Vlan40`, `Vlan50` in IOS, or `br0.30`, `br0.40`, `br0.50` on a Linux VLAN bridge) and forwarding at wire speed without hairpinning over an external cable.
 
 ---
 
 ## 2. Anatomy of an Inter-VLAN Hop on the Wire
 
-CS learners frequently assume either that MAC addresses travel end-to-end or that routers modify IP addresses. Neither is true (outside NAT). Trace a single TCP `SYN` from `ws1` (`10.10.10.11`, VLAN 10) to `srv_web` (`10.10.20.20`, VLAN 20):
+CS learners frequently assume either that MAC addresses travel end-to-end or that routers modify IP addresses. Neither is true (outside NAT). Trace an illustrative TCP `SYN` from `eng1` (`10.30.30.15`, VLAN 30) to `api_srv` (`10.30.40.50`, VLAN 40):
 
 <div class="n101-diagram" role="img" aria-label="Inter-VLAN hop showing L2 MAC rewrite, 802.1Q VID rewrite, and IPv4 TTL decrement from 64 to 63">
   <svg viewBox="0 0 860 250" xmlns="http://www.w3.org/2000/svg" font-family="var(--sl-font-mono)">
     <text x="430" y="24" text-anchor="middle" fill="var(--n101-text)" font-size="14" font-weight="700">
-      Inter-VLAN Hop Transformation: Pre-Router (VLAN 10) vs. Post-Router (VLAN 20)
+      Inter-VLAN Hop Transformation: Pre-Router (VLAN 30) vs. Post-Router (VLAN 40)
     </text>
 
-    {/* Host ws1 */}
+    {/* Host eng1 */}
     <rect x="20" y="56" width="175" height="90" rx="6" fill="var(--n101-surface-alt)" stroke="var(--n101-border)" />
-    <text x="107" y="80" text-anchor="middle" fill="var(--n101-text)" font-size="12" font-weight="700">ws1 (VLAN 10)</text>
-    <text x="107" y="100" text-anchor="middle" fill="var(--n101-muted)" font-size="11">IP: 10.10.10.11</text>
-    <text x="107" y="118" text-anchor="middle" fill="var(--n101-muted)" font-size="10">MAC: 02:00:10:00:00:11</text>
-    <text x="107" y="135" text-anchor="middle" fill="var(--n101-muted)" font-size="10">GW: 10.10.10.1</text>
+    <text x="107" y="80" text-anchor="middle" fill="var(--n101-text)" font-size="12" font-weight="700">eng1 (VLAN 30)</text>
+    <text x="107" y="100" text-anchor="middle" fill="var(--n101-muted)" font-size="11">IP: 10.30.30.15</text>
+    <text x="107" y="118" text-anchor="middle" fill="var(--n101-muted)" font-size="10">MAC: 02:00:30:00:00:15</text>
+    <text x="107" y="135" text-anchor="middle" fill="var(--n101-muted)" font-size="10">GW: 10.30.30.1</text>
 
     {/* Router */}
     <rect x="330" y="48" width="200" height="108" rx="6" fill="var(--n101-accent-low)" stroke="var(--n101-accent)" stroke-width="2" />
     <text x="430" y="72" text-anchor="middle" fill="var(--n101-accent-high)" font-size="13" font-weight="700">L3 Router (Trunk)</text>
-    <text x="430" y="94" text-anchor="middle" fill="var(--n101-text)" font-size="10">v10: 10.10.10.1 (02:00:10..01)</text>
-    <text x="430" y="112" text-anchor="middle" fill="var(--n101-text)" font-size="10">v20: 10.10.20.1 (02:00:20..01)</text>
+    <text x="430" y="94" text-anchor="middle" fill="var(--n101-text)" font-size="10">v30: 10.30.30.1 (02:00:30..01)</text>
+    <text x="430" y="112" text-anchor="middle" fill="var(--n101-text)" font-size="10">v40: 10.30.40.1 (02:00:40..01)</text>
     <text x="430" y="130" text-anchor="middle" fill="var(--n101-warn)" font-size="10">LPM -&gt; TTL-- -&gt; Csum -&gt; Rewrite L2</text>
 
-    {/* Server srv_web */}
+    {/* Server api_srv */}
     <rect x="665" y="56" width="175" height="90" rx="6" fill="var(--n101-surface-alt)" stroke="var(--n101-border)" />
-    <text x="752" y="80" text-anchor="middle" fill="var(--n101-text)" font-size="12" font-weight="700">srv_web (VLAN 20)</text>
-    <text x="752" y="100" text-anchor="middle" fill="var(--n101-muted)" font-size="11">IP: 10.10.20.20</text>
-    <text x="752" y="118" text-anchor="middle" fill="var(--n101-muted)" font-size="10">MAC: 02:00:20:00:00:20</text>
-    <text x="752" y="135" text-anchor="middle" fill="var(--n101-muted)" font-size="10">GW: 10.10.20.1</text>
+    <text x="752" y="80" text-anchor="middle" fill="var(--n101-text)" font-size="12" font-weight="700">api_srv (VLAN 40)</text>
+    <text x="752" y="100" text-anchor="middle" fill="var(--n101-muted)" font-size="11">IP: 10.30.40.50</text>
+    <text x="752" y="118" text-anchor="middle" fill="var(--n101-muted)" font-size="10">MAC: 02:00:40:00:00:50</text>
+    <text x="752" y="135" text-anchor="middle" fill="var(--n101-muted)" font-size="10">GW: 10.30.40.1</text>
 
     {/* Arrows */}
     <line x1="195" y1="100" x2="325" y2="100" stroke="var(--n101-accent)" stroke-width="2" />
@@ -117,24 +117,24 @@ CS learners frequently assume either that MAC addresses travel end-to-end or tha
     {/* Pre/Post Frame Boxes */}
     <rect x="20" y="168" width="380" height="68" rx="5" fill="var(--n101-surface-alt)" stroke="var(--n101-accent)" />
     <text x="210" y="187" text-anchor="middle" fill="var(--n101-accent-high)" font-size="11" font-weight="700">
-      Leg 1 (Pre-Router): VLAN 10 | TTL = 64
+      Leg 1 (Pre-Router): VLAN 30 | TTL = 64
     </text>
     <text x="210" y="205" text-anchor="middle" fill="var(--n101-text)" font-size="10">
-      eth: 02:00:10:00:00:11 -&gt; 02:00:10:00:00:01
+      eth: 02:00:30:00:00:15 -&gt; 02:00:30:00:00:01
     </text>
     <text x="210" y="222" text-anchor="middle" fill="var(--n101-muted)" font-size="10">
-      ip: 10.10.10.11 -&gt; 10.10.20.20 | TCP 54010 -&gt; 80 [SYN]
+      ip: 10.30.30.15 -&gt; 10.30.40.50 | TCP 51200 -&gt; 443 [SYN]
     </text>
 
     <rect x="460" y="168" width="380" height="68" rx="5" fill="var(--n101-surface-alt)" stroke="var(--n101-ok)" />
     <text x="650" y="187" text-anchor="middle" fill="var(--n101-ok)" font-size="11" font-weight="700">
-      Leg 2 (Post-Router): VLAN 20 | TTL = 63
+      Leg 2 (Post-Router): VLAN 40 | TTL = 63
     </text>
     <text x="650" y="205" text-anchor="middle" fill="var(--n101-text)" font-size="10">
-      eth: 02:00:20:00:00:01 -&gt; 02:00:20:00:00:20
+      eth: 02:00:40:00:00:01 -&gt; 02:00:40:00:00:50
     </text>
     <text x="650" y="222" text-anchor="middle" fill="var(--n101-muted)" font-size="10">
-      ip: 10.10.10.11 -&gt; 10.10.20.20 | TCP 54010 -&gt; 80 [SYN]
+      ip: 10.30.30.15 -&gt; 10.30.40.50 | TCP 51200 -&gt; 443 [SYN]
     </text>
 
   </svg>
@@ -144,21 +144,21 @@ Notice what changes versus what stays invariant:
 
 | Field                         | Pre-Router (Trunk Ingress)      | Post-Router (Trunk Egress)      | Why                                      |
 | :---------------------------- | :------------------------------ | :------------------------------ | :--------------------------------------- |
-| **`eth.src`**                 | `02:00:10:00:00:11` (`ws1`)     | `02:00:20:00:00:01` (`rtr_v20`) | L2 header is rebuilt per hop             |
-| **`eth.dst`**                 | `02:00:10:00:00:01` (`rtr_v10`) | `02:00:20:00:00:20` (`srv_web`) | ARP resolves next-hop MAC on VLAN 20     |
-| **`vlan.id`**                 | `10`                            | `20`                            | Egress subinterface tags for VLAN 20     |
+| **`eth.src`**                 | `02:00:30:00:00:15` (`eng1`)    | `02:00:40:00:00:01` (`rtr_v40`) | L2 header is rebuilt per hop             |
+| **`eth.dst`**                 | `02:00:30:00:00:01` (`rtr_v30`) | `02:00:40:00:00:50` (`api_srv`) | ARP resolves next-hop MAC on VLAN 40     |
+| **`vlan.id`**                 | `30`                            | `40`                            | Egress subinterface tags for VLAN 40     |
 | **`ip.ttl`**                  | `64`                            | `63`                            | Decremented by 1 per L3 hop (`RFC 1812`) |
 | **`ip.checksum`**             | Valid for `TTL=64`              | Recomputed for `TTL=63`         | Covers IPv4 header (including `TTL`)     |
-| **`ip.src` / `ip.dst`**       | `10.10.10.11` -> `10.10.20.20`  | `10.10.10.11` -> `10.10.20.20`  | End-to-end L3 addressing (no NAT)        |
-| **TCP `sport`/`dport`/`seq`** | `54010` -> `80`, `Seq=0`        | `54010` -> `80`, `Seq=0`        | Transport state is end-to-end            |
+| **`ip.src` / `ip.dst`**       | `10.30.30.15` -> `10.30.40.50`  | `10.30.30.15` -> `10.30.40.50`  | End-to-end L3 addressing (no NAT)        |
+| **TCP `sport`/`dport`/`seq`** | `51200` -> `443`, `Seq=0`       | `51200` -> `443`, `Seq=0`       | Transport state is end-to-end            |
 
 <Aside type="caution" title="Why Wireshark Flags the Post-Router Frame as a Retransmission">
-  In `m05-vlan-trunk-intervlan.pcap`, every routed packet appears **twice** on the 802.1Q trunk:
-  first with `vlan.id == 10, ip.ttl == 64` (Frame 5), then `0.5 ms` later with `vlan.id == 20,
-  ip.ttl == 63` (Frame 6). Because Wireshark’s TCP dissector keys flows by `(ip.src, ip.dst,
-  tcp.srcport, tcp.dstport)` without separating VLANs by default, it marks Frame 6 as `[TCP
-  Retransmission]`. Always check **`vlan.id`**, **`ip.ttl`**, and **`eth.src`/`eth.dst`** before
-  diagnosing packet loss!
+  In a SPAN capture covering an 802.1Q trunk, every routed packet appears **twice** in the same
+  PCAP: first with `vlan.id == 30, ip.ttl == 64`, then `~0.5 ms` later with `vlan.id == 40, ip.ttl
+  == 63`. Because Wireshark’s TCP dissector keys flows by `(ip.src, ip.dst, tcp.srcport,
+  tcp.dstport)` without separating VLANs by default, it marks the post-router copy as `[TCP
+  Retransmission]`. You will encounter this exact artifact in Lab 5—always check **`vlan.id`**,
+  **`ip.ttl`**, and **`eth.src`/`eth.dst`** before diagnosing packet loss!
 </Aside>
 
 ---
@@ -169,46 +169,46 @@ An **ACL** is an ordered list of `(match predicate, action: permit | deny)` rule
 
 1. **Top-Down First-Match:** The engine evaluates rules `10, 20, 30, ...` in sequence and executes the **first matching rule** immediately—later rules are never reached.
 2. **Implicit `deny any`:** If a packet matches no explicit rule, a hidden catch-all **`deny ip any any`** at the bottom drops it. Every permit-based ACL must end with an explicit allow or an intentional deny.
-3. **Rule Shadowing Bug:** Placing a broad rule above a narrow rule makes the narrow rule dead code. For example, `10 permit ip 10.10.10.0/24 any` followed by `20 deny tcp 10.10.10.0/24 any eq 22` **never blocks SSH**, because line 10 already matched!
+3. **Rule Shadowing Bug:** Placing a broad rule above a narrow rule makes the narrow rule dead code. For example, `10 permit ip 10.30.30.0/24 any` followed by `20 deny tcp 10.30.30.0/24 any eq 22` **never blocks SSH**, because line 10 already matched!
 4. **Ingress vs. Egress Placement:**
    - **Standard ACLs** (source IP only) belong close to the destination so they do not accidentally block legitimate transit traffic to other destinations.
-   - **Extended ACLs** (src IP, dst IP, protocol, L4 ports) belong as close to the **source** as possible (ingress on `eth0.10` / `Gi0/0.10`) so unauthorized packets are dropped _before_ crossing the router or consuming downstream bandwidth.
-5. **Stateless vs. Stateful Filtering:** Classic IOS ACLs are **stateless**—allowing `ws1 -> srv_web:80` on ingress requires a reciprocal rule on the return path allowing `srv_web:80 -> ws1` (often restricted with the `established` keyword, which checks `TCP ACK == 1 || RST == 1` so external hosts cannot initiate inbound `SYN`-only connections). Modern Linux **`nftables`** (`ct state established,related accept`) uses kernel `conntrack` state so return packets are matched dynamically.
+   - **Extended ACLs** (src IP, dst IP, protocol, L4 ports) belong as close to the **source** as possible (ingress on `eth0.30` / `Gi0/0.30`) so unauthorized packets are dropped _before_ crossing the router or consuming downstream bandwidth.
+5. **Stateless vs. Stateful Filtering:** Classic IOS ACLs are **stateless**—allowing `eng1 -> api_srv:443` on ingress requires a reciprocal rule on the return path allowing `api_srv:443 -> eng1` (often restricted with the `established` keyword, which checks `TCP ACK == 1 || RST == 1` so external hosts cannot initiate inbound `SYN`-only connections). Modern Linux **`nftables`** (`ct state established,related accept`) uses kernel `conntrack` state so return packets are matched dynamically.
 6. **Wildcard Masks (IOS) vs. CIDR (Linux):** Cisco IOS extended ACLs use **inverted wildcard masks** where `0` = bit must match and `1` = don't care (`~0xffffff00 & 0xffffffff = 0.0.0.255` for `/24`). Linux `nftables` uses standard CIDR (`/24`).
 
 ---
 
 ## 4. Multi-Platform CLI: Inter-VLAN Routing & ACLs
 
-Configure the exact Module 5 policy: route between VLAN 10 (`10.10.10.0/24`), VLAN 20 (`10.10.20.0/24`), and VLAN 99 (`10.10.99.0/24`), allow VLAN 99 `admin` (`10.10.99.10`) to SSH (`22/tcp`) to `srv_web`, allow VLAN 10 to reach `srv_web` HTTP/HTTPS (`80,443/tcp`), and **block VLAN 10 from SSHing into VLAN 99 (`10.10.99.0/24:22`)**.
+Configure an illustrative three-VLAN policy: route between **VLAN 30 (`10.30.30.0/24`)**, **VLAN 40 (`10.30.40.0/24`, `api_srv` `10.30.40.50`)**, and **VLAN 50 (`10.30.50.0/24`, `ops_admin` `10.30.50.10`)**; allow `ops_admin` (`10.30.50.10`) to SSH (`22/tcp`) to `api_srv`; allow VLAN 30 to reach `api_srv` HTTPS (`443/tcp`); and **block VLAN 30 from SSHing into VLAN 50 (`10.30.50.0/24:22`)**. (You will apply these same principles to the Lab 5 `10.10.x.0/24` topology in Tier 3.)
 
 <Tabs>
   <TabItem label="Vendor-Neutral Concept">
-    - Create three L3 subinterfaces (or SVIs) on VLANs `10`, `20`, and `99` with gateway IPs `10.10.10.1/24`, `10.10.20.1/24`, and `10.10.99.1/24`, and enable IPv4 forwarding (`ip_forward = 1`).
-    - Apply an **ingress extended ACL on VLAN 10**:
-      1. `deny tcp 10.10.10.0/24 -> 10.10.99.0/24 port 22` (explicit block before any broader allow)
-      2. `permit tcp 10.10.10.0/24 -> 10.10.20.20/32 port {80, 443}`
+    - Create three L3 subinterfaces (or SVIs) on VLANs `30`, `40`, and `50` with gateway IPs `10.30.30.1/24`, `10.30.40.1/24`, and `10.30.50.1/24`, and enable IPv4 forwarding (`ip_forward = 1`).
+    - Apply an **ingress extended ACL on VLAN 30**:
+      1. `deny tcp 10.30.30.0/24 -> 10.30.50.0/24 port 22` (explicit block before any broader allow)
+      2. `permit tcp 10.30.30.0/24 -> 10.30.40.50/32 port 443`
       3. `deny ip any any` (implicit/explicit least privilege)
   </TabItem>
   <TabItem label="Linux (iproute2 + nftables)">
     ```bash
     # 1. Create 802.1Q VLAN subinterfaces on trunk eth0 and enable IPv4 routing
-    sudo ip link add link eth0 name eth0.10 type vlan id 10
-    sudo ip link add link eth0 name eth0.20 type vlan id 20
-    sudo ip link add link eth0 name eth0.99 type vlan id 99
-    sudo ip addr add 10.10.10.1/24 dev eth0.10
-    sudo ip addr add 10.10.20.1/24 dev eth0.20
-    sudo ip addr add 10.10.99.1/24 dev eth0.99
-    sudo ip link set eth0.10 up && sudo ip link set eth0.20 up && sudo ip link set eth0.99 up
+    sudo ip link add link eth0 name eth0.30 type vlan id 30
+    sudo ip link add link eth0 name eth0.40 type vlan id 40
+    sudo ip link add link eth0 name eth0.50 type vlan id 50
+    sudo ip addr add 10.30.30.1/24 dev eth0.30
+    sudo ip addr add 10.30.40.1/24 dev eth0.40
+    sudo ip addr add 10.30.50.1/24 dev eth0.50
+    sudo ip link set eth0.30 up && sudo ip link set eth0.40 up && sudo ip link set eth0.50 up
     sudo sysctl -w net.ipv4.ip_forward=1
 
-    # 2. Enforce stateful forward policy in nftables (default drop!)
-    sudo nft add table inet router_acl
+    # 2. Enforce stateful forward policy in nftables (single-quoted for bash/zsh safety!)
+    sudo nft 'add table inet router_acl'
     sudo nft 'add chain inet router_acl forward { type filter hook forward priority filter; policy drop; }'
-    sudo nft add rule inet router_acl forward ct state established,related accept
-    sudo nft add rule inet router_acl forward iifname "eth0.10" ip daddr 10.10.99.0/24 tcp dport 22 counter drop
-    sudo nft add rule inet router_acl forward iifname "eth0.10" oifname "eth0.20" ip daddr 10.10.20.20 tcp dport { 80, 443 } ct state new accept
-    sudo nft add rule inet router_acl forward iifname "eth0.99" oifname "eth0.20" ip saddr 10.10.99.10 ip daddr 10.10.20.20 tcp dport 22 ct state new accept
+    sudo nft 'add rule inet router_acl forward ct state established,related accept'
+    sudo nft 'add rule inet router_acl forward iifname "eth0.30" ip daddr 10.30.50.0/24 tcp dport 22 counter drop'
+    sudo nft 'add rule inet router_acl forward iifname "eth0.30" oifname "eth0.40" ip daddr 10.30.40.50 tcp dport { 80, 443 } ct state new accept'
+    sudo nft 'add rule inet router_acl forward iifname "eth0.50" oifname "eth0.40" ip saddr 10.30.50.10 ip daddr 10.30.40.50 tcp dport 22 ct state new accept'
     ```
 
   </TabItem>
@@ -218,39 +218,38 @@ Configure the exact Module 5 policy: route between VLAN 10 (`10.10.10.0/24`), VL
     interface GigabitEthernet0/0
      no shutdown
 
-    interface GigabitEthernet0/0.10
-     encapsulation dot1Q 10
-     ip address 10.10.10.1 255.255.255.0
-     ip access-group VLAN10_IN in
+    interface GigabitEthernet0/0.30
+     encapsulation dot1Q 30
+     ip address 10.30.30.1 255.255.255.0
+     ip access-group VLAN30_IN in
 
-    interface GigabitEthernet0/0.20
-     encapsulation dot1Q 20
-     ip address 10.10.20.1 255.255.255.0
+    interface GigabitEthernet0/0.40
+     encapsulation dot1Q 40
+     ip address 10.30.40.1 255.255.255.0
 
-    interface GigabitEthernet0/0.99
-     encapsulation dot1Q 99
-     ip address 10.10.99.1 255.255.255.0
+    interface GigabitEthernet0/0.50
+     encapsulation dot1Q 50
+     ip address 10.30.50.1 255.255.255.0
 
     ! 2. Stateless Extended ACL (wildcard 0.0.0.255 = /24)
-    ip access-list extended VLAN10_IN
-     10 deny   tcp 10.10.10.0 0.0.0.255 10.10.99.0 0.0.0.255 eq 22
-     20 permit tcp 10.10.10.0 0.0.0.255 host 10.10.20.20 eq 80
-     30 permit tcp 10.10.10.0 0.0.0.255 host 10.10.20.20 eq 443
-     40 deny   ip  any any log
+    ip access-list extended VLAN30_IN
+     10 deny   tcp 10.30.30.0 0.0.0.255 10.30.50.0 0.0.0.255 eq 22
+     20 permit tcp 10.30.30.0 0.0.0.255 host 10.30.40.50 eq 443
+     30 deny   ip  any any log
     ```
 
-    *Note:* On a stateless IOS ACL, return traffic entering `Gi0/0.20` (if filtered) would require `permit tcp host 10.10.20.20 eq 80 10.10.10.0 0.0.0.255 established`.
+    *Note:* On a stateless IOS ACL, return traffic entering `Gi0/0.40` (if filtered) would require `permit tcp host 10.30.40.50 eq 443 10.30.30.0 0.0.0.255 established`.
 
   </TabItem>
 </Tabs>
 
 ---
 
-## 6. Knowledge Check
+## 5. Knowledge Check
 
 <KnowledgeCheck title="Module 5 Engineering Check" questions={m05Questions} />
 
-## 7. Authoritative References
+## 6. Authoritative References
 
 - **RFC 1812:** _Requirements for IP Version 4 Routers_ (§4.2.2.9 TTL decrement & IPv4 header checksum recomputation; §5.2 LPM forwarding).
 - **IEEE 802.1Q-2022:** _Bridges and Bridged Networks_ (trunk subinterface encapsulation).
