@@ -65,7 +65,7 @@
         "DNS",
         "ICMP"
       ],
-      "sha256": "d87357aa36af30957bbd6fe745f785058a39b0b19e2050aceae530e7f75995d1",
+      "sha256": "1afd51db4c79ecabee917ec83c2c56bd30afe01c4db43f281922c36021ec08f7",
       "bytes": 2366
     },
     {
@@ -142,8 +142,8 @@
         "UDP",
         "ICMP"
       ],
-      "sha256": "09356bb2339755a19346a13e1d14e6dc9e0e6ded9508cbb4cece241164994977",
-      "bytes": 4098
+      "sha256": "71d42601b412ec407336c4e68517214255960d096c77726e048bb427282e936a",
+      "bytes": 4038
     },
     {
       "module": "06-abnormal",

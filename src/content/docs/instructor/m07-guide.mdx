@@ -65,7 +65,7 @@ import { Aside, Tabs, TabItem } from '@astrojs/starlight/components';
 
 2. **Threat (a) — Rogue Host `10.10.10.66` (`02:00:66:00:00:66`):**
    - **ARP Spoofing:** Frames **44–45** send unicast + gratuitous ARP replies claiming `10.10.10.1 is at 02:00:66:00:00:66`.
-   - **Data-Plane Hijack (`eth.dst == 02:00:66:00:00:66 && ip.src == 10.10.10.11`):**
+   - **Data-Plane Hijack (`tshark -r public/pcaps/m07-remediation/m07-incident-triage-mixed.pcap -Y "eth.dst == 02:00:66:00:00:66 && ip.src == 10.10.10.11" -T fields -E separator='|' -e frame.number -e ip.dst -e tcp.dstport`):**
      ```text
      46|192.0.2.50|443
      47|192.0.2.50|80

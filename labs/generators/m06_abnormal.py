@@ -166,8 +166,7 @@ def _generate_port_scans() -> dict[str, Any]:
         probe = finalize_packet(
             Ether(src=rtr_v20, dst=srv_mac)
             / IP(src=IPS["rogue_lan"], dst=srv_ip, id=ip_id, flags="DF", ttl=63)
-            / UDP(sport=sport, dport=dport)
-            / Raw(load=b"SCAN-PROBE"),
+            / UDP(sport=sport, dport=dport),
             clk.tick(0.010),
         )
         pkts.append(probe)

@@ -34,6 +34,8 @@ export interface SamplePacket {
   icmpType: number | null;
   icmpCode: number | null;
   arpOpcode: number | null;
+  arpSrcIp?: string | null;
+  arpDstIp?: string | null;
   dnsQuery: string | null;
   dnsQtype?: number | null;
   dnsRcode?: number | null;
@@ -264,7 +266,19 @@ function ipInCidr(ipStr: string, cidrStr: string): boolean {
 // ---------------------------------------------------------------------------
 
 type DisplayTokenKind =
-  'lparen' | 'rparen' | 'and' | 'or' | 'not' | 'op' | 'single_eq' | 'string' | 'word';
+  | 'lparen'
+  | 'rparen'
+  | 'lbrace'
+  | 'rbrace'
+  | 'comma'
+  | 'in'
+  | 'and'
+  | 'or'
+  | 'not'
+  | 'op'
+  | 'single_eq'
+  | 'string'
+  | 'word';
 
 interface DisplayToken extends BoolToken {
   kind: DisplayTokenKind;
@@ -291,6 +305,21 @@ function tokenizeDisplayFilter(expr: string): DisplayToken[] {
     }
     if (ch === ')') {
       tokens.push({ kind: 'rparen', value: ')' });
+      i += 1;
+      continue;
+    }
+    if (ch === '{') {
+      tokens.push({ kind: 'lbrace', value: '{' });
+      i += 1;
+      continue;
+    }
+    if (ch === '}') {
+      tokens.push({ kind: 'rbrace', value: '}' });
+      i += 1;
+      continue;
+    }
+    if (ch === ',') {
+      tokens.push({ kind: 'comma', value: ',' });
       i += 1;
       continue;
     }
@@ -366,7 +395,7 @@ function tokenizeDisplayFilter(expr: string): DisplayToken[] {
 
     // Word / identifier / IP / MAC / CIDR / number
     let word = '';
-    while (i < expr.length && !/[\s()!<>=&|"']/.test(expr[i])) {
+    while (i < expr.length && !/[\s(){},!<>=&|"']/.test(expr[i])) {
       word += expr[i];
       i += 1;
     }
@@ -377,6 +406,8 @@ function tokenizeDisplayFilter(expr: string): DisplayToken[] {
       tokens.push({ kind: 'or', value: word });
     } else if (lower === 'not') {
       tokens.push({ kind: 'not', value: word });
+    } else if (lower === 'in') {
+      tokens.push({ kind: 'in', value: word });
     } else if (lower === 'contains' || lower === 'matches') {
       tokens.push({ kind: 'op', value: lower });
     } else {
@@ -715,6 +746,54 @@ function parseDisplayAtom(cursor: TokenCursor<DisplayToken>): AstNode {
     );
   }
 
+  if (nextTok?.kind === 'in') {
+    cursor.next();
+    if (!(lower in DISPLAY_FIELDS)) {
+      throw new FilterSyntaxError(
+        `Unknown display filter field "${tok.value}".`,
+        'Supported fields include tcp.port, udp.port, ip.addr, ip.src, ip.dst, eth.addr, frame.number, http.request.method, and more.',
+      );
+    }
+    const openBrace = cursor.next();
+    if (!openBrace || openBrace.kind !== 'lbrace') {
+      throw new FilterSyntaxError(
+        `Expected "{" after "${tok.value} in".`,
+        `Example: ${tok.value} in {80, 443}.`,
+      );
+    }
+    const itemPredicates: PacketPredicate[] = [];
+    while (cursor.peek() && cursor.peek()!.kind !== 'rbrace') {
+      if (cursor.peek()!.kind === 'comma') {
+        cursor.next();
+        continue;
+      }
+      const valTok = cursor.next()!;
+      if (valTok.kind !== 'word' && valTok.kind !== 'string') {
+        throw new FilterSyntaxError(
+          `Expected a literal value inside "{ ... }" for "${tok.value} in", got "${valTok.value}".`,
+        );
+      }
+      itemPredicates.push(buildDisplayComparison(lower, '==', valTok.value));
+    }
+    const closeBrace = cursor.next();
+    if (!closeBrace || closeBrace.kind !== 'rbrace') {
+      throw new FilterSyntaxError(
+        `Unclosed "{" in "${tok.value} in { ... }" expression.`,
+        `Close the set with "}" (e.g., ${tok.value} in {80, 443}).`,
+      );
+    }
+    if (itemPredicates.length === 0) {
+      throw new FilterSyntaxError(
+        `Empty set "{}" is not valid in "${tok.value} in { ... }".`,
+        `Provide at least one value (e.g., ${tok.value} in {80, 443}).`,
+      );
+    }
+    return {
+      kind: 'pred',
+      test: (pkt) => itemPredicates.some((pred) => pred(pkt)),
+    };
+  }
+
   if (nextTok && nextTok.kind === 'op' && DISPLAY_COMP_OPS.has(nextTok.value)) {
     const op = nextTok.value;
     cursor.next();
@@ -731,7 +810,7 @@ function parseDisplayAtom(cursor: TokenCursor<DisplayToken>): AstNode {
     return { kind: 'pred', test: buildDisplayComparison(lower, op, rhsTok.value) };
   }
 
-  // Bare protocol or boolean presence field
+  // Bare protocol or field existence check (matches tshark field-presence semantics)
   if (lower in DISPLAY_PROTOCOL_MATCHERS) {
     return { kind: 'pred', test: DISPLAY_PROTOCOL_MATCHERS[lower] };
   }
@@ -739,11 +818,7 @@ function parseDisplayAtom(cursor: TokenCursor<DisplayToken>): AstNode {
     const def = DISPLAY_FIELDS[lower];
     return {
       kind: 'pred',
-      test: (pkt) => {
-        const vals = def.extract(pkt);
-        if (def.kind === 'bool') return vals.some((v) => v === 1);
-        return vals.length > 0;
-      },
+      test: (pkt) => def.extract(pkt).length > 0,
     };
   }
 
@@ -1094,7 +1169,13 @@ function makePortPredicate(
   };
 }
 
-function makeHostPredicate(dir: 'any' | 'src' | 'dst', ipRaw: string): PacketPredicate {
+type BpfAddrProto = 'any' | 'ip' | 'arp';
+
+function makeHostPredicate(
+  dir: 'any' | 'src' | 'dst',
+  ipRaw: string,
+  proto: BpfAddrProto = 'any',
+): PacketPredicate {
   try {
     parseIpv4(ipRaw);
   } catch (err) {
@@ -1102,12 +1183,30 @@ function makeHostPredicate(dir: 'any' | 'src' | 'dst', ipRaw: string): PacketPre
       err instanceof Error ? err.message : `Invalid IPv4 address "${ipRaw}".`,
     );
   }
-  if (dir === 'src') return (p) => p.ipSrc === ipRaw;
-  if (dir === 'dst') return (p) => p.ipDst === ipRaw;
-  return (p) => p.ipSrc === ipRaw || p.ipDst === ipRaw;
+  return (p) => {
+    const matchIp =
+      proto !== 'arp' &&
+      (dir === 'src'
+        ? p.ipSrc === ipRaw
+        : dir === 'dst'
+          ? p.ipDst === ipRaw
+          : p.ipSrc === ipRaw || p.ipDst === ipRaw);
+    const matchArp =
+      proto !== 'ip' &&
+      (dir === 'src'
+        ? p.arpSrcIp === ipRaw
+        : dir === 'dst'
+          ? p.arpDstIp === ipRaw
+          : p.arpSrcIp === ipRaw || p.arpDstIp === ipRaw);
+    return matchIp || matchArp;
+  };
 }
 
-function makeNetPredicate(dir: 'any' | 'src' | 'dst', cidrRaw: string): PacketPredicate {
+function makeNetPredicate(
+  dir: 'any' | 'src' | 'dst',
+  cidrRaw: string,
+  proto: BpfAddrProto = 'any',
+): PacketPredicate {
   try {
     analyzeCidr(cidrRaw);
   } catch (err) {
@@ -1116,13 +1215,24 @@ function makeNetPredicate(dir: 'any' | 'src' | 'dst', cidrRaw: string): PacketPr
       'Example: net 10.10.10.0/24 or net 198.51.100.0/24.',
     );
   }
+  const inBlock = (ipVal: string | null | undefined): boolean =>
+    ipVal !== null && ipVal !== undefined && ipInCidr(ipVal, cidrRaw);
   return (p) => {
-    if (dir === 'src') return p.ipSrc !== null && ipInCidr(p.ipSrc, cidrRaw);
-    if (dir === 'dst') return p.ipDst !== null && ipInCidr(p.ipDst, cidrRaw);
-    return (
-      (p.ipSrc !== null && ipInCidr(p.ipSrc, cidrRaw)) ||
-      (p.ipDst !== null && ipInCidr(p.ipDst, cidrRaw))
-    );
+    const matchIp =
+      proto !== 'arp' &&
+      (dir === 'src'
+        ? inBlock(p.ipSrc)
+        : dir === 'dst'
+          ? inBlock(p.ipDst)
+          : inBlock(p.ipSrc) || inBlock(p.ipDst));
+    const matchArp =
+      proto !== 'ip' &&
+      (dir === 'src'
+        ? inBlock(p.arpSrcIp)
+        : dir === 'dst'
+          ? inBlock(p.arpDstIp)
+          : inBlock(p.arpSrcIp) || inBlock(p.arpDstIp));
+    return matchIp || matchArp;
   };
 }
 
@@ -1253,6 +1363,41 @@ function parseBpfAtom(cursor: TokenCursor<BpfToken>): AstNode {
       return { kind: 'pred', test: (p) => p.vlanId === vlanId };
     }
     return { kind: 'pred', test: BPF_PROTO_PREDICATES.vlan };
+  }
+
+  if (lower === 'ip' || lower === 'arp') {
+    const proto: BpfAddrProto = lower;
+    const nextWord = cursor.peek()?.kind === 'word' ? cursor.peek()!.value.toLowerCase() : '';
+    if (nextWord === 'host') {
+      cursor.next();
+      return {
+        kind: 'pred',
+        test: makeHostPredicate('any', requireNextBpfWord(cursor, `${proto} host`), proto),
+      };
+    }
+    if (nextWord === 'net') {
+      cursor.next();
+      return {
+        kind: 'pred',
+        test: makeNetPredicate('any', requireNextBpfWord(cursor, `${proto} net`), proto),
+      };
+    }
+    if (nextWord === 'src' || nextWord === 'dst') {
+      const nextNext = cursor.peek(1)?.kind === 'word' ? cursor.peek(1)!.value.toLowerCase() : '';
+      if (nextNext === 'host' || nextNext === 'net') {
+        cursor.next();
+        cursor.next();
+        const target = requireNextBpfWord(cursor, `${proto} ${nextWord} ${nextNext}`);
+        return {
+          kind: 'pred',
+          test:
+            nextNext === 'host'
+              ? makeHostPredicate(nextWord, target, proto)
+              : makeNetPredicate(nextWord, target, proto),
+        };
+      }
+    }
+    return { kind: 'pred', test: BPF_PROTO_PREDICATES[lower] };
   }
 
   if (lower in BPF_PROTO_PREDICATES) {

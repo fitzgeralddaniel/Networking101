@@ -27,15 +27,15 @@ Ethernet switches forward frames by **48-bit MAC**, whereas OS routing tables sp
 **DHCP** automates IPv4 lease assignment over **UDP `68` (client) ↔ UDP `67` (server)** using a four-step **DORA (Discover, Offer, Request, Acknowledge)** state machine keyed by a 32-bit Transaction ID (`xid`, e.g., `0x3a7b1101`):
 
 ```text
-Client (MAC 02:00:10:00:00:11)                     DHCP Server / Relay
+Client (MAC 02:00:10:00:00:11)                     DHCP Relay (10.10.10.1) <-> Server (10.10.20.53)
   |                                                        |
-  |--- 1. DISCOVER  0.0.0.0:68 -> 255.255.255.255:67 ----->|  opt 53 = 1 (Discover)
-  |<-- 2. OFFER     srv_dns:67 -> 255.255.255.255:68 ------|  opt 53 = 2, yiaddr=10.10.10.11
-  |--- 3. REQUEST   0.0.0.0:68 -> 255.255.255.255:67 ----->|  opt 53 = 3, req=10.10.10.11
-  |<-- 4. ACK       srv_dns:67 -> 255.255.255.255:68 ------|  opt 53 = 5, lease=86400s, mask, gw, dns
+  |--- 1. DISCOVER  0.0.0.0:68    -> 255.255.255.255:67 -->|  opt 53 = 1 (Discover)
+  |<-- 2. OFFER     10.10.10.1:67 -> 255.255.255.255:68 ---|  giaddr=10.10.10.1, yiaddr=10.10.10.11
+  |--- 3. REQUEST   0.0.0.0:68    -> 255.255.255.255:67 -->|  opt 53 = 3, req=10.10.10.11
+  |<-- 4. ACK       10.10.10.1:67 -> 255.255.255.255:68 ---|  giaddr=10.10.10.1, opt 54=10.10.20.53
 ```
 
-- **Key Header & Option Fields:** **`yiaddr` ("Your IP Address")** carries the IPv4 address offered/assigned to the client by the server. Option `53` (`dhcp.option.dhcp`: `1`=Discover, `2`=Offer, `3`=Request, `5`=ACK), Option `1` (Subnet Mask), Option `3` (Router/Gateway), Option `6` (DNS Server), and Option `51` (Lease Time). Note that for brevity, our lab capture models a relayed/direct VLAN 10 `BOOTREPLY` without a separate router relay agent (`giaddr = 0.0.0.0`).
+- **Key Header & Option Fields:** **`yiaddr` ("Your IP Address")** carries the IPv4 address offered/assigned to the client by the server. When the DHCP server resides in a different subnet (`10.10.20.53`), the local VLAN 10 router acts as an **RFC 2131 / RFC 1542 DHCP Relay Agent**, setting **`giaddr` = `10.10.10.1`** and relaying `Offer`/`ACK` onto VLAN 10 (`src=10.10.10.1`, `TTL=64`) while preserving Option `54` (`server_id = 10.10.20.53`). Option `53` (`dhcp.option.dhcp`: `1`=Discover, `2`=Offer, `3`=Request, `5`=ACK), Option `1` (Subnet Mask), Option `3` (Router/Gateway), Option `6` (DNS Server), and Option `51` (Lease Time) complete the lease.
 - **Initial Lease vs. Renewal (`RENEWING`):** During initial DORA, the client has no IP yet and sends from `0.0.0.0:68` to `255.255.255.255:67`. Once leased, at **T1 (`0.5 * lease_time`)** the client enters `RENEWING` and sends a **unicast** `DHCP Request` directly from its leased IP (`10.10.10.12:68`) to the DHCP server (`10.10.20.53:67`)—a behavior we observe directly in Module 4's baseline capture!
 
 ---

@@ -130,7 +130,7 @@ def _generate_core_protocols() -> dict[str, Any]:
         )
     )
 
-    # 2. Complete 4-packet DHCP DORA over UDP 68 <-> 67 (relay / server view)
+    # 2. Complete 4-packet DHCP DORA over UDP 68 <-> 67 (VLAN 10 relay agent RFC 2131 / RFC 1542)
     chaddr = bytes.fromhex(MACS["ws1"].replace(":", ""))
     xid = 0x3A7B1101
     pkts.append(
@@ -146,9 +146,16 @@ def _generate_core_protocols() -> dict[str, Any]:
     pkts.append(
         finalize_packet(
             Ether(src=MACS["rtr_v10"], dst=MACS["broadcast"])
-            / IP(src=IPS["srv_dns"], dst="255.255.255.255", id=0x3102, ttl=63)
+            / IP(src=IPS["gw_v10"], dst="255.255.255.255", id=0x3102, ttl=64)
             / UDP(sport=67, dport=68)
-            / BOOTP(op=2, xid=xid, yiaddr=IPS["ws1"], siaddr=IPS["srv_dns"], chaddr=chaddr)
+            / BOOTP(
+                op=2,
+                xid=xid,
+                yiaddr=IPS["ws1"],
+                siaddr=IPS["srv_dns"],
+                giaddr=IPS["gw_v10"],
+                chaddr=chaddr,
+            )
             / DHCP(
                 options=[
                     ("message-type", "offer"),
@@ -183,9 +190,16 @@ def _generate_core_protocols() -> dict[str, Any]:
     pkts.append(
         finalize_packet(
             Ether(src=MACS["rtr_v10"], dst=MACS["broadcast"])
-            / IP(src=IPS["srv_dns"], dst="255.255.255.255", id=0x3104, ttl=63)
+            / IP(src=IPS["gw_v10"], dst="255.255.255.255", id=0x3104, ttl=64)
             / UDP(sport=67, dport=68)
-            / BOOTP(op=2, xid=xid, yiaddr=IPS["ws1"], siaddr=IPS["srv_dns"], chaddr=chaddr)
+            / BOOTP(
+                op=2,
+                xid=xid,
+                yiaddr=IPS["ws1"],
+                siaddr=IPS["srv_dns"],
+                giaddr=IPS["gw_v10"],
+                chaddr=chaddr,
+            )
             / DHCP(
                 options=[
                     ("message-type", "ack"),

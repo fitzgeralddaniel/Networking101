@@ -18,8 +18,8 @@ sidebar:
 
 ## Anticipated Student Questions (Tough Q&A)
 
-1. **"Why do DHCP Offer (Frame 4) and DHCP ACK (Frame 6) go to `255.255.255.255` instead of `10.10.10.11`?"**
-   - Until `DHCPACK` is processed, the client's IP stack has not bound `10.10.10.11` and will drop unicast IP packets destined to it unless the server/relay explicitly uses L2 unicast to `chaddr` (which requires raw sockets or `BROADCAST` flag `0`). Broadcasting to `255.255.255.255:68` guarantees delivery before IP configuration completes.
+1. **"Why do DHCP Offer (Frame 4) and DHCP ACK (Frame 6) come from `10.10.10.1` to `255.255.255.255` instead of unicast from `10.10.20.53` to `10.10.10.11`?"**
+   - Because `srv_dns` (`10.10.20.53`) lives on VLAN 20, the VLAN 10 default gateway (`rtr_v10` / `10.10.10.1`) acts as an **RFC 2131 / RFC 1542 DHCP Relay Agent**: it injects `giaddr = 10.10.10.1` into the `BOOTP` header, emits the relayed `BOOTREPLY` on VLAN 10 (`ip.src = 10.10.10.1`, `ip.ttl = 64`), and preserves `dhcp.option.dhcp_server_id == 10.10.20.53` (Option 54) so subsequent renewals know the true server IP. Broadcasting to `255.255.255.255:68` guarantees delivery before `ws1` has bound `10.10.10.11` to its interface.
 2. **"Why does `tshark` say `TLSv1.2` in the summary column for TLS 1.3 or modern TLS flows?"**
    - Both TLS 1.2 and TLS 1.3 place legacy record version `0x0303` (`TLS 1.2`) in the outer TLS record header (RFC 8446 §5.1). In `m03-http-tls-ssh-ntp.pcap`, the `ClientHello` offers `0x0303` with `0xc02f`/`0xc030` (ECDHE-RSA-AES-GCM), which is TLS 1.2.
 3. **"In `m03-arp-dhcp-dns-icmp.pcap` Frame 16, why does `icmp.type` print `3,8`?"**

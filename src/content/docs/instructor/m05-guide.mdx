@@ -16,7 +16,7 @@ import { Aside, Tabs, TabItem } from '@astrojs/starlight/components';
 ## Anticipated Student Questions (Tough Q&A)
 
 1. **"Why does Wireshark label Frame 6 `[TCP Retransmission]` and Frame 10 `[TCP Dup ACK]`?"**
-   - Because our capture sits on the **802.1Q trunk** between the switch and the router, Wireshark sees both the pre-router leg (Frame 5, `vlan.id == 10`, `ip.ttl == 64`) and the post-router leg (Frame 6, `vlan.id == 20`, `ip.ttl == 63`) in one PCAP. Wireshark's TCP state tracker does not split conversations by `vlan.id` by default, so identical 4-tuples + `seq` look like a retransmission `0.5 ms` later. Have students add `vlan.id` and `ip.ttl` columns to prove Frame 6 is a clean forwarded hop.
+   - Because our capture sits on a **VLAN-wide switch SPAN (port mirror)** capturing VLANs `10`, `20`, and `99` alongside the **802.1Q trunk** to the router, Wireshark sees both the pre-router leg (Frame 5, `vlan.id == 10`, `ip.ttl == 64`) and the post-router leg (Frame 6, `vlan.id == 20`, `ip.ttl == 63`) in one PCAP. Wireshark's TCP state tracker does not split conversations by `vlan.id` by default, so identical 4-tuples + `seq` look like a retransmission `0.5 ms` later. Have students add `vlan.id` and `ip.ttl` columns to prove Frame 6 is a clean forwarded hop.
 2. **"If switches already isolate collision domains, why do we need VLANs or STP?"**
    - Collision domains govern CSMA/CD / shared medium contention; **broadcast domains** govern flooding of `ff:ff:ff:ff:ff:ff` and unknown unicast. Without VLANs, every host shares one L2 broadcast domain. Without STP/RSTP (`802.1D`/`802.1w`), redundant trunks cause infinite Ethernet loops because Ethernet has **no TTL field**.
 3. **"Why did `tcpdump -nr ... 'tcp port 22'` return 0 packets when there are 23 port-22 frames?"**
@@ -96,7 +96,7 @@ import { Aside, Tabs, TabItem } from '@astrojs/starlight/components';
 
 3. **Authorized vs. Blocked SSH (`tcp.port == 22` -> `23` frames total):**
    - **Authorized (Frames 27–48, `22` frames = `11` packet pairs):** `admin` (`10.10.99.10:55999`, VLAN 99) ↔ `srv_web` (`10.10.20.20:22`, VLAN 20). Completes 3-way handshake, exchanges `SSH-2.0-OpenSSH_9.6p1` banners, and tears down cleanly with `FIN, ACK`.
-   - **Blocked (Frame 49, `1` frame):** `tshark -Y "tcp.dstport == 22 && ip.src == 10.10.10.11"` outputs:
+   - **Blocked (Frame 49, `1` frame):** `tshark -r public/pcaps/m05-routers-switches/m05-vlan-trunk-intervlan.pcap -Y "tcp.dstport == 22 && ip.src == 10.10.10.11" -T fields -E separator='|' -e frame.number -e vlan.id -e eth.dst -e ip.src -e ip.dst -e ip.ttl` outputs:
      `49|10|02:00:10:00:00:01|10.10.10.11|10.10.99.10|64`
      Zero frames appear on `vlan.id == 99`, and `admin` never sends `SYN, ACK` or `RST`.
 

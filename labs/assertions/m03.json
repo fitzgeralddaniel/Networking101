@@ -25,6 +25,19 @@
       ]
     },
     {
+      "id": "m03-dhcp-relay",
+      "source_files": ["modules/03-common-network-protocols/arp-dhcp-dns-icmp.mdx", "instructor/m03-guide.mdx"],
+      "pcap": "m03-protocols/m03-arp-dhcp-dns-icmp.pcap",
+      "tool": "tshark",
+      "filter": "dhcp.option.dhcp == 2 || dhcp.option.dhcp == 5",
+      "fields": ["frame.number", "ip.src", "ip.ttl", "dhcp.ip.relay", "dhcp.option.dhcp_server_id"],
+      "expected_count": 2,
+      "expected_rows": [
+        "4|10.10.10.1|64|10.10.10.1|10.10.20.53",
+        "6|10.10.10.1|64|10.10.10.1|10.10.20.53"
+      ]
+    },
+    {
       "id": "m03-dns-all",
       "source_files": ["modules/03-common-network-protocols/lab.mdx", "instructor/m03-guide.mdx"],
       "pcap": "m03-protocols/m03-arp-dhcp-dns-icmp.pcap",

@@ -28,9 +28,13 @@ LAYER_MAP = {
 }
 
 
-def count_tshark(pcap_path: Path, display_filter: str) -> int:
+def count_tshark(pcap_path: Path, display_filter: str, extra_args: list[str] | None = None) -> int:
+    cmd = ["tshark", "-r", str(pcap_path)]
+    if extra_args:
+        cmd.extend(extra_args)
+    cmd.extend(["-Y", display_filter, "-T", "fields", "-e", "frame.number"])
     res = subprocess.run(
-        ["tshark", "-r", str(pcap_path), "-Y", display_filter, "-T", "fields", "-e", "frame.number"],
+        cmd,
         check=True,
         capture_output=True,
         text=True,
@@ -89,10 +93,23 @@ def verify_all() -> list[str]:
             if req not in seen_layers:
                 errors.append(f"{rel_path}: missing required Scapy layer {req}")
 
-        # Verify zero tshark IPv4/TCP/UDP checksum errors on unfragmented packets
-        bad_ip = count_tshark(pcap_path, "ip.checksum.status == 0")
-        if bad_ip:
-            errors.append(f"{rel_path}: {bad_ip} packets have invalid IPv4 header checksums")
+        # Verify zero tshark IPv4/TCP/UDP checksum errors or malformed packets
+        bad_pkts = count_tshark(
+            pcap_path,
+            "ip.checksum.status == 0 || tcp.checksum.status == 0 || udp.checksum.status == 0 || _ws.malformed",
+            extra_args=[
+                "-o",
+                "ip.check_checksum:TRUE",
+                "-o",
+                "tcp.check_checksum:TRUE",
+                "-o",
+                "udp.check_checksum:TRUE",
+            ],
+        )
+        if bad_pkts:
+            errors.append(
+                f"{rel_path}: {bad_pkts} packets have invalid IPv4/TCP/UDP checksums or malformed PDUs"
+            )
 
         for dfilter, expected in spec.get("tshark_filters", {}).items():
             actual = count_tshark(pcap_path, dfilter)

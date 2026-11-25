@@ -63,18 +63,18 @@ import { Aside } from '@astrojs/starlight/components';
 ## Tier 2 — Applied Analysis (Answer Key)
 
 1. **Open vs. Closed Ports (`m06-port-scans.pcap`):**
-   - `tshark -Y "tcp.flags.syn == 1 && tcp.flags.ack == 1" -T fields -e frame.number -e tcp.srcport`:
+   - `tshark -r public/pcaps/m06-abnormal/m06-port-scans.pcap -Y "tcp.flags.syn == 1 && tcp.flags.ack == 1" -T fields -E separator='|' -e frame.number -e tcp.srcport`:
      - `4|22`
      - `11|80`
      - `18|443`
    - **Open ports:** **`22`, `80`, `443`**. Closed ports (`21, 23, 25, 110, 139, 445, 3306, 3389, 8080`) return `RST, ACK` (`0x014`); overall `tcp.flags.reset == 1` matches **`18`** frames (`15` `RST, ACK` replies from `10.10.20.20` across SYN/FIN/Xmas scans + `3` scanner `RST` aborts on open ports `22, 80, 443`). Per `RFC 9293`, FIN (`0x001`) and Xmas (`0x029`) probes to open `LISTEN` ports are silently dropped while closed ports reply `RST, ACK`.
 
 2. **ARP Hijack & Cleartext Credentials (`m06-arp-spoofing.pcap`):**
-   - `tshark -Y "eth.dst == 02:00:66:00:00:66" -T fields -e frame.number -e ip.src -e ip.dst`:
+   - `tshark -r public/pcaps/m06-abnormal/m06-arp-spoofing.pcap -Y "eth.dst == 02:00:66:00:00:66" -T fields -E separator='|' -e frame.number -e ip.src -e ip.dst`:
      - `11|10.10.10.11|192.0.2.50` (`HTTP GET /login`)
      - `12|10.10.10.11|192.0.2.50` (`ICMP Echo`)
      - `13|10.10.10.11|192.0.2.50` (`TCP SYN` to `:443`)
-   - `tshark -Y "http.authorization" -T fields -e frame.number -e http.authorization` -> `11|Basic dXNlcjpwYXNz`.
+   - `tshark -r public/pcaps/m06-abnormal/m06-arp-spoofing.pcap -Y "http.authorization" -T fields -E separator='|' -e frame.number -e http.authorization` -> `11|Basic dXNlcjpwYXNz`.
    - `printf 'dXNlcjpwYXNz' | base64 -d` -> **`user:pass`**.
 
 3. **Flood Isolation (`m06-icmp-syn-floods.pcap`):**
@@ -92,7 +92,7 @@ import { Aside } from '@astrojs/starlight/components';
 ## Tier 3 — Deep-Dive Stretch (Answer Key)
 
 1. **Jittered C2 Beacons (`m06-dns-tunneling-beaconing.pcap`):**
-   - `tshark -Y 'http.request.method == "GET" && http.request.uri contains "/poll"' -T fields -e frame.number -e frame.time_relative -e ip.src -e ip.dst -e tcp.dstport`
+   - `tshark -r public/pcaps/m06-abnormal/m06-dns-tunneling-beaconing.pcap -Y 'http.request.method == "GET" && http.request.uri contains "/poll"' -T fields -E separator='|' -e frame.number -e frame.time_relative -e ip.src -e ip.dst -e tcp.dstport`
    - Verified output:
 
      ```text

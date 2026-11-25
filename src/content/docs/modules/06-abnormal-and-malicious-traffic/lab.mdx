@@ -77,7 +77,7 @@ Complete **Tier 1 (Guided)** first to lock in exact `tshark` and `tcpdump` filte
 <details>
   <summary>Hint — Correlate SYN+ACK responses with silent FIN/Xmas probes</summary>
 
-Run `tshark -r public/pcaps/m06-abnormal/m06-port-scans.pcap -Y "tcp.flags.syn == 1 && tcp.flags.ack == 1" -T fields -e frame.number -e tcp.srcport`. Then check `tcp.flags.reset == 1` (`18` frames total).
+Run `tshark -r public/pcaps/m06-abnormal/m06-port-scans.pcap -Y "tcp.flags.syn == 1 && tcp.flags.ack == 1" -T fields -e frame.number -e tcp.srcport`. Then filter all TCP reset packets (`tcp.flags.reset == 1`) and cross-reference which FIN and Xmas target ports received no `RST, ACK`.
 
 </details>
 
@@ -85,9 +85,9 @@ Run `tshark -r public/pcaps/m06-abnormal/m06-port-scans.pcap -Y "tcp.flags.syn =
    - List every frame sent by `ws1` (`10.10.10.11`) _after_ Frame 8's spoofed ARP reply, identify the destination MAC (`eth.dst`), and decode the cleartext HTTP Basic credentials captured in Frame 11.
 
 <details>
-  <summary>Hint — Filter by attacker MAC as destination and check http.authorization</summary>
+  <summary>Hint — Pivot from the conflicting ARP MAC and check http.authorization</summary>
 
-Run `tshark -r public/pcaps/m06-abnormal/m06-arp-spoofing.pcap -Y "eth.dst == 02:00:66:00:00:66" -T fields -e frame.number -e ip.src -e ip.dst -e _ws.col.Protocol` and `-Y "http.authorization" -T fields -e frame.number -e http.authorization`, then decode the Base64 token with `base64 -d`.
+Take the rogue `arp.src.hw_mac` you observed in `arp.duplicate-address-detected` / Tier 1, plug it into `eth.dst == <attacker_mac>` (`-T fields -e frame.number -e ip.src -e ip.dst -e _ws.col.Protocol`), then run `-Y "http.authorization" -T fields -e frame.number -e http.authorization` and decode the Base64 token with `base64 -d`.
 
 </details>
 
@@ -95,9 +95,9 @@ Run `tshark -r public/pcaps/m06-abnormal/m06-arp-spoofing.pcap -Y "eth.dst == 02
    - Identify the baseline host (`ip.src`), the ICMP flood attacker (`ip.src`, payload sizes, and TTL), and the spoofed SYN flood source subnet (`ip.src`, TTL).
 
 <details>
-  <summary>Hint — Compare frame.len and ip.ttl across Frames 1, 11, 31, and 41</summary>
+  <summary>Hint — Compare frame.len and ip.ttl across baseline vs. flood ICMP/SYN packets</summary>
 
-Filter `frame.number == 1 || frame.number == 11 || frame.number == 31 || frame.number == 41` with `-T fields -e frame.number -e frame.len -e ip.src -e ip.ttl`. Notice the `10` oversized ICMP probes (`frame.len == 1442`) starting at Frame 31.
+List `icmp.type == 8` with `-T fields -e frame.number -e frame.len -e ip.src -e ip.ttl` (and filter `icmp && frame.len > 1000` to find where oversized probes start and their exact `frame.len`), then inspect `tcp.flags.syn == 1 && tcp.flags.ack == 0` with `-e ip.src -e ip.ttl -e tcp.dstport`.
 
 </details>
 
@@ -107,9 +107,9 @@ Filter `frame.number == 1 || frame.number == 11 || frame.number == 31 || frame.n
    - Extract the timestamps of the `GET /beacon?id=ws3` requests and verify their exact periodicity (`Δt`).
 
 <details>
-  <summary>Hint — Use tshark -T fields with frame.time_relative</summary>
+  <summary>Hint — Pivot from http.authorization, TXT DNS queries, and /beacon URIs</summary>
 
-Inspect `http.authorization`, `dns.qry.name contains "tunnel.example.net"`, and `'http.request.method == "GET" && http.request.uri contains "/beacon"'` with `-e frame.number -e frame.time_relative -e ip.src -e ip.dst -e tcp.dstport`.
+Inspect `http.authorization`, filter `dns.qry.type == 16 && dns.flags.response == 0` to uncover the tunneling parent domain (then query `dns.qry.name contains "<tunnel_domain>"` with `-e dns.qry.type` to separate `TXT` vs. `A`), and filter `'http.request.method == "GET" && http.request.uri contains "/beacon"'` with `-e frame.number -e frame.time_relative -e ip.src -e ip.dst -e tcp.dstport`.
 
 </details>
 
@@ -122,9 +122,9 @@ Inspect `http.authorization`, `dns.qry.name contains "tunnel.example.net"`, and 
    - Identify its source IP, destination IP:port, URI path, exact GET timestamps, and inter-arrival deltas `Δt₁, Δt₂, Δt₃`. Compute the mean `μ` and sample standard deviation `σ` of those deltas.
 
 <details>
-  <summary>Hint — Filter for GET /poll or tcp.dstport == 8443</summary>
+  <summary>Hint — List all HTTP GET requests and inspect destination port & URI</summary>
 
-Run `tshark -r public/pcaps/m06-abnormal/m06-dns-tunneling-beaconing.pcap -Y 'http.request.method == "GET" && http.request.uri contains "/poll"' -T fields -e frame.number -e frame.time_relative -e ip.src -e ip.dst -e tcp.dstport -e http.request.uri`.
+Run `tshark -r public/pcaps/m06-abnormal/m06-dns-tunneling-beaconing.pcap -Y 'http.request.method == "GET"' -T fields -e frame.number -e frame.time_relative -e ip.src -e ip.dst -e tcp.dstport -e http.request.uri` and isolate the non-8080 beaconing stream.
 
 </details>
 

@@ -36,33 +36,42 @@ An alert fires for anomalous outbound traffic and intermittent workstation web f
    tshark -r public/pcaps/m07-remediation/m07-incident-triage-mixed.pcap -q -z conv,ip
    ```
 
-   Identify the 10 IPv4 conversations and flag which remote IPs (`198.51.100.77`, `203.0.113.45`, `192.0.2.50`) and internal IPs (`10.10.10.66`, `10.10.10.13`, `10.10.99.10`) look suspicious versus normal.
+   Identify all 10 IPv4 conversations and record which remote IPs and internal IPs look anomalous (unexpected ports, failed scans, high-entropy DNS, or periodic HTTP callbacks) versus normal baseline traffic.
 
-2. **Run baseline `tshark -Y` and `tcpdump` BPF anomaly counts:**
+2. **Run anomaly-class `tshark -Y` discovery filters and compare with `tcpdump` BPF counts:**
 
    ```bash
-   tshark -r public/pcaps/m07-remediation/m07-incident-triage-mixed.pcap -Y "arp.duplicate-address-detected || arp.duplicate-address-frame" | wc -l
-   tshark -r public/pcaps/m07-remediation/m07-incident-triage-mixed.pcap -Y "tcp.flags == 0x029" | wc -l
-   tshark -r public/pcaps/m07-remediation/m07-incident-triage-mixed.pcap -Y 'dns.qry.name contains "exfil.example.net"' | wc -l
-   tshark -r public/pcaps/m07-remediation/m07-incident-triage-mixed.pcap -Y "ip.dst == 198.51.100.77" | wc -l
+   tshark -r public/pcaps/m07-remediation/m07-incident-triage-mixed.pcap \
+     -Y "arp.duplicate-address-detected || arp.duplicate-address-frame" \
+     -T fields -E header=y -E separator='|' -e frame.number -e arp.src.hw_mac -e arp.src.proto_ipv4
+   tshark -r public/pcaps/m07-remediation/m07-incident-triage-mixed.pcap \
+     -Y "tcp.flags == 0x029" -T fields -E header=y -E separator='|' -e frame.number -e ip.src -e tcp.dstport
+   tshark -r public/pcaps/m07-remediation/m07-incident-triage-mixed.pcap \
+     -Y "dns.qry.type == 16 && dns.flags.response == 0" \
+     -T fields -E header=y -E separator='|' -e frame.number -e ip.src -e dns.qry.name
+   tshark -r public/pcaps/m07-remediation/m07-incident-triage-mixed.pcap \
+     -Y 'http.request.method == "GET"' \
+     -T fields -E header=y -E separator='|' -e frame.number -e frame.time_relative -e ip.src -e ip.dst -e tcp.dstport -e http.request.uri
    ```
 
-   Compare with `tcpdump`:
+   Record the rogue MAC, suspicious internal/external IPs, and exfiltration domain surfaced above, then verify total packet counts using `tcpdump` BPF (substituting the 3 suspicious IPs you found):
 
    ```bash
    tcpdump -nr public/pcaps/m07-remediation/m07-incident-triage-mixed.pcap -q "tcp[tcpflags] == 0x29" | wc -l
-   tcpdump -nr public/pcaps/m07-remediation/m07-incident-triage-mixed.pcap -q "host 10.10.10.66" | wc -l
-   tcpdump -nr public/pcaps/m07-remediation/m07-incident-triage-mixed.pcap -q "host 203.0.113.45" | wc -l
-   tcpdump -nr public/pcaps/m07-remediation/m07-incident-triage-mixed.pcap -q "host 198.51.100.77" | wc -l
+   tcpdump -nr public/pcaps/m07-remediation/m07-incident-triage-mixed.pcap -q "host <rogue_internal_ip>" | wc -l
+   tcpdump -nr public/pcaps/m07-remediation/m07-incident-triage-mixed.pcap -q "host <external_scanner_ip>" | wc -l
+   tcpdump -nr public/pcaps/m07-remediation/m07-incident-triage-mixed.pcap -q "host <external_c2_ip>" | wc -l
    ```
 
 3. **Run the initial negative IoC check on `m07-post-remediation-verify.pcap` (`39` frames):**
 
+   Substitute the 3 malicious/compromised IPs and the rogue MAC from Step 2 to confirm **zero** residual packets remain:
+
    ```bash
    tshark -r public/pcaps/m07-remediation/m07-post-remediation-verify.pcap \
-     -Y "ip.addr == 10.10.10.66 || ip.addr == 203.0.113.45 || ip.addr == 198.51.100.77" | wc -l
+     -Y "ip.addr == <rogue_internal_ip> || ip.addr == <external_scanner_ip> || ip.addr == <external_c2_ip>" | wc -l
    tshark -r public/pcaps/m07-remediation/m07-post-remediation-verify.pcap \
-     -Y "eth.addr == 02:00:66:00:00:66" | wc -l
+     -Y "eth.addr == <rogue_mac>" | wc -l
    ```
 
 </Steps>
@@ -89,9 +98,9 @@ Check `tshark -r public/pcaps/m07-remediation/m07-incident-triage-mixed.pcap -Y 
    - What internal scan did the rogue host run, and which ports on `10.10.20.20` responded `SYN, ACK`?
 
 <details>
-  <summary>Hint — Correlate Frames 44–64</summary>
+  <summary>Hint — Correlate ARP conflicts, destination MACs, and internal TCP scans</summary>
 
-Filter `arp`, `eth.dst == 02:00:66:00:00:66 && ip.src == 10.10.10.11`, and `ip.addr == 10.10.10.66 && tcp`.
+Filter `arp`, pivot on `eth.dst == <rogue_mac> && ip.src == 10.10.10.11` using the rogue MAC from Tier 1, and inspect `ip.addr == <rogue_internal_ip> && tcp`.
 
 </details>
 
@@ -99,9 +108,9 @@ Filter `arp`, `eth.dst == 02:00:66:00:00:66 && ip.src == 10.10.10.11`, and `ip.a
    - Identify the external scanner IP, both scan techniques used (give exact frame numbers and TCP flags), and which ports responded `SYN, ACK` vs. `RST, ACK` vs. silent drop.
 
 <details>
-  <summary>Hint — Filter by ip.addr == 203.0.113.45</summary>
+  <summary>Hint — Filter by the external scanner IP discovered in Tier 1</summary>
 
-Compare `tcp.flags == 0x029` (Xmas) against `ip.src == 203.0.113.45 && tcp.flags.syn == 1 && tcp.flags.ack == 0` (SYN).
+Compare `tcp.flags == 0x029` (Xmas) against `ip.src == <external_scanner_ip> && tcp.flags.syn == 1 && tcp.flags.ack == 0` (SYN), then inspect all responses from `10.10.20.20` back to that IP.
 
 </details>
 
@@ -109,9 +118,9 @@ Compare `tcp.flags == 0x029` (Xmas) against `ip.src == 203.0.113.45 && tcp.flags
    - Identify the compromised host's IP/MAC, its DNS exfiltration domain and record type, and its HTTP C2 server IP:port, URI, and exact beaconing interval (`Δt`).
 
 <details>
-  <summary>Hint — Filter for exfil.example.net and GET /checkin</summary>
+  <summary>Hint — Filter by the exfiltration domain and C2 URI observed in Tier 1</summary>
 
-Run `tshark` on `dns.qry.name contains "exfil.example.net"` and `'http.request.method == "GET" && http.request.uri contains "/checkin"'` with `-e frame.number -e frame.time_relative -e ip.src -e ip.dst -e tcp.dstport -e http.request.uri`.
+Run `tshark` on `dns.qry.name contains "<exfil_domain>"` (`-e dns.qry.type`) and `'http.request.method == "GET"'` (`-e frame.number -e frame.time_relative -e ip.src -e ip.dst -e tcp.dstport -e http.request.uri`) to compute the beacon delta `Δt`.
 
 </details>
 
@@ -121,8 +130,8 @@ Run `tshark` on `dns.qry.name contains "exfil.example.net"` and `'http.request.m
 
 1. **Author Minimal, Non-Disruptive Containment Rules:**
    - Write both a **Linux `nftables` `forward` chain** (with default `drop`) and a **Cisco IOS-style `WAN_IN` + `VLAN10_CONTAIN_IN` ACL pair** (plus L2 DAI/port-shutdown steps) that:
-     - Neutralize Threat (a) (`10.10.10.66` / `02:00:66:00:00:66`), Threat (b) (`203.0.113.45`), and Threat (c) (`10.10.10.13` / `198.51.100.77` / `exfil.example.net`).
-     - Explicitly **preserve** `ws1`/`ws2` DNS, NTP, HTTP/HTTPS, and `admin` (`10.10.99.10`) SSH to `10.10.20.20:22`.
+     - Neutralize **Threat (a)** (rogue host ARP spoof + L2 hijack), **Threat (b)** (external scanner), and **Threat (c)** (compromised internal endpoint + DNS exfiltration + external C2 server) using the exact IPs, MACs, and domain you profiled in Tier 2.
+     - Explicitly **preserve** legitimate `ws1`/`ws2` DNS, NTP, HTTP/HTTPS, and `admin` (`10.10.99.10`) SSH to `10.10.20.20:22`.
 
 <details>
   <summary>Hint — Check rule ordering and interface direction</summary>
@@ -132,7 +141,7 @@ Put explicit IoC `drop`/`deny` rules at the top before `accept`/`permit` rules, 
 </details>
 
 2. **Full Post-Remediation Audit (`m07-post-remediation-verify.pcap`):**
-   - Prove with exact `tshark` counts that **all** residual IoCs (`10.10.10.66`, `203.0.113.45`, `198.51.100.77`, `02:00:66:00:00:66`, `exfil`) are `0`, that Frame 1 restores `10.10.10.1`'s true MAC (`02:00:10:00:00:01`), and that DNS, HTTP, TLS, NTP, and Admin SSH (`55922 -> 22`) all complete cleanly.
+   - Prove with exact `tshark` counts that **all** residual Threat (a)–(c) IoCs (rogue/scanner/C2 IPs, rogue MAC, and exfiltration queries) are `0`, verify whether Frame 1's ARP restores gateway `10.10.10.1` to its legitimate MAC (`02:00:10:00:00:01` vs. rogue MAC), and confirm that DNS, HTTP, TLS, NTP, and Admin SSH (`10.10.99.10 -> 10.10.20.20:22`) all complete cleanly.
 
 <details>
   <summary>Hint — Compare -z io,phs against Tier 2 baseline flows and inspect Frame 1</summary>

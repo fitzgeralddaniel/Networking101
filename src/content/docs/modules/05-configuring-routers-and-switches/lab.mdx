@@ -102,7 +102,7 @@ Run `tshark -r public/pcaps/m05-routers-switches/m05-vlan-trunk-intervlan.pcap -
 <details>
   <summary>Hint 2 — Interpreting the VLAN 10 to VLAN 20 transition</summary>
 
-Compare `eth.dst` in Frame 5 (`02:00:10:00:00:01`, the VLAN 10 gateway) to `eth.src` and `eth.dst` in Frame 6 (`02:00:20:00:00:01 -> 02:00:20:00:00:20`). Notice `ip.ttl` drops `64 -> 63` while `ip.src`, `ip.dst`, and `tcp.srcport`/`tcp.dstport` remain identical.
+Compare `vlan.id`, `eth.src`, `eth.dst`, and `ip.ttl` on the first frame of stream `0` (`vlan.id == 10`) against the second frame (`vlan.id == 20`), then check whether `ip.src`, `ip.dst`, and TCP ports/sequence numbers changed across the router hop.
 
 </details>
 
@@ -113,14 +113,14 @@ Compare `eth.dst` in Frame 5 (`02:00:10:00:00:01`, the VLAN 10 gateway) to `eth.
 <details>
   <summary>Hint 1 — Subtract intra-VLAN IPv4 packets first</summary>
 
-Two of the three are the intra-VLAN ICMP Echo Request/Reply (Frames 3 and 4), which never cross the router. Find the third packet by filtering for `ip.ttl == 64 && tcp` and checking which TCP flow has an odd packet count or ends on VLAN 10.
+Filter for `vlan.id == 10 && icmp` to inspect intra-VLAN Layer 2 behavior (packets switched directly inside VLAN 10 never cross the router). Then inspect `ip.ttl == 64 && tcp` to locate any TCP conversation that has an odd packet count or terminates without crossing VLANs.
 
 </details>
 
 <details>
-  <summary>Hint 2 — Inspect the end of the capture</summary>
+  <summary>Hint 2 — Inspect unanswered TCP SYN segments across VLANs</summary>
 
-Check `tshark -Y "tcp.dstport == 22 && ip.src == 10.10.10.11"` (and also inspect Frame 49). Where was Frame 49 addressed at Layer 2, and did it ever appear on VLAN 99?
+Filter for `tcp.flags.syn == 1 && tcp.flags.ack == 0` with `-T fields -e frame.number -e vlan.id -e eth.dst -e ip.src -e ip.dst -e tcp.dstport` to locate any initial `SYN` that has no matching `SYN, ACK` or `RST` reply, and verify whether it ever appears on the destination VLAN.
 
 </details>
 

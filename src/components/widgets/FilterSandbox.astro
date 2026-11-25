@@ -500,7 +500,11 @@ const defaultChallenges = SANDBOX_CHALLENGES.filter((ch) => ch.dataset === defau
             .filter(Boolean)
             .join(' | ');
         } else if (pkt.arpOpcode !== null) {
-          l3El.textContent = `ARP opcode=${pkt.arpOpcode} (${pkt.arpOpcode === 1 ? 'Request' : 'Reply'})`;
+          const arpAddrs =
+            pkt.arpSrcIp || pkt.arpDstIp
+              ? ` | ${pkt.arpSrcIp ?? '?'} -> ${pkt.arpDstIp ?? '?'}`
+              : '';
+          l3El.textContent = `ARP opcode=${pkt.arpOpcode} (${pkt.arpOpcode === 1 ? 'Request' : 'Reply'})${arpAddrs}`;
         } else {
           l3El.textContent = 'No IPv4/ARP header';
         }
@@ -563,6 +567,8 @@ const defaultChallenges = SANDBOX_CHALLENGES.filter((ch) => ch.dataset === defau
 
       const exactMatch =
         valid &&
+        activeDataset === ch.dataset &&
+        activeMode === ch.mode &&
         exprTrimmed.length > 0 &&
         matchedFrames.length === ch.expectedFrames.length &&
         matchedFrames.every((f, idx) => f === ch.expectedFrames[idx]);

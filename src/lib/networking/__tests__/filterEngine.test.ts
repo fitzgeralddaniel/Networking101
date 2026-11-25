@@ -106,7 +106,11 @@ describe('Display Filter (tshark -Y style)', () => {
     expect(evaluateDisplayFilter(portScanPackets, 'tcp.flags.reset == 1').matchCount).toBe(18);
     expect(evaluateDisplayFilter(portScanPackets, 'tcp.flags == 0x029').matchCount).toBe(6);
     expect(evaluateDisplayFilter(portScanPackets, 'tcp.flags == 0x001').matchCount).toBe(6);
-    expect(evaluateDisplayFilter(portScanPackets, 'tcp.flags.urg').matchCount).toBe(6);
+    // Bare boolean field checks existence (tshark semantics), whereas == 1 checks bit value
+    expect(evaluateDisplayFilter(portScanPackets, 'tcp.flags.urg').matchCount).toBe(45);
+    expect(evaluateDisplayFilter(portScanPackets, 'tcp.flags.urg == 1').matchCount).toBe(6);
+    expect(evaluateDisplayFilter(baselinePackets, 'tcp.flags.syn').matchCount).toBe(48);
+    expect(evaluateDisplayFilter(baselinePackets, 'tcp.flags.syn == 1').matchCount).toBe(8);
     expect(
       evaluateDisplayFilter(portScanPackets, 'icmp.type == 3 && icmp.code == 3').matchCount,
     ).toBe(6);
@@ -133,7 +137,7 @@ describe('Display Filter (tshark -Y style)', () => {
     expect(evaluateDisplayFilter(baselinePackets, 'dns.flags.rcode == 3').matchCount).toBe(1);
     expect(evaluateDisplayFilter(baselinePackets, 'dns.flags.response == 1').matchCount).toBe(5);
     expect(evaluateDisplayFilter(baselinePackets, 'dns.flags.response == 0').matchCount).toBe(5);
-    expect(evaluateDisplayFilter(baselinePackets, 'dns.flags.response').matchCount).toBe(5);
+    expect(evaluateDisplayFilter(baselinePackets, 'dns.flags.response').matchCount).toBe(10);
     expect(
       evaluateDisplayFilter(
         baselinePackets,
@@ -183,6 +187,20 @@ describe('Display Filter (tshark -Y style)', () => {
     const badRegex = evaluateDisplayFilter(baselinePackets, 'dns.qry.name matches "[unclosed"');
     expect(badRegex.valid).toBe(false);
   });
+
+  it('supports set membership "in { ... }" across ports, frames, IPs, and methods', () => {
+    expect(evaluateDisplayFilter(triagePackets, 'tcp.port in {80, 443}').matchCount).toBe(36);
+    expect(evaluateDisplayFilter(baselinePackets, 'frame.number in {1, 2, 3}').matchCount).toBe(3);
+    expect(
+      evaluateDisplayFilter(baselinePackets, 'ip.src in {10.10.10.11, 10.10.10.12}').matchCount,
+    ).toBe(19);
+    expect(
+      evaluateDisplayFilter(dnsBeaconPackets, 'http.request.method in {"GET", "POST"}').matchCount,
+    ).toBe(13);
+
+    expect(evaluateDisplayFilter(triagePackets, 'tcp.port in {}').valid).toBe(false);
+    expect(evaluateDisplayFilter(triagePackets, 'tcp.port in {80, 443').valid).toBe(false);
+  });
 });
 
 describe('BPF Filter (tcpdump style)', () => {
@@ -195,9 +213,14 @@ describe('BPF Filter (tcpdump style)', () => {
     expect(evaluateBpfFilter(baselinePackets, 'tcp port 443').matchCount).toBe(26);
     expect(evaluateBpfFilter(baselinePackets, 'udp port 53').matchCount).toBe(10);
     expect(evaluateBpfFilter(baselinePackets, 'port 22').matchCount).toBe(11);
-    expect(evaluateBpfFilter(baselinePackets, 'src host 10.10.10.11').matchCount).toBe(8);
-    expect(evaluateBpfFilter(baselinePackets, 'dst host 10.10.10.11').matchCount).toBe(7);
+    expect(evaluateBpfFilter(baselinePackets, 'host 10.10.10.11').matchCount).toBe(17);
+    expect(evaluateBpfFilter(baselinePackets, 'ip and host 10.10.10.11').matchCount).toBe(15);
+    expect(evaluateBpfFilter(baselinePackets, 'src host 10.10.10.11').matchCount).toBe(9);
+    expect(evaluateBpfFilter(baselinePackets, 'dst host 10.10.10.11').matchCount).toBe(8);
+    expect(evaluateBpfFilter(baselinePackets, 'ip src host 10.10.10.11').matchCount).toBe(8);
+    expect(evaluateBpfFilter(baselinePackets, 'net 10.10.10.0/24').matchCount).toBe(59);
     expect(evaluateBpfFilter(baselinePackets, 'ip and net 10.10.10.0/24').matchCount).toBe(55);
+    expect(evaluateBpfFilter(triagePackets, 'host 10.10.10.1').matchCount).toBe(4);
     expect(evaluateBpfFilter(triagePackets, 'net 198.51.100.0/24').matchCount).toBe(18);
     expect(evaluateBpfFilter(triagePackets, 'ether host 02:00:66:00:00:66').matchCount).toBe(21);
     expect(evaluateBpfFilter([syntheticVlanPacket], 'vlan 10 and tcp dst port 22').matchCount).toBe(
