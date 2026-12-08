@@ -1,6 +1,9 @@
 # Networking101 — Fundamentals Course
 
-An engineering-first, hands-on **Networking Fundamentals Course** built with **Astro + Starlight**, interactive browser widgets, dedicated **Instructor Guides**, and deterministic **Python (`scapy` + `tshark`)** `.pcap` labs.
+> [!NOTE]
+> **AI-Assisted Content & Review Notice:** This course—including its lessons, diagrams, labs, and interactive widgets—was created with AI assistance. While the sample `.pcap` captures and interactive checks are covered by automated tests, the written explanations and educational accuracy are still being reviewed and refined. If you spot an error or anything unclear, please open a GitHub issue.
+
+A beginner-friendly, hands-on **Networking Fundamentals Course** built with **Astro + Starlight**, interactive browser widgets (including a built-in Wireshark-style packet viewer), dedicated **Instructor Guides**, and deterministic **Python (`scapy` + `tshark`)** `.pcap` labs.
 
 > **Strictly Web-Native:** No PowerPoint (`.pptx`) files are used anywhere in this repository. All lectures, SVG diagrams, three-tier labs, interactive widgets, and instructor walkthroughs live in the Starlight web portal.
 
@@ -8,15 +11,15 @@ An engineering-first, hands-on **Networking Fundamentals Course** built with **A
 
 ## Course Architecture & Modules
 
-| Module | Topic                               | Interactive Widgets                                             | PCAP Lab(s)                                                                                                    |
-| :----- | :---------------------------------- | :-------------------------------------------------------------- | :------------------------------------------------------------------------------------------------------------- |
-| **1**  | What Is a Packet & Framing          | `PacketExplorer`, `KnowledgeCheck`                              | `m01-ethernet-framing-mtu.pcap`                                                                                |
-| **2**  | IP, TCP, and UDP                    | `SubnetCalculator`, `TcpHandshakeWalkthrough`, `KnowledgeCheck` | `m02-tcp-handshake-teardown.pcap`, `m02-udp-vs-tcp-ttl.pcap`                                                   |
-| **3**  | Common Network Protocols            | `TcpHandshakeWalkthrough`, `KnowledgeCheck`                     | `m03-arp-dhcp-dns-icmp.pcap`, `m03-http-tls-ssh-ntp.pcap`                                                      |
-| **4**  | Baseline Normal Traffic             | `FilterSandbox`, `KnowledgeCheck`                               | `m04-baseline-normal-lan.pcap`                                                                                 |
-| **5**  | Configuring Routers & Switches      | `KnowledgeCheck`                                                | `m05-vlan-trunk-intervlan.pcap`                                                                                |
-| **6**  | Abnormal & Malicious Traffic        | `FilterSandbox`, `KnowledgeCheck`                               | `m06-port-scans.pcap`, `m06-arp-spoofing.pcap`, `m06-icmp-syn-floods.pcap`, `m06-dns-tunneling-beaconing.pcap` |
-| **7**  | Detecting & Remediating Bad Traffic | `FilterSandbox`, `KnowledgeCheck`                               | `m07-incident-triage-mixed.pcap`, `m07-post-remediation-verify.pcap`                                           |
+| Module | Topic                               | Interactive Widgets                                                                 | PCAP Lab(s)                                                                                                    |
+| :----- | :---------------------------------- | :---------------------------------------------------------------------------------- | :------------------------------------------------------------------------------------------------------------- |
+| **1**  | What Is a Packet & Framing          | `PacketExplorer`, `WiresharkViewer`, `KnowledgeCheck`                               | `m01-ethernet-framing-mtu.pcap`                                                                                |
+| **2**  | IP, TCP, and UDP                    | `SubnetCalculator`, `TcpHandshakeWalkthrough`, `WiresharkViewer`, `KnowledgeCheck`  | `m02-tcp-handshake-teardown.pcap`, `m02-udp-vs-tcp-ttl.pcap`                                                   |
+| **3**  | Common Network Protocols            | `WebRequestStepper`, `TcpHandshakeWalkthrough`, `WiresharkViewer`, `KnowledgeCheck` | `m03-arp-dhcp-dns-icmp.pcap`, `m03-http-tls-ssh-ntp.pcap`                                                      |
+| **4**  | Baseline Normal Traffic             | `FilterSandbox`, `WiresharkViewer`, `KnowledgeCheck`                                | `m04-baseline-normal-lan.pcap`                                                                                 |
+| **5**  | Configuring Routers & Switches      | `SwitchRouterSim`, `WiresharkViewer`, `KnowledgeCheck`                              | `m05-vlan-trunk-intervlan.pcap`                                                                                |
+| **6**  | Abnormal & Malicious Traffic        | `FilterSandbox`, `WiresharkViewer`, `KnowledgeCheck`                                | `m06-port-scans.pcap`, `m06-arp-spoofing.pcap`, `m06-icmp-syn-floods.pcap`, `m06-dns-tunneling-beaconing.pcap` |
+| **7**  | Detecting & Remediating Bad Traffic | `FilterSandbox`, `WiresharkViewer`, `KnowledgeCheck`                                | `m07-incident-triage-mixed.pcap`, `m07-post-remediation-verify.pcap`                                           |
 
 Every module lab (`lab.mdx`) follows a **3-tier progression** (**Tier 1 Core Foundations**, **Tier 2 Applied Analysis** with progressive hints, and **Tier 3 Advanced/Stretch**), paired with dedicated instructor walkthroughs and verified answer keys under `/instructor/m01-guide/`–`/instructor/m07-guide/`.
 
@@ -25,6 +28,8 @@ Every module lab (`lab.mdx`) follows a **3-tier progression** (**Tier 1 Core Fou
 ## Prerequisites by Operating System
 
 ### Ubuntu / Debian / WSL2 (Recommended for CLI Labs)
+
+> **Automated setup (Ubuntu / WSL2):** From the cloned repo root, you can run `bash scripts/setup.sh` to install prerequisites and `npm` dependencies automatically, or run the steps manually below.
 
 ```bash
 # 1. Install tshark, tcpdump, and python3-venv
