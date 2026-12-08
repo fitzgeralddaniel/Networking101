@@ -328,6 +328,9 @@ const tabOrder: ProtocolId[] = [
           }
           btn.style.gridColumn = `span ${sliceBits}`;
           btn.dataset.fieldId = field.id;
+          if (sliceBits <= 3) {
+            btn.dataset.narrow = 'true';
+          }
           btn.setAttribute('aria-pressed', String(field.id === selectedFieldId));
 
           const label = document.createElement('span');
@@ -582,12 +585,12 @@ const tabOrder: ProtocolId[] = [
 
   .n101-pe-layout {
     display: grid;
-    grid-template-columns: minmax(0, 1.45fr) minmax(0, 1fr);
+    grid-template-columns: minmax(0, 1.65fr) minmax(0, 1fr);
     gap: 1rem;
     align-items: start;
   }
 
-  @media (max-width: 820px) {
+  @media (max-width: 900px) {
     .n101-pe-layout {
       grid-template-columns: 1fr;
     }
@@ -621,6 +624,7 @@ const tabOrder: ProtocolId[] = [
     justify-content: center;
     min-height: 2.8rem;
     min-width: 0;
+    margin: 0;
     padding: 0.22rem 0.1rem;
     border: 1px solid var(--n101-border);
     border-radius: 0.25rem;
@@ -650,6 +654,16 @@ const tabOrder: ProtocolId[] = [
     max-width: 100%;
     white-space: nowrap;
     font-size: clamp(0.58rem, 0.9vw, 0.74rem);
+  }
+
+  :global(.n101-pe-field[data-narrow='true']) {
+    padding: 0.2rem 0;
+  }
+
+  :global(.n101-pe-field[data-narrow='true'] .n101-pe-field-label) {
+    font-size: 0.5rem;
+    letter-spacing: -0.05em;
+    text-overflow: clip;
   }
 
   :global(.n101-pe-field-bits) {

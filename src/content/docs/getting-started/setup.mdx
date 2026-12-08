@@ -110,11 +110,24 @@ If you are on Windows, the easiest way to run networking tools (`tshark`, `tcpdu
      type="note"
      title="Seeing 'New major version of npm available' or vulnerability warnings?"
    >
-     When `npm install` finishes, you will often see two harmless terminal notices: - **`npm notice
-     New major version of npm available!`** — You can safely ignore this. Your installed `npm` works
-     fine for this course and does **not** need to be upgraded. - **`N vulnerabilities ... Run npm
-     audit fix`** — Common for static-site dev tooling running locally on your machine. **Do not**
-     run `npm audit fix --force`, because `--force` can install breaking package updates.
+     <p>When `npm install` finishes, you will often see two harmless terminal notices:</p>
+     <ul>
+       <li>
+         <strong>
+           <code>npm notice New major version of npm available!</code>
+         </strong>{' '}
+         — You can safely ignore this. Your installed <code>npm</code> works fine for this course
+         and does <strong>not</strong> need to be upgraded.
+       </li>
+       <li>
+         <strong>
+           <code>N vulnerabilities ... Run npm audit fix</code>
+         </strong>{' '}
+         — Common for static-site dev tooling running locally on your machine.{' '}
+         <strong>Do not</strong> run <code>npm audit fix --force</code>, because{' '}
+         <code>--force</code> can install breaking package updates.
+       </li>
+     </ul>
    </Aside>
 
 3. **Explore the lab packet captures:**

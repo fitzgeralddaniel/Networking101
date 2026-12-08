@@ -58,6 +58,7 @@
   display: inline-flex;
   align-items: center;
   gap: 0.35rem;
+  margin: 0;
   padding: 0.4rem 0.8rem;
   border-radius: 0.4rem;
   border: 1px solid var(--n101-border);
@@ -66,6 +67,11 @@
   font-size: 0.875rem;
   font-weight: 600;
   cursor: pointer;
+}
+
+.n101-widget button,
+.n101-widget .n101-btn {
+  margin-top: 0;
 }
 
 .n101-btn:hover {
