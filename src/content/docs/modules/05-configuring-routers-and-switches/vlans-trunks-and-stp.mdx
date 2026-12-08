@@ -71,62 +71,250 @@ Notice the scaling boundary: **a VLAN is a single Layer 2 broadcast domain**. Ev
 
 Without VLANs, separating User, Server, and Management subnets requires three separate physical switches and three uplinks to a router. **IEEE 802.1Q** solves this by inserting a **4-byte VLAN tag** between the Ethernet `Source MAC` and the original `EtherType` on **trunk links** (switch-to-switch or switch-to-router), while **access ports** carry untagged frames for a single VLAN.
 
-<div class="n101-diagram" role="img" aria-label="IEEE 802.1Q 4-byte tag inserted inside an Ethernet II frame">
+<div
+  class="n101-diagram"
+  role="img"
+  aria-label="IEEE 802.1Q 4-byte tag inserted inside an Ethernet II frame"
+>
   <svg viewBox="0 0 860 220" xmlns="http://www.w3.org/2000/svg" font-family="var(--sl-font-mono)">
-    <text x="430" y="24" text-anchor="middle" fill="var(--n101-text)" font-size="14" font-weight="700">
-      IEEE 802.1Q Tagged Ethernet Frame (4-Byte Shim Inserted Before Inner EtherType)
+    <text
+      x="430"
+      y="24"
+      text-anchor="middle"
+      fill="var(--n101-text)"
+      font-size="14"
+      font-weight="700"
+    >
+      {'IEEE 802.1Q Tagged Ethernet Frame (4-Byte Shim Inserted Before Inner EtherType)'}
     </text>
-
-    {/* Outer Ethernet fields */}
-    <rect x="20" y="45" width="140" height="48" rx="4" fill="var(--n101-surface-alt)" stroke="var(--n101-border)" />
-    <text x="90" y="66" text-anchor="middle" fill="var(--n101-text)" font-size="12" font-weight="700">Dst MAC (6 B)</text>
-    <text x="90" y="83" text-anchor="middle" fill="var(--n101-muted)" font-size="10">02:00:10:00:00:01</text>
-
-    <rect x="164" y="45" width="140" height="48" rx="4" fill="var(--n101-surface-alt)" stroke="var(--n101-border)" />
-    <text x="234" y="66" text-anchor="middle" fill="var(--n101-text)" font-size="12" font-weight="700">Src MAC (6 B)</text>
-    <text x="234" y="83" text-anchor="middle" fill="var(--n101-muted)" font-size="10">02:00:10:00:00:11</text>
-
-    <rect x="308" y="45" width="210" height="48" rx="4" fill="var(--n101-accent-low)" stroke="var(--n101-accent)" stroke-width="2" />
-    <text x="413" y="66" text-anchor="middle" fill="var(--n101-accent-high)" font-size="12" font-weight="700">802.1Q Tag (4 B)</text>
-    <text x="413" y="83" text-anchor="middle" fill="var(--n101-text)" font-size="10">TPID 0x8100 + TCI (2 B)</text>
-
-    <rect x="522" y="45" width="110" height="48" rx="4" fill="var(--n101-surface-alt)" stroke="var(--n101-border)" />
-    <text x="577" y="66" text-anchor="middle" fill="var(--n101-text)" font-size="12" font-weight="700">EtherType (2 B)</text>
-    <text x="577" y="83" text-anchor="middle" fill="var(--n101-muted)" font-size="10">0x0800 (IPv4)</text>
-
-    <rect x="636" y="45" width="134" height="48" rx="4" fill="var(--n101-surface-alt)" stroke="var(--n101-border)" />
-    <text x="703" y="66" text-anchor="middle" fill="var(--n101-text)" font-size="12" font-weight="700">Payload</text>
-    <text x="703" y="83" text-anchor="middle" fill="var(--n101-muted)" font-size="10">46–1500 B</text>
-
-    <rect x="774" y="45" width="66" height="48" rx="4" fill="var(--n101-surface-alt)" stroke="var(--n101-border)" />
-    <text x="807" y="66" text-anchor="middle" fill="var(--n101-text)" font-size="12" font-weight="700">FCS</text>
-    <text x="807" y="83" text-anchor="middle" fill="var(--n101-muted)" font-size="10">4 B</text>
-
-    {/* Zoom lines */}
+    <rect
+      x="20"
+      y="45"
+      width="140"
+      height="48"
+      rx="4"
+      fill="var(--n101-surface-alt)"
+      stroke="var(--n101-border)"
+    />
+    <text
+      x="90"
+      y="66"
+      text-anchor="middle"
+      fill="var(--n101-text)"
+      font-size="12"
+      font-weight="700"
+    >
+      {'Dst MAC (6 B)'}
+    </text>
+    <text x="90" y="83" text-anchor="middle" fill="var(--n101-muted)" font-size="10">
+      {'02:00:10:00:00:01'}
+    </text>
+    <rect
+      x="164"
+      y="45"
+      width="140"
+      height="48"
+      rx="4"
+      fill="var(--n101-surface-alt)"
+      stroke="var(--n101-border)"
+    />
+    <text
+      x="234"
+      y="66"
+      text-anchor="middle"
+      fill="var(--n101-text)"
+      font-size="12"
+      font-weight="700"
+    >
+      {'Src MAC (6 B)'}
+    </text>
+    <text x="234" y="83" text-anchor="middle" fill="var(--n101-muted)" font-size="10">
+      {'02:00:10:00:00:11'}
+    </text>
+    <rect
+      x="308"
+      y="45"
+      width="210"
+      height="48"
+      rx="4"
+      fill="var(--n101-accent-low)"
+      stroke="var(--n101-accent)"
+      stroke-width="2"
+    />
+    <text
+      x="413"
+      y="66"
+      text-anchor="middle"
+      fill="var(--n101-accent-high)"
+      font-size="12"
+      font-weight="700"
+    >
+      {'802.1Q Tag (4 B)'}
+    </text>
+    <text x="413" y="83" text-anchor="middle" fill="var(--n101-text)" font-size="10">
+      {'TPID 0x8100 + TCI (2 B)'}
+    </text>
+    <rect
+      x="522"
+      y="45"
+      width="110"
+      height="48"
+      rx="4"
+      fill="var(--n101-surface-alt)"
+      stroke="var(--n101-border)"
+    />
+    <text
+      x="577"
+      y="66"
+      text-anchor="middle"
+      fill="var(--n101-text)"
+      font-size="12"
+      font-weight="700"
+    >
+      {'EtherType (2 B)'}
+    </text>
+    <text x="577" y="83" text-anchor="middle" fill="var(--n101-muted)" font-size="10">
+      {'0x0800 (IPv4)'}
+    </text>
+    <rect
+      x="636"
+      y="45"
+      width="134"
+      height="48"
+      rx="4"
+      fill="var(--n101-surface-alt)"
+      stroke="var(--n101-border)"
+    />
+    <text
+      x="703"
+      y="66"
+      text-anchor="middle"
+      fill="var(--n101-text)"
+      font-size="12"
+      font-weight="700"
+    >
+      {'Payload'}
+    </text>
+    <text x="703" y="83" text-anchor="middle" fill="var(--n101-muted)" font-size="10">
+      {'46–1500 B'}
+    </text>
+    <rect
+      x="774"
+      y="45"
+      width="66"
+      height="48"
+      rx="4"
+      fill="var(--n101-surface-alt)"
+      stroke="var(--n101-border)"
+    />
+    <text
+      x="807"
+      y="66"
+      text-anchor="middle"
+      fill="var(--n101-text)"
+      font-size="12"
+      font-weight="700"
+    >
+      {'FCS'}
+    </text>
+    <text x="807" y="83" text-anchor="middle" fill="var(--n101-muted)" font-size="10">
+      {'4 B'}
+    </text>
     <line x1="308" y1="93" x2="120" y2="128" stroke="var(--n101-accent)" stroke-dasharray="4 3" />
     <line x1="518" y1="93" x2="740" y2="128" stroke="var(--n101-accent)" stroke-dasharray="4 3" />
-
-    {/* 802.1Q Tag Breakdown */}
-    <rect x="120" y="130" width="240" height="58" rx="4" fill="var(--n101-surface-alt)" stroke="var(--n101-accent)" />
-    <text x="240" y="153" text-anchor="middle" fill="var(--n101-text)" font-size="12" font-weight="700">TPID (16 bits)</text>
-    <text x="240" y="172" text-anchor="middle" fill="var(--n101-accent-high)" font-size="11">0x8100 (802.1Q) | 0x88a8 (Q-in-Q)</text>
-
-    <rect x="364" y="130" width="90" height="58" rx="4" fill="var(--n101-surface-alt)" stroke="var(--n101-accent)" />
-    <text x="409" y="153" text-anchor="middle" fill="var(--n101-text)" font-size="12" font-weight="700">PCP (3b)</text>
-    <text x="409" y="172" text-anchor="middle" fill="var(--n101-muted)" font-size="10">802.1p CoS</text>
-
-    <rect x="458" y="130" width="76" height="58" rx="4" fill="var(--n101-surface-alt)" stroke="var(--n101-accent)" />
-    <text x="496" y="153" text-anchor="middle" fill="var(--n101-text)" font-size="12" font-weight="700">DEI (1b)</text>
-    <text x="496" y="172" text-anchor="middle" fill="var(--n101-muted)" font-size="10">Drop Elig.</text>
-
-    <rect x="538" y="130" width="202" height="58" rx="4" fill="var(--n101-ok-bg)" stroke="var(--n101-ok)" />
-    <text x="639" y="153" text-anchor="middle" fill="var(--n101-ok)" font-size="12" font-weight="700">VID (12 bits)</text>
-    <text x="639" y="172" text-anchor="middle" fill="var(--n101-text)" font-size="10">1..4094 (0 &amp; 4095 reserved)</text>
-
-    <text x="430" y="210" text-anchor="middle" fill="var(--n101-muted)" font-size="11">
-      Wire size increases by 4 bytes (1518 B untagged max -&gt; 1522 B tagged max; FCS is recomputed).
+    <rect
+      x="120"
+      y="130"
+      width="240"
+      height="58"
+      rx="4"
+      fill="var(--n101-surface-alt)"
+      stroke="var(--n101-accent)"
+    />
+    <text
+      x="240"
+      y="153"
+      text-anchor="middle"
+      fill="var(--n101-text)"
+      font-size="12"
+      font-weight="700"
+    >
+      {'TPID (16 bits)'}
     </text>
-
+    <text x="240" y="172" text-anchor="middle" fill="var(--n101-accent-high)" font-size="11">
+      {'0x8100 (802.1Q) | 0x88a8 (Q-in-Q)'}
+    </text>
+    <rect
+      x="364"
+      y="130"
+      width="90"
+      height="58"
+      rx="4"
+      fill="var(--n101-surface-alt)"
+      stroke="var(--n101-accent)"
+    />
+    <text
+      x="409"
+      y="153"
+      text-anchor="middle"
+      fill="var(--n101-text)"
+      font-size="12"
+      font-weight="700"
+    >
+      {'PCP (3b)'}
+    </text>
+    <text x="409" y="172" text-anchor="middle" fill="var(--n101-muted)" font-size="10">
+      {'802.1p CoS'}
+    </text>
+    <rect
+      x="458"
+      y="130"
+      width="76"
+      height="58"
+      rx="4"
+      fill="var(--n101-surface-alt)"
+      stroke="var(--n101-accent)"
+    />
+    <text
+      x="496"
+      y="153"
+      text-anchor="middle"
+      fill="var(--n101-text)"
+      font-size="12"
+      font-weight="700"
+    >
+      {'DEI (1b)'}
+    </text>
+    <text x="496" y="172" text-anchor="middle" fill="var(--n101-muted)" font-size="10">
+      {'Drop Elig.'}
+    </text>
+    <rect
+      x="538"
+      y="130"
+      width="202"
+      height="58"
+      rx="4"
+      fill="var(--n101-ok-bg)"
+      stroke="var(--n101-ok)"
+    />
+    <text
+      x="639"
+      y="153"
+      text-anchor="middle"
+      fill="var(--n101-ok)"
+      font-size="12"
+      font-weight="700"
+    >
+      {'VID (12 bits)'}
+    </text>
+    <text x="639" y="172" text-anchor="middle" fill="var(--n101-text)" font-size="10">
+      {'1..4094 (0 & 4095 reserved)'}
+    </text>
+    <text x="430" y="210" text-anchor="middle" fill="var(--n101-muted)" font-size="11">
+      {
+        'Wire size increases by 4 bytes (1518 B untagged max -> 1522 B tagged max; FCS is recomputed).'
+      }
+    </text>
   </svg>
 </div>
 
@@ -148,58 +336,230 @@ Redundant switch uplinks are mandatory for availability, yet a physical triangle
 
 **IEEE 802.1D (STP)** and its faster successor **IEEE 802.1w (RSTP)** solve this by electing a loop-free spanning tree overlaid on the physical topology, logically **blocking** redundant links while keeping them ready for failover.
 
-<div class="n101-diagram" role="img" aria-label="3-switch RSTP topology showing Root Bridge, Root Ports, Designated Ports, and Alternate Blocked Port">
+<div
+  class="n101-diagram"
+  role="img"
+  aria-label="3-switch RSTP topology showing Root Bridge, Root Ports, Designated Ports, and Alternate Blocked Port"
+>
   <svg viewBox="0 0 820 270" xmlns="http://www.w3.org/2000/svg" font-family="var(--sl-font-mono)">
-    <text x="410" y="24" text-anchor="middle" fill="var(--n101-text)" font-size="14" font-weight="700">
-      RSTP (IEEE 802.1w) Loop Prevention Over a Redundant Switch Triangle
+    <text
+      x="410"
+      y="24"
+      text-anchor="middle"
+      fill="var(--n101-text)"
+      font-size="14"
+      font-weight="700"
+    >
+      {'RSTP (IEEE 802.1w) Loop Prevention Over a Redundant Switch Triangle'}
     </text>
-
-    {/* Links */}
     <line x1="355" y1="95" x2="195" y2="190" stroke="var(--n101-ok)" stroke-width="3" />
     <line x1="465" y1="95" x2="625" y2="190" stroke="var(--n101-ok)" stroke-width="3" />
-    <line x1="250" y1="215" x2="570" y2="215" stroke="var(--n101-err)" stroke-width="3" stroke-dasharray="7 5" />
-
-    {/* Root Bridge */}
-    <rect x="305" y="42" width="210" height="62" rx="6" fill="var(--n101-accent-low)" stroke="var(--n101-accent)" stroke-width="2" />
-    <text x="410" y="66" text-anchor="middle" fill="var(--n101-accent-high)" font-size="13" font-weight="700">SW1 — Root Bridge</text>
-    <text x="410" y="84" text-anchor="middle" fill="var(--n101-text)" font-size="11">Priority 4096 | MAC ...00:01</text>
-    <text x="410" y="98" text-anchor="middle" fill="var(--n101-muted)" font-size="10">Lowest Bridge ID (BID)</text>
-
-    {/* SW2 */}
-    <rect x="70" y="182" width="180" height="64" rx="6" fill="var(--n101-surface-alt)" stroke="var(--n101-border)" stroke-width="1.5" />
-    <text x="160" y="206" text-anchor="middle" fill="var(--n101-text)" font-size="13" font-weight="700">SW2</text>
-    <text x="160" y="224" text-anchor="middle" fill="var(--n101-muted)" font-size="11">Priority 32768 | ...00:02</text>
-    <text x="160" y="238" text-anchor="middle" fill="var(--n101-muted)" font-size="10">Root Cost: 20,000 (1G)</text>
-
-    {/* SW3 */}
-    <rect x="570" y="182" width="180" height="64" rx="6" fill="var(--n101-surface-alt)" stroke="var(--n101-border)" stroke-width="1.5" />
-    <text x="660" y="206" text-anchor="middle" fill="var(--n101-text)" font-size="13" font-weight="700">SW3</text>
-    <text x="660" y="224" text-anchor="middle" fill="var(--n101-muted)" font-size="11">Priority 32768 | ...00:03</text>
-    <text x="660" y="238" text-anchor="middle" fill="var(--n101-muted)" font-size="10">Root Cost: 20,000 (1G)</text>
-
-    {/* Port Labels */}
-    <rect x="282" y="110" width="38" height="20" rx="3" fill="var(--n101-ok-bg)" stroke="var(--n101-ok)" />
-    <text x="301" y="124" text-anchor="middle" fill="var(--n101-ok)" font-size="11" font-weight="700">DP</text>
-
-    <rect x="500" y="110" width="38" height="20" rx="3" fill="var(--n101-ok-bg)" stroke="var(--n101-ok)" />
-    <text x="519" y="124" text-anchor="middle" fill="var(--n101-ok)" font-size="11" font-weight="700">DP</text>
-
-    <rect x="195" y="155" width="38" height="20" rx="3" fill="var(--n101-ok-bg)" stroke="var(--n101-ok)" />
-    <text x="214" y="169" text-anchor="middle" fill="var(--n101-ok)" font-size="11" font-weight="700">RP</text>
-
-    <rect x="587" y="155" width="38" height="20" rx="3" fill="var(--n101-ok-bg)" stroke="var(--n101-ok)" />
-    <text x="606" y="169" text-anchor="middle" fill="var(--n101-ok)" font-size="11" font-weight="700">RP</text>
-
-    <rect x="266" y="205" width="38" height="20" rx="3" fill="var(--n101-ok-bg)" stroke="var(--n101-ok)" />
-    <text x="285" y="219" text-anchor="middle" fill="var(--n101-ok)" font-size="11" font-weight="700">DP</text>
-
-    <rect x="492" y="205" width="66" height="20" rx="3" fill="var(--n101-err-bg)" stroke="var(--n101-err)" />
-    <text x="525" y="219" text-anchor="middle" fill="var(--n101-err)" font-size="11" font-weight="700">ALT/BLK</text>
-
-    <text x="410" y="256" text-anchor="middle" fill="var(--n101-muted)" font-size="11">
-      SW2 beats SW3 on SW2-SW3 link because SW2 has lower BID (...00:02 &lt; ...00:03), so SW3 blocks its port.
+    <line
+      x1="250"
+      y1="215"
+      x2="570"
+      y2="215"
+      stroke="var(--n101-err)"
+      stroke-width="3"
+      stroke-dasharray="7 5"
+    />
+    <rect
+      x="305"
+      y="42"
+      width="210"
+      height="62"
+      rx="6"
+      fill="var(--n101-accent-low)"
+      stroke="var(--n101-accent)"
+      stroke-width="2"
+    />
+    <text
+      x="410"
+      y="66"
+      text-anchor="middle"
+      fill="var(--n101-accent-high)"
+      font-size="13"
+      font-weight="700"
+    >
+      {'SW1 — Root Bridge'}
     </text>
-
+    <text x="410" y="84" text-anchor="middle" fill="var(--n101-text)" font-size="11">
+      {'Priority 4096 | MAC ...00:01'}
+    </text>
+    <text x="410" y="98" text-anchor="middle" fill="var(--n101-muted)" font-size="10">
+      {'Lowest Bridge ID (BID)'}
+    </text>
+    <rect
+      x="70"
+      y="182"
+      width="180"
+      height="64"
+      rx="6"
+      fill="var(--n101-surface-alt)"
+      stroke="var(--n101-border)"
+      stroke-width="1.5"
+    />
+    <text
+      x="160"
+      y="206"
+      text-anchor="middle"
+      fill="var(--n101-text)"
+      font-size="13"
+      font-weight="700"
+    >
+      {'SW2'}
+    </text>
+    <text x="160" y="224" text-anchor="middle" fill="var(--n101-muted)" font-size="11">
+      {'Priority 32768 | ...00:02'}
+    </text>
+    <text x="160" y="238" text-anchor="middle" fill="var(--n101-muted)" font-size="10">
+      {'Root Cost: 20,000 (1G)'}
+    </text>
+    <rect
+      x="570"
+      y="182"
+      width="180"
+      height="64"
+      rx="6"
+      fill="var(--n101-surface-alt)"
+      stroke="var(--n101-border)"
+      stroke-width="1.5"
+    />
+    <text
+      x="660"
+      y="206"
+      text-anchor="middle"
+      fill="var(--n101-text)"
+      font-size="13"
+      font-weight="700"
+    >
+      {'SW3'}
+    </text>
+    <text x="660" y="224" text-anchor="middle" fill="var(--n101-muted)" font-size="11">
+      {'Priority 32768 | ...00:03'}
+    </text>
+    <text x="660" y="238" text-anchor="middle" fill="var(--n101-muted)" font-size="10">
+      {'Root Cost: 20,000 (1G)'}
+    </text>
+    <rect
+      x="282"
+      y="110"
+      width="38"
+      height="20"
+      rx="3"
+      fill="var(--n101-ok-bg)"
+      stroke="var(--n101-ok)"
+    />
+    <text
+      x="301"
+      y="124"
+      text-anchor="middle"
+      fill="var(--n101-ok)"
+      font-size="11"
+      font-weight="700"
+    >
+      {'DP'}
+    </text>
+    <rect
+      x="500"
+      y="110"
+      width="38"
+      height="20"
+      rx="3"
+      fill="var(--n101-ok-bg)"
+      stroke="var(--n101-ok)"
+    />
+    <text
+      x="519"
+      y="124"
+      text-anchor="middle"
+      fill="var(--n101-ok)"
+      font-size="11"
+      font-weight="700"
+    >
+      {'DP'}
+    </text>
+    <rect
+      x="195"
+      y="155"
+      width="38"
+      height="20"
+      rx="3"
+      fill="var(--n101-ok-bg)"
+      stroke="var(--n101-ok)"
+    />
+    <text
+      x="214"
+      y="169"
+      text-anchor="middle"
+      fill="var(--n101-ok)"
+      font-size="11"
+      font-weight="700"
+    >
+      {'RP'}
+    </text>
+    <rect
+      x="587"
+      y="155"
+      width="38"
+      height="20"
+      rx="3"
+      fill="var(--n101-ok-bg)"
+      stroke="var(--n101-ok)"
+    />
+    <text
+      x="606"
+      y="169"
+      text-anchor="middle"
+      fill="var(--n101-ok)"
+      font-size="11"
+      font-weight="700"
+    >
+      {'RP'}
+    </text>
+    <rect
+      x="266"
+      y="205"
+      width="38"
+      height="20"
+      rx="3"
+      fill="var(--n101-ok-bg)"
+      stroke="var(--n101-ok)"
+    />
+    <text
+      x="285"
+      y="219"
+      text-anchor="middle"
+      fill="var(--n101-ok)"
+      font-size="11"
+      font-weight="700"
+    >
+      {'DP'}
+    </text>
+    <rect
+      x="492"
+      y="205"
+      width="66"
+      height="20"
+      rx="3"
+      fill="var(--n101-err-bg)"
+      stroke="var(--n101-err)"
+    />
+    <text
+      x="525"
+      y="219"
+      text-anchor="middle"
+      fill="var(--n101-err)"
+      font-size="11"
+      font-weight="700"
+    >
+      {'ALT/BLK'}
+    </text>
+    <text x="410" y="256" text-anchor="middle" fill="var(--n101-muted)" font-size="11">
+      {
+        'SW2 beats SW3 on SW2-SW3 link because SW2 has lower BID (...00:02 < ...00:03), so SW3 blocks its port.'
+      }
+    </text>
   </svg>
 </div>
 

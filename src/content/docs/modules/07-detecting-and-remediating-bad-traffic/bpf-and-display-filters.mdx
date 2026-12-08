@@ -12,54 +12,141 @@ import FilterSandbox from '../../../../components/widgets/FilterSandbox.astro';
 
 One of the most persistent mistakes in packet analysis is mixing `tcpdump` **capture filter (BPF)** syntax with `tshark`/`Wireshark` **display filter** syntax. They run in different privilege domains, at different stages, using different virtual machines:
 
-<div class="n101-diagram" role="img" aria-label="Pipeline comparing kernel cBPF capture filtering in tcpdump with userspace libwireshark display filtering in tshark">
+<div
+  class="n101-diagram"
+  role="img"
+  aria-label="Pipeline comparing kernel cBPF capture filtering in tcpdump with userspace libwireshark display filtering in tshark"
+>
   <svg viewBox="0 0 860 220" xmlns="http://www.w3.org/2000/svg" font-family="var(--sl-font-mono)">
-    <text x="430" y="24" text-anchor="middle" fill="var(--n101-text)" font-size="14" font-weight="700">
-      Packet Capture &amp; Analysis Pipeline: Kernel BPF vs. Userspace Dissectors
+    <text
+      x="430"
+      y="24"
+      text-anchor="middle"
+      fill="var(--n101-text)"
+      font-size="14"
+      font-weight="700"
+    >
+      {'Packet Capture & Analysis Pipeline: Kernel BPF vs. Userspace Dissectors'}
     </text>
-
-    {/* NIC */}
-    <rect x="20" y="74" width="120" height="72" rx="6" fill="var(--n101-surface-alt)" stroke="var(--n101-border)" />
-    <text x="80" y="106" text-anchor="middle" fill="var(--n101-text)" font-size="12" font-weight="700">NIC Ring</text>
-    <text x="80" y="124" text-anchor="middle" fill="var(--n101-muted)" font-size="10">Raw wire bytes</text>
-
-    {/* Kernel cBPF */}
-    <rect x="180" y="56" width="230" height="108" rx="6" fill="var(--n101-accent-low)" stroke="var(--n101-accent)" stroke-width="2" />
-    <text x="295" y="80" text-anchor="middle" fill="var(--n101-accent-high)" font-size="12" font-weight="700">
-      1. Capture Filter (cBPF)
+    <rect
+      x="20"
+      y="74"
+      width="120"
+      height="72"
+      rx="6"
+      fill="var(--n101-surface-alt)"
+      stroke="var(--n101-border)"
+    />
+    <text
+      x="80"
+      y="106"
+      text-anchor="middle"
+      fill="var(--n101-text)"
+      font-size="12"
+      font-weight="700"
+    >
+      {'NIC Ring'}
     </text>
-    <text x="295" y="99" text-anchor="middle" fill="var(--n101-text)" font-size="10">Kernel space (pcap-filter(7))</text>
-    <text x="295" y="117" text-anchor="middle" fill="var(--n101-text)" font-size="10">Stateless byte offsets &amp; masks</text>
-    <text x="295" y="135" text-anchor="middle" fill="var(--n101-warn)" font-size="10">Drops unwanted pkts BEFORE disk</text>
-    <text x="295" y="152" text-anchor="middle" fill="var(--n101-muted)" font-size="9">tcpdump / tshark -f "..."</text>
-
-    {/* PCAP file */}
-    <rect x="450" y="74" width="120" height="72" rx="6" fill="var(--n101-surface-alt)" stroke="var(--n101-border)" />
-    <text x="510" y="106" text-anchor="middle" fill="var(--n101-text)" font-size="12" font-weight="700">.pcap File</text>
-    <text x="510" y="124" text-anchor="middle" fill="var(--n101-muted)" font-size="10">Saved frames</text>
-
-    {/* Display Filter */}
-    <rect x="610" y="56" width="230" height="108" rx="6" fill="var(--n101-ok-bg)" stroke="var(--n101-ok)" stroke-width="2" />
-    <text x="725" y="80" text-anchor="middle" fill="var(--n101-ok)" font-size="12" font-weight="700">
-      2. Display Filter (-Y)
+    <text x="80" y="124" text-anchor="middle" fill="var(--n101-muted)" font-size="10">
+      {'Raw wire bytes'}
     </text>
-    <text x="725" y="99" text-anchor="middle" fill="var(--n101-text)" font-size="10">Userspace (libwireshark)</text>
-    <text x="725" y="117" text-anchor="middle" fill="var(--n101-text)" font-size="10">Full L2–L7 dissectors + state</text>
-    <text x="725" y="135" text-anchor="middle" fill="var(--n101-ok)" font-size="10">Non-destructive view slice</text>
-    <text x="725" y="152" text-anchor="middle" fill="var(--n101-muted)" font-size="9">tshark -Y "..." / Wireshark</text>
-
-    {/* Arrows */}
+    <rect
+      x="180"
+      y="56"
+      width="230"
+      height="108"
+      rx="6"
+      fill="var(--n101-accent-low)"
+      stroke="var(--n101-accent)"
+      stroke-width="2"
+    />
+    <text
+      x="295"
+      y="80"
+      text-anchor="middle"
+      fill="var(--n101-accent-high)"
+      font-size="12"
+      font-weight="700"
+    >
+      {'1. Capture Filter (cBPF)'}
+    </text>
+    <text x="295" y="99" text-anchor="middle" fill="var(--n101-text)" font-size="10">
+      {'Kernel space (pcap-filter(7))'}
+    </text>
+    <text x="295" y="117" text-anchor="middle" fill="var(--n101-text)" font-size="10">
+      {'Stateless byte offsets & masks'}
+    </text>
+    <text x="295" y="135" text-anchor="middle" fill="var(--n101-warn)" font-size="10">
+      {'Drops unwanted pkts BEFORE disk'}
+    </text>
+    <text x="295" y="152" text-anchor="middle" fill="var(--n101-muted)" font-size="9">
+      {'tcpdump / tshark -f "..."'}
+    </text>
+    <rect
+      x="450"
+      y="74"
+      width="120"
+      height="72"
+      rx="6"
+      fill="var(--n101-surface-alt)"
+      stroke="var(--n101-border)"
+    />
+    <text
+      x="510"
+      y="106"
+      text-anchor="middle"
+      fill="var(--n101-text)"
+      font-size="12"
+      font-weight="700"
+    >
+      {'.pcap File'}
+    </text>
+    <text x="510" y="124" text-anchor="middle" fill="var(--n101-muted)" font-size="10">
+      {'Saved frames'}
+    </text>
+    <rect
+      x="610"
+      y="56"
+      width="230"
+      height="108"
+      rx="6"
+      fill="var(--n101-ok-bg)"
+      stroke="var(--n101-ok)"
+      stroke-width="2"
+    />
+    <text
+      x="725"
+      y="80"
+      text-anchor="middle"
+      fill="var(--n101-ok)"
+      font-size="12"
+      font-weight="700"
+    >
+      {'2. Display Filter (-Y)'}
+    </text>
+    <text x="725" y="99" text-anchor="middle" fill="var(--n101-text)" font-size="10">
+      {'Userspace (libwireshark)'}
+    </text>
+    <text x="725" y="117" text-anchor="middle" fill="var(--n101-text)" font-size="10">
+      {'Full L2–L7 dissectors + state'}
+    </text>
+    <text x="725" y="135" text-anchor="middle" fill="var(--n101-ok)" font-size="10">
+      {'Non-destructive view slice'}
+    </text>
+    <text x="725" y="152" text-anchor="middle" fill="var(--n101-muted)" font-size="9">
+      {'tshark -Y "..." / Wireshark'}
+    </text>
     <line x1="140" y1="110" x2="175" y2="110" stroke="var(--n101-border)" stroke-width="2" />
     <polygon points="175,105 180,110 175,115" fill="var(--n101-border)" />
     <line x1="410" y1="110" x2="445" y2="110" stroke="var(--n101-accent)" stroke-width="2" />
     <polygon points="445,105 450,110 445,115" fill="var(--n101-accent)" />
     <line x1="570" y1="110" x2="605" y2="110" stroke="var(--n101-ok)" stroke-width="2" />
     <polygon points="605,105 610,110 605,115" fill="var(--n101-ok)" />
-
     <text x="430" y="200" text-anchor="middle" fill="var(--n101-muted)" font-size="11">
-      Rule of thumb: Keep BPF broad during live capture (or capture full traffic) so evidence is never lost; slice deeply with tshark -Y offline.
+      {
+        'Rule of thumb: Keep BPF broad during live capture (or capture full traffic) so evidence is never lost; slice deeply with tshark -Y offline.'
+      }
     </text>
-
   </svg>
 </div>
 

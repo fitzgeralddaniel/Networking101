@@ -34,9 +34,20 @@ if (!existsSync(DIST)) {
 } else {
   const htmlFiles = walkFiles(DIST).filter((f) => f.endsWith('.html'));
   const attrRe = /(?:href|src)=["']([^"']+)["']/g;
+  const brokenTableRe = /<p[^>]*>[^<]*\|[^<]*---[^<]*\|/;
+  const svgBlockRe = /<svg\b[\s\S]*?<\/svg>/g;
+  const pInsideSvgRe = /<p[\s>]/i;
 
   for (const htmlPath of htmlFiles) {
     const html = readFileSync(htmlPath, 'utf-8');
+    if (brokenTableRe.test(html)) {
+      errors.push(`Unparsed Markdown table rendered as <p> in ${htmlPath.replace(DIST, 'dist')}`);
+    }
+    for (const svgMatch of html.matchAll(svgBlockRe)) {
+      if (pInsideSvgRe.test(svgMatch[0])) {
+        errors.push(`Broken <svg> containing <p> tag in ${htmlPath.replace(DIST, 'dist')}`);
+      }
+    }
     for (const match of html.matchAll(attrRe)) {
       const rawRef = match[1];
       if (

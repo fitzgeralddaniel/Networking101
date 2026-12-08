@@ -3,11 +3,14 @@ import { defineConfig } from 'astro/config';
 import starlight from '@astrojs/starlight';
 
 export default defineConfig({
+  markdown: {
+    gfm: true,
+  },
   integrations: [
     starlight({
       title: 'Networking101 — Fundamentals Course',
       description:
-        'An engineering-first, hands-on networking course with interactive browser widgets, instructor guides, and deterministic Scapy + tshark packet labs.',
+        'A beginner-friendly, hands-on Networking 101 course with plain-English explanations, interactive browser simulations, and guided Wireshark packet labs.',
       customCss: ['./src/styles/custom.css'],
       sidebar: [
         {
