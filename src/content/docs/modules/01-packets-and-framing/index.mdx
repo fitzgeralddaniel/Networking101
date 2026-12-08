@@ -1,23 +1,38 @@
 ---
 title: 'Module 1: What Is a Packet & Framing'
-description: Engineering foundations of protocol data units, network byte order, IEEE 802.3 Ethernet II framing, 802.1Q VLAN tagging, and IPv4 MTU fragmentation.
+description: Beginner-friendly foundations of packets, encapsulation, Ethernet II framing, MAC addresses, VLAN tags, and MTU size limits.
 sidebar:
   order: 1
 ---
 
 import { Aside, Card, CardGrid } from '@astrojs/starlight/components';
 
-A network packet is not an abstract message—it is a deterministic, byte-aligned binary structure serialized onto a physical medium in **network byte order (big-endian)**. Each layer in the protocol stack prepends a fixed or length-prefixed header (and, at Layer 2 on the wire, a trailing 4-byte Frame Check Sequence) that tells the receiving kernel or switch ASIC exactly how many bytes to strip before passing the inner buffer upward.
+Whenever you load a webpage or send a chat message, your computer does not dump raw text onto a wire. Instead, it wraps your data inside a series of digital envelopes—adding port numbers, IP addresses, and local hardware (MAC) addresses—so switches, routers, and the receiving app all know how to deliver and unpack it.
 
 ## Learning Objectives
 
 By the end of Module 1, you will be able to:
 
-1. Map Protocol Data Units (PDUs) across **Layer 2 (Frame)**, **Layer 3 (Packet)**, **Layer 4 (Segment / Datagram)**, and **Layer 7 (Application Payload)**, and compute exact per-layer encapsulation overhead.
-2. Decode raw Ethernet II (`0x0800`, `0x0806`, `0x86DD`, `0x8100`) and IEEE 802.1Q (`TPID`, `PCP`, `DEI`, `VID`) headers in hex and binary.
-3. Interpret 48-bit MAC addressing bits—specifically the **I/G (unicast/multicast)** and **U/L (globally unique vs. locally administered)** bits in the first octet.
-4. Calculate **IPv4 fragmentation boundaries** using `1500 B` Ethernet MTU, `1480 B` 8-byte-aligned fragment payloads, `DF`/`MF` flags, and `ip.frag_offset` (`byte_offset / 8`).
-5. Inspect real frames in `tshark` and `tcpdump` using verified display and BPF capture filters.
+1. Explain **encapsulation** using real-world analogies and trace how data gets wrapped across **Layer 7 (App Data)**, **Layer 4 (Segment/Datagram)**, **Layer 3 (IP Packet)**, and **Layer 2 (Ethernet Frame)**.
+2. Distinguish **MAC addresses** (local delivery on your Wi-Fi or switch) from **IP addresses** (end-to-end delivery across routers).
+3. Read **Ethernet II** headers (`EtherType`) and recognize how **802.1Q VLAN tags** separate multiple virtual networks on a single cable.
+4. Understand **MTU (`1500` bytes)**, why oversized packets either fragment or trigger Path MTU Discovery, and how those fragments look in a capture.
+5. Inspect real frames and apply display filters in the **built-in Wireshark viewer** (and optionally `tshark` / `tcpdump`).
+
+---
+
+## What Is an RFC?
+
+Throughout networking courses, you will see references like **RFC 791** or **RFC 9293**. **RFC** stands for **Request for Comments**—an open series of technical blueprints maintained by the **IETF (Internet Engineering Task Force)** (alongside hardware standards from **IEEE**).
+
+Why does the Internet rely on RFCs? Because your phone, your home Wi-Fi router, and a web server across the world are built by completely different companies. When every manufacturer follows the exact same public RFC rulebook, all of their devices can speak the same language reliably.
+
+<Aside type="tip" title="How This Course Handles Standards & RFCs">
+  You do **not** need to memorize RFC numbers or raw bit diagrams to learn networking. Every lesson
+  puts the plain-English intuition and practical takeaways first, and tucks optional **Standards &
+  RFC Reference** notes inside collapsible boxes at the bottom of the page for when you want to dig
+  deeper.
+</Aside>
 
 ---
 
@@ -25,36 +40,157 @@ By the end of Module 1, you will be able to:
 
 <div class="n101-diagram" aria-label="Module 1 Encapsulation and Framing Pipeline">
   <svg viewBox="0 0 820 190" role="img" aria-labelledby="m01-arch-title">
-    <title id="m01-arch-title">L7 to L2 Encapsulation and Wire Framing</title>
-    <rect x="12" y="18" width="175" height="62" rx="8" fill="var(--n101-surface-alt)" stroke="var(--n101-border)" stroke-width="1.5" />
-    <text x="99" y="42" text-anchor="middle" fill="var(--n101-accent-high)" font-size="12" font-weight="700">L7 Application PDU</text>
-    <text x="99" y="62" text-anchor="middle" fill="var(--n101-muted)" font-size="11" font-family="var(--sl-font-mono)">HTTP / DNS / ICMP data</text>
-
+    <title id="m01-arch-title">{'L7 to L2 Encapsulation and Wire Framing'}</title>
+    <rect
+      x="12"
+      y="18"
+      width="175"
+      height="62"
+      rx="8"
+      fill="var(--n101-surface-alt)"
+      stroke="var(--n101-border)"
+      stroke-width="1.5"
+    />
+    <text
+      x="99"
+      y="42"
+      text-anchor="middle"
+      fill="var(--n101-accent-high)"
+      font-size="12"
+      font-weight="700"
+    >
+      {'L7 Application PDU'}
+    </text>
+    <text
+      x="99"
+      y="62"
+      text-anchor="middle"
+      fill="var(--n101-muted)"
+      font-size="11"
+      font-family="var(--sl-font-mono)"
+    >
+      {'HTTP / DNS / ICMP data'}
+    </text>
     <line x1="187" y1="49" x2="215" y2="49" stroke="var(--n101-accent)" stroke-width="2" />
     <polygon points="215,44 225,49 215,54" fill="var(--n101-accent)" />
-
-    <rect x="225" y="18" width="180" height="62" rx="8" fill="var(--n101-surface-alt)" stroke="var(--n101-border)" stroke-width="1.5" />
-    <text x="315" y="42" text-anchor="middle" fill="var(--n101-accent-high)" font-size="12" font-weight="700">L4 Segment / Datagram</text>
-    <text x="315" y="62" text-anchor="middle" fill="var(--n101-muted)" font-size="11" font-family="var(--sl-font-mono)">+20B TCP or +8B UDP</text>
-
+    <rect
+      x="225"
+      y="18"
+      width="180"
+      height="62"
+      rx="8"
+      fill="var(--n101-surface-alt)"
+      stroke="var(--n101-border)"
+      stroke-width="1.5"
+    />
+    <text
+      x="315"
+      y="42"
+      text-anchor="middle"
+      fill="var(--n101-accent-high)"
+      font-size="12"
+      font-weight="700"
+    >
+      {'L4 Segment / Datagram'}
+    </text>
+    <text
+      x="315"
+      y="62"
+      text-anchor="middle"
+      fill="var(--n101-muted)"
+      font-size="11"
+      font-family="var(--sl-font-mono)"
+    >
+      {'+20B TCP or +8B UDP'}
+    </text>
     <line x1="405" y1="49" x2="433" y2="49" stroke="var(--n101-accent)" stroke-width="2" />
     <polygon points="433,44 443,49 433,54" fill="var(--n101-accent)" />
-
-    <rect x="443" y="18" width="175" height="62" rx="8" fill="var(--n101-surface-alt)" stroke="var(--n101-border)" stroke-width="1.5" />
-    <text x="530" y="42" text-anchor="middle" fill="var(--n101-accent-high)" font-size="12" font-weight="700">L3 IP Packet (MTU)</text>
-    <text x="530" y="62" text-anchor="middle" fill="var(--n101-muted)" font-size="11" font-family="var(--sl-font-mono)">+20B IPv4 or +40B IPv6</text>
-
+    <rect
+      x="443"
+      y="18"
+      width="175"
+      height="62"
+      rx="8"
+      fill="var(--n101-surface-alt)"
+      stroke="var(--n101-border)"
+      stroke-width="1.5"
+    />
+    <text
+      x="530"
+      y="42"
+      text-anchor="middle"
+      fill="var(--n101-accent-high)"
+      font-size="12"
+      font-weight="700"
+    >
+      {'L3 IP Packet (MTU)'}
+    </text>
+    <text
+      x="530"
+      y="62"
+      text-anchor="middle"
+      fill="var(--n101-muted)"
+      font-size="11"
+      font-family="var(--sl-font-mono)"
+    >
+      {'+20B IPv4 or +40B IPv6'}
+    </text>
     <line x1="618" y1="49" x2="646" y2="49" stroke="var(--n101-accent)" stroke-width="2" />
     <polygon points="646,44 656,49 646,54" fill="var(--n101-accent)" />
-
-    <rect x="656" y="18" width="152" height="62" rx="8" fill="var(--n101-accent-low)" stroke="var(--n101-accent)" stroke-width="1.5" />
-    <text x="732" y="42" text-anchor="middle" fill="var(--n101-accent-high)" font-size="12" font-weight="700">L2 Wire Frame</text>
-    <text x="732" y="62" text-anchor="middle" fill="var(--n101-text)" font-size="11" font-family="var(--sl-font-mono)">+14B Eth (+4B 802.1Q)</text>
-
-    <rect x="12" y="112" width="796" height="56" rx="8" fill="var(--n101-surface-alt)" stroke="var(--n101-border)" stroke-width="1.5" />
-    <text x="32" y="136" fill="var(--n101-text)" font-size="12" font-weight="700">Captured Wire Layout (1514B at libpcap without FCS):</text>
-    <text x="32" y="156" fill="var(--n101-muted)" font-size="11.5" font-family="var(--sl-font-mono)">[ Eth II: 14B ] [ IPv4 Header: 20B ] [ IP Payload: up to 1480B (TCP/UDP/ICMP + Data) ] (+ 4B FCS on NIC)</text>
-
+    <rect
+      x="656"
+      y="18"
+      width="152"
+      height="62"
+      rx="8"
+      fill="var(--n101-accent-low)"
+      stroke="var(--n101-accent)"
+      stroke-width="1.5"
+    />
+    <text
+      x="732"
+      y="42"
+      text-anchor="middle"
+      fill="var(--n101-accent-high)"
+      font-size="12"
+      font-weight="700"
+    >
+      {'L2 Wire Frame'}
+    </text>
+    <text
+      x="732"
+      y="62"
+      text-anchor="middle"
+      fill="var(--n101-text)"
+      font-size="11"
+      font-family="var(--sl-font-mono)"
+    >
+      {'+14B Eth (+4B 802.1Q)'}
+    </text>
+    <rect
+      x="12"
+      y="112"
+      width="796"
+      height="56"
+      rx="8"
+      fill="var(--n101-surface-alt)"
+      stroke="var(--n101-border)"
+      stroke-width="1.5"
+    />
+    <text x="32" y="136" fill="var(--n101-text)" font-size="12" font-weight="700">
+      {'Captured Wire Layout (1514B max in Wireshark without FCS):'}
+    </text>
+    <text
+      x="32"
+      y="156"
+      fill="var(--n101-muted)"
+      font-size="11.5"
+      font-family="var(--sl-font-mono)"
+    >
+      {
+        '[ Eth II: 14B ] [ IPv4 Header: 20B ] [ IP Payload: up to 1480B (TCP/UDP/ICMP + Data) ] (+ 4B FCS on NIC)'
+      }
+    </text>
   </svg>
 </div>
 
@@ -64,25 +200,19 @@ By the end of Module 1, you will be able to:
 
 <CardGrid>
   <Card title="1.1 Encapsulation & Header Anatomy" icon="document">
-    Network byte order, PDU nesting, header offset arithmetic, and interactive bit-level inspection.
-    [Read Lesson 1.1 →](/modules/01-packets-and-framing/encapsulation-and-headers/)
+    Nested digital envelopes, what each layer adds, and an interactive packet header explorer. [Read
+    Lesson 1.1 →](/modules/01-packets-and-framing/encapsulation-and-headers/)
   </Card>
   <Card title="1.2 Ethernet II, MACs, 802.1Q & MTU" icon="setting">
-    MAC address bitmasks, EtherType demultiplexing, 802.1Q tags, and IPv4 fragmentation math. [Read
-    Lesson 1.2 →](/modules/01-packets-and-framing/ethernet-mac-and-mtu/)
+    MAC addresses vs. IP addresses, EtherType labels, VLAN stickers, and packet size limits (MTU).
+    [Read Lesson 1.2 →](/modules/01-packets-and-framing/ethernet-mac-and-mtu/)
   </Card>
   <Card title="Module 1 Packet Lab" icon="laptop">
-    Three-tier `tshark` + `tcpdump` analysis of `m01-ethernet-framing-mtu.pcap`. [Open Module 1 Lab
-    →](/modules/01-packets-and-framing/lab/)
+    Wireshark-first analysis of `m01-ethernet-framing-mtu.pcap` (with optional CLI equivalents).
+    [Open Module 1 Lab →](/modules/01-packets-and-framing/lab/)
   </Card>
   <Card title="Instructor Guide (M01)" icon="open-book">
     Teaching notes, tough Q&A, and complete Tier 1–3 solutions. [Open M01 Guide
     →](/instructor/m01-guide/)
   </Card>
 </CardGrid>
-
-<Aside type="tip" title="Authoritative Standards Referenced">
-  Module 1 aligns directly with **IEEE 802.3** (Ethernet framing), **RFC 894** (IPv4 over Ethernet
-  II), **IEEE 802.1Q** (VLAN tagging), **RFC 791** (IPv4 header & fragmentation), and **RFC 1191**
-  (Path MTU Discovery).
-</Aside>

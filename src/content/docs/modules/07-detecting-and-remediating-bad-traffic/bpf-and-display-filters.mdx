@@ -1,115 +1,283 @@
 ---
 title: '7.1 Capture Filters (BPF) vs. Display Filters (Wireshark / tshark)'
-description: Kernel cBPF bytecode mechanics (pcap-filter), userspace dissector display filters, side-by-side translation table, common traps, and interactive FilterSandbox.
+description: Why tcpdump capture filters and Wireshark display filters use different syntax, side-by-side translation table, common traps, and interactive FilterSandbox practice.
 sidebar:
   order: 2
 ---
 
 import { Aside } from '@astrojs/starlight/components';
 import FilterSandbox from '../../../../components/widgets/FilterSandbox.astro';
+import KnowledgeCheck from '../../../../components/KnowledgeCheck.astro';
 
-## 1. Two Completely Different Filtering Engines
+export const m07FilterQuestions = [
+  {
+    prompt:
+      'You are troubleshooting a live intermittent outage on a busy server. Why is it usually better to capture broadly (or with a simple host/port capture filter) and apply detailed display filters afterward in Wireshark?',
+    options: [
+      'Because capture filters drop non-matching packets before they ever reach the .pcap file, so anything excluded by mistake is lost forever.',
+      'Because Wireshark display filters run faster than NIC hardware.',
+      'Because capture filters can only save IPv6 packets.',
+      'Because display filters automatically decrypt HTTPS traffic.',
+    ],
+    correctIndex: 0,
+    explanation:
+      'A capture filter decides what gets written to disk—dropped packets cannot be recovered later. A display filter is non-destructive: it simply hides packets from your current view while keeping the entire capture intact.',
+  },
+  {
+    prompt:
+      'You need to capture only TCP Xmas scan packets (FIN+PSH+URG = 0x29) live on an interface using tcpdump. Which command uses valid capture-filter (BPF) syntax?',
+    options: [
+      'tcpdump -i eth0 "tcp.flags == 0x029"',
+      'tcpdump -i eth0 "tcp[tcpflags] == 0x29"',
+      'tcpdump -i eth0 "tcp.flags.fin == 1 && tcp.flags.push == 1 && tcp.flags.urg == 1"',
+      'tcpdump -i eth0 "flags 0x29"',
+    ],
+    correctIndex: 1,
+    explanation:
+      'tcpdump uses libpcap capture-filter (BPF) syntax, where matching the TCP flags byte uses tcp[tcpflags] == 0x29. Dot-separated names like tcp.flags == 0x029 belong to Wireshark and tshark display filters (-Y).',
+  },
+  {
+    prompt:
+      'During live capture on an 802.1Q VLAN trunk port, why does `tcpdump -nr trunk.pcap "tcp port 22"` return 0 packets even though you know SSH packets are in the trace?',
+    options: [
+      'SSH traffic is encrypted so BPF skips it automatically.',
+      'Standard BPF offsets assume an untagged Ethernet header; the 4-byte 802.1Q VLAN tag shifts the IP and TCP headers 4 bytes to the right unless you prepend "vlan and ...".',
+      'tcpdump drops SSH packets unless you pass -A.',
+      'Trunk ports carry SSH inside UDP port 22.',
+    ],
+    correctIndex: 1,
+    explanation:
+      'Because BPF reads fixed byte offsets, a 4-byte 802.1Q VLAN tag moves the IPv4 and TCP headers out of their expected positions. Adding `vlan and tcp port 22` tells BPF to account for that 4-byte shift.',
+  },
+  {
+    prompt:
+      'Why can’t you write a tcpdump capture filter like `dns.qry.name contains "exfil"` or `http.authorization`?',
+    options: [
+      'tcpdump is only allowed to inspect Layer 2 MAC addresses.',
+      'Capture filters run as a tiny fast kernel program that checks fixed header bytes—not variable-length application payloads like DNS names or HTTP headers.',
+      'DNS and HTTP are always encrypted inside TLS.',
+      'tcpdump requires a paid license for Layer 7 filtering.',
+    ],
+    correctIndex: 1,
+    explanation:
+      'Kernel capture filters (BPF) are intentionally simple and fast so they can inspect millions of packets per second without parsing full application protocols. Capture broadly at Layer 3/4 (like `udp port 53` or `tcp port 8080`), then slice DNS/HTTP fields in Wireshark or `tshark -Y`.',
+  },
+];
 
-One of the most persistent mistakes in packet analysis is mixing `tcpdump` **capture filter (BPF)** syntax with `tshark`/`Wireshark` **display filter** syntax. They run in different privilege domains, at different stages, using different virtual machines:
+## The Big Picture: Recording vs. Searching
 
-<div class="n101-diagram" role="img" aria-label="Pipeline comparing kernel cBPF capture filtering in tcpdump with userspace libwireshark display filtering in tshark">
+One of the most common frustrations for beginners is typing a Wireshark filter like `ip.addr == 10.10.10.11` into `tcpdump` and watching it fail with a syntax error. That happens because **capture filters** and **display filters** are two completely different tools doing two completely different jobs:
+
+- **Capture Filter (`tcpdump` or `tshark -f`) = The Recording Gatekeeper:** Think of a security camera system deciding _what gets saved to disk_. It has to make split-second decisions on simple rules ("only save traffic from Door 3") so it never falls behind. Anything it ignores is **gone forever**.
+- **Display Filter (Wireshark bar or `tshark -Y`) = The Video Search Bar:** Think of searching recorded footage afterward ("show me only frames where someone carries a red bag"). Nothing is deleted—you can change your filter 20 times and inspect every detail inside DNS queries, HTTP logins, or TLS certificates.
+
+## Why It Matters ("So What?")
+
+- **Don't lose crucial evidence:** Filtering too aggressively while capturing live can accidentally throw away the exact packets you needed to solve an outage or breach.
+- **Stop fighting syntax errors:** Knowing whether a tool expects BPF (`host 10.10.10.11`) or a Wireshark display filter (`ip.addr == 10.10.10.11`) saves minutes of trial and error during high-pressure triage.
+- **Catch VLAN trunk blind spots:** A simple capture filter like `tcp port 22` silently returns _zero packets_ on a VLAN-tagged trunk link unless you remember to include `vlan and ...`.
+
+---
+
+## 1. Two Filtering Stages in the Packet Pipeline
+
+Look at where each filter runs as a packet travels from the network card (NIC) into your analysis screen:
+
+<div
+  class="n101-diagram"
+  role="img"
+  aria-label="Pipeline comparing kernel cBPF capture filtering in tcpdump with userspace libwireshark display filtering in tshark"
+>
   <svg viewBox="0 0 860 220" xmlns="http://www.w3.org/2000/svg" font-family="var(--sl-font-mono)">
-    <text x="430" y="24" text-anchor="middle" fill="var(--n101-text)" font-size="14" font-weight="700">
-      Packet Capture &amp; Analysis Pipeline: Kernel BPF vs. Userspace Dissectors
+    <text
+      x="430"
+      y="24"
+      text-anchor="middle"
+      fill="var(--n101-text)"
+      font-size="14"
+      font-weight="700"
+    >
+      {'Packet Capture & Analysis Pipeline: Kernel BPF vs. Userspace Dissectors'}
     </text>
-
-    {/* NIC */}
-    <rect x="20" y="74" width="120" height="72" rx="6" fill="var(--n101-surface-alt)" stroke="var(--n101-border)" />
-    <text x="80" y="106" text-anchor="middle" fill="var(--n101-text)" font-size="12" font-weight="700">NIC Ring</text>
-    <text x="80" y="124" text-anchor="middle" fill="var(--n101-muted)" font-size="10">Raw wire bytes</text>
-
-    {/* Kernel cBPF */}
-    <rect x="180" y="56" width="230" height="108" rx="6" fill="var(--n101-accent-low)" stroke="var(--n101-accent)" stroke-width="2" />
-    <text x="295" y="80" text-anchor="middle" fill="var(--n101-accent-high)" font-size="12" font-weight="700">
-      1. Capture Filter (cBPF)
+    <rect
+      x="20"
+      y="74"
+      width="120"
+      height="72"
+      rx="6"
+      fill="var(--n101-surface-alt)"
+      stroke="var(--n101-border)"
+    />
+    <text
+      x="80"
+      y="106"
+      text-anchor="middle"
+      fill="var(--n101-text)"
+      font-size="12"
+      font-weight="700"
+    >
+      {'NIC Ring'}
     </text>
-    <text x="295" y="99" text-anchor="middle" fill="var(--n101-text)" font-size="10">Kernel space (pcap-filter(7))</text>
-    <text x="295" y="117" text-anchor="middle" fill="var(--n101-text)" font-size="10">Stateless byte offsets &amp; masks</text>
-    <text x="295" y="135" text-anchor="middle" fill="var(--n101-warn)" font-size="10">Drops unwanted pkts BEFORE disk</text>
-    <text x="295" y="152" text-anchor="middle" fill="var(--n101-muted)" font-size="9">tcpdump / tshark -f "..."</text>
-
-    {/* PCAP file */}
-    <rect x="450" y="74" width="120" height="72" rx="6" fill="var(--n101-surface-alt)" stroke="var(--n101-border)" />
-    <text x="510" y="106" text-anchor="middle" fill="var(--n101-text)" font-size="12" font-weight="700">.pcap File</text>
-    <text x="510" y="124" text-anchor="middle" fill="var(--n101-muted)" font-size="10">Saved frames</text>
-
-    {/* Display Filter */}
-    <rect x="610" y="56" width="230" height="108" rx="6" fill="var(--n101-ok-bg)" stroke="var(--n101-ok)" stroke-width="2" />
-    <text x="725" y="80" text-anchor="middle" fill="var(--n101-ok)" font-size="12" font-weight="700">
-      2. Display Filter (-Y)
+    <text x="80" y="124" text-anchor="middle" fill="var(--n101-muted)" font-size="10">
+      {'Raw wire bytes'}
     </text>
-    <text x="725" y="99" text-anchor="middle" fill="var(--n101-text)" font-size="10">Userspace (libwireshark)</text>
-    <text x="725" y="117" text-anchor="middle" fill="var(--n101-text)" font-size="10">Full L2–L7 dissectors + state</text>
-    <text x="725" y="135" text-anchor="middle" fill="var(--n101-ok)" font-size="10">Non-destructive view slice</text>
-    <text x="725" y="152" text-anchor="middle" fill="var(--n101-muted)" font-size="9">tshark -Y "..." / Wireshark</text>
-
-    {/* Arrows */}
+    <rect
+      x="180"
+      y="56"
+      width="230"
+      height="108"
+      rx="6"
+      fill="var(--n101-accent-low)"
+      stroke="var(--n101-accent)"
+      stroke-width="2"
+    />
+    <text
+      x="295"
+      y="80"
+      text-anchor="middle"
+      fill="var(--n101-accent-high)"
+      font-size="12"
+      font-weight="700"
+    >
+      {'1. Capture Filter (cBPF)'}
+    </text>
+    <text x="295" y="99" text-anchor="middle" fill="var(--n101-text)" font-size="10">
+      {'Kernel space (pcap-filter(7))'}
+    </text>
+    <text x="295" y="117" text-anchor="middle" fill="var(--n101-text)" font-size="10">
+      {'Stateless byte offsets & masks'}
+    </text>
+    <text x="295" y="135" text-anchor="middle" fill="var(--n101-warn)" font-size="10">
+      {'Drops unwanted pkts BEFORE disk'}
+    </text>
+    <text x="295" y="152" text-anchor="middle" fill="var(--n101-muted)" font-size="9">
+      {'tcpdump / tshark -f "..."'}
+    </text>
+    <rect
+      x="450"
+      y="74"
+      width="120"
+      height="72"
+      rx="6"
+      fill="var(--n101-surface-alt)"
+      stroke="var(--n101-border)"
+    />
+    <text
+      x="510"
+      y="106"
+      text-anchor="middle"
+      fill="var(--n101-text)"
+      font-size="12"
+      font-weight="700"
+    >
+      {'.pcap File'}
+    </text>
+    <text x="510" y="124" text-anchor="middle" fill="var(--n101-muted)" font-size="10">
+      {'Saved frames'}
+    </text>
+    <rect
+      x="610"
+      y="56"
+      width="230"
+      height="108"
+      rx="6"
+      fill="var(--n101-ok-bg)"
+      stroke="var(--n101-ok)"
+      stroke-width="2"
+    />
+    <text
+      x="725"
+      y="80"
+      text-anchor="middle"
+      fill="var(--n101-ok)"
+      font-size="12"
+      font-weight="700"
+    >
+      {'2. Display Filter (-Y)'}
+    </text>
+    <text x="725" y="99" text-anchor="middle" fill="var(--n101-text)" font-size="10">
+      {'Userspace (libwireshark)'}
+    </text>
+    <text x="725" y="117" text-anchor="middle" fill="var(--n101-text)" font-size="10">
+      {'Full L2–L7 dissectors + state'}
+    </text>
+    <text x="725" y="135" text-anchor="middle" fill="var(--n101-ok)" font-size="10">
+      {'Non-destructive view slice'}
+    </text>
+    <text x="725" y="152" text-anchor="middle" fill="var(--n101-muted)" font-size="9">
+      {'tshark -Y "..." / Wireshark'}
+    </text>
     <line x1="140" y1="110" x2="175" y2="110" stroke="var(--n101-border)" stroke-width="2" />
     <polygon points="175,105 180,110 175,115" fill="var(--n101-border)" />
     <line x1="410" y1="110" x2="445" y2="110" stroke="var(--n101-accent)" stroke-width="2" />
     <polygon points="445,105 450,110 445,115" fill="var(--n101-accent)" />
     <line x1="570" y1="110" x2="605" y2="110" stroke="var(--n101-ok)" stroke-width="2" />
     <polygon points="605,105 610,110 605,115" fill="var(--n101-ok)" />
-
     <text x="430" y="200" text-anchor="middle" fill="var(--n101-muted)" font-size="11">
-      Rule of thumb: Keep BPF broad during live capture (or capture full traffic) so evidence is never lost; slice deeply with tshark -Y offline.
+      {
+        'Rule of thumb: Keep BPF broad during live capture (or capture full traffic) so evidence is never lost; slice deeply with tshark -Y offline.'
+      }
     </text>
-
   </svg>
 </div>
 
-### Why BPF Cannot Express L7 Dissectors
+### Why Capture Filters Stick to Layers 2–4
 
-`pcap-filter(7)` compiles into **classic BPF (cBPF)**—a tiny, bounded, backward-jump-free kernel bytecode VM that must finish in microseconds per packet without parsing variable-length DNS labels, HTTP headers, or TLS extensions. It excels at fixed-offset checks (`ether`, `vlan`, `ip`, `net`, `port`, `tcp[tcpflags]`), whereas `tshark -Y` invokes full protocol dissectors (`http.request.uri`, `dns.qry.name`, `arp.duplicate-address-detected`).
+Capture filters must run inside the operating system kernel in microseconds so the network card doesn't drop packets at high speeds. Because of that speed budget, capture filters only check fixed header positions (`ether`, `vlan`, `ip`, `net`, `port`, `tcp[tcpflags]`). They **cannot** read variable-length application fields like `http.request.uri`, `dns.qry.name`, or duplicate-ARP tracking—that is what Wireshark and `tshark -Y` display filters are built for.
 
 ---
 
-## 2. Side-by-Side Filter Reference (`pcap-filter(7)` vs. `tshark -Y`)
+## 2. Side-by-Side Translation Table
 
-| Goal                     | `tcpdump` / `tshark -f` (BPF)                    | `tshark -Y` / Wireshark Display Filter                            | Critical Pitfall                                                                                                          |
-| :----------------------- | :----------------------------------------------- | :---------------------------------------------------------------- | :------------------------------------------------------------------------------------------------------------------------ |
-| **Boolean operators**    | `and`, `or`, `not` (or quoted `&&`, `\|\|`, `!`) | `&&`, `\|\|`, `!`                                                 | Unquoted `&&`/`\|\|` are parsed by `bash`/`zsh`; mixing Wireshark dot-fields (`ip.addr == ...`) into `tcpdump` is invalid |
-| **Comparison**           | `=` or `==`, `!=`                                | `==`, `!=`, `>=`, `<=`                                            | Display filters require `==` (single `=` is invalid)                                                                      |
-| **Host IP (either dir)** | `host 198.51.100.77`                             | `ip.addr == 198.51.100.77`                                        | Display filter `ip.addr` matches outer _and_ inner ICMP IPs                                                               |
-| **Source CIDR subnet**   | `src net 198.51.100.0/24`                        | `ip.src == 198.51.100.0/24`                                       | `ip.src >= x && ip.src <= y` also works in `tshark`                                                                       |
-| **MAC address**          | `ether dst 02:00:66:00:00:66`                    | `eth.dst == 02:00:66:00:00:66`                                    | BPF uses `ether host/src/dst`, not `eth.addr`                                                                             |
-| **802.1Q + TCP port**    | `vlan and tcp port 22`                           | `vlan.id && tcp.port == 22`                                       | Without `vlan`, BPF reads untagged offsets (`0` matches on trunk!)                                                        |
-| **SYN-only (`0x02`)**    | `tcp[tcpflags] == tcp-syn`                       | `tcp.flags.syn == 1 && tcp.flags.ack == 0`                        | `tcp[tcpflags] & tcp-syn != 0` also matches `SYN, ACK`!                                                                   |
-| **Any RST (`0x04` bit)** | `tcp[tcpflags] & tcp-rst != 0`                   | `tcp.flags.reset == 1`                                            | Wireshark / TShark 4.x uses `tcp.flags.reset`, **not** `tcp.flags.rst`                                                    |
-| **Xmas (`FPU = 0x29`)**  | `tcp[tcpflags] == 0x29`                          | `tcp.flags == 0x029`                                              | `FIN(1) + PSH(8) + URG(32) = 41 = 0x29`                                                                                   |
-| **ICMP Port Unreach**    | `icmp[icmptype] == 3 and icmp[icmpcode] == 3`    | `icmp.type == 3 && icmp.code == 3`                                | BPF uses `icmptype`/`icmpcode`, not `icmp.type`                                                                           |
-| **ARP duplicates**       | _Not possible in BPF_ (`arp` only)               | `arp.duplicate-address-detected \|\| arp.duplicate-address-frame` | Requires stateful ARP table tracking in Wireshark                                                                         |
-| **L7 DNS / HTTP**        | _Not practical in cBPF_ (`udp port 53`)          | `dns.qry.name contains "exfil"` / `http.authorization`            | Always capture `udp port 53` / `tcp port 8080`, filter L7 in `tshark -Y`                                                  |
+Keep this quick reference handy whenever you switch between `tcpdump` (capture filter) and Wireshark / `tshark -Y` (display filter):
 
-<Aside type="caution" title="Inspect Your BPF Bytecode with tcpdump -d">
-  Whenever you are unsure what a `tcpdump` capture filter actually compiles to, pass `-d` to dump
-  the kernel cBPF instructions:
+| Goal                      | `tcpdump` / `tshark -f` (Capture Filter)         | Wireshark / `tshark -Y` (Display Filter)                          | Watch Out For                                                                      |
+| :------------------------ | :----------------------------------------------- | :---------------------------------------------------------------- | :--------------------------------------------------------------------------------- |
+| **Combine rules**         | `and`, `or`, `not` (or quoted `&&`, `\|\|`, `!`) | `&&`, `\|\|`, `!`                                                 | Always wrap filters in quotes in bash/zsh so `&&` isn't treated as a shell command |
+| **Equals / Not equals**   | `=` or `==`, `!=`                                | `==`, `!=`, `>=`, `<=`                                            | Wireshark display filters require `==` (single `=` is invalid)                     |
+| **Any traffic for an IP** | `host 198.51.100.77`                             | `ip.addr == 198.51.100.77`                                        | `ip.addr` matches both outer IPs and quoted inner ICMP IPs                         |
+| **Source subnet**         | `src net 198.51.100.0/24`                        | `ip.src == 198.51.100.0/24`                                       | In Wireshark, `ip.src >= x && ip.src <= y` also works                              |
+| **MAC address**           | `ether dst 02:00:66:00:00:66`                    | `eth.dst == 02:00:66:00:00:66`                                    | BPF uses `ether host/src/dst`, never `eth.addr`                                    |
+| **VLAN trunk + TCP port** | `vlan and tcp port 22`                           | `vlan.id && tcp.port == 22`                                       | Without `vlan and`, BPF misses every tagged packet on a trunk!                     |
+| **SYN-only (`0x02`)**     | `tcp[tcpflags] == tcp-syn`                       | `tcp.flags.syn == 1 && tcp.flags.ack == 0`                        | `tcp[tcpflags] & tcp-syn != 0` also matches `SYN, ACK` replies                     |
+| **Any Reset (`RST`)**     | `tcp[tcpflags] & tcp-rst != 0`                   | `tcp.flags.reset == 1`                                            | Wireshark 4.x uses `tcp.flags.reset`, **not** `tcp.flags.rst`                      |
+| **Xmas (`FPU = 0x29`)**   | `tcp[tcpflags] == 0x29`                          | `tcp.flags == 0x029`                                              | `FIN(1) + PSH(8) + URG(32) = 41 = 0x29`                                            |
+| **ICMP Port Unreach**     | `icmp[icmptype] == 3 and icmp[icmpcode] == 3`    | `icmp.type == 3 && icmp.code == 3`                                | BPF uses `icmptype`/`icmpcode` without dots                                        |
+| **ARP duplicate IP**      | _Not possible in BPF_ (`arp` only)               | `arp.duplicate-address-detected \|\| arp.duplicate-address-frame` | Needs Wireshark's stateful ARP table                                               |
+| **DNS / HTTP content**    | _Not practical in BPF_ (capture `udp port 53`)   | `dns.qry.name contains "exfil"` / `http.authorization`            | Capture broadly by port, search Layer 7 in Wireshark                               |
 
-```bash
-tcpdump -d "vlan 10 and tcp port 22"
-```
-
-You will literally see the `0x8100` EtherType check, the +4 index register shift, and the IPv4
-protocol/port comparisons.
-
+<Aside type="tip" title="Optional: Peek Under the Hood with tcpdump -d">
+  Curious how a `tcpdump` capture filter actually works? Adding `-d` prints the tiny step-by-step
+  instructions (`vlan 10 and tcp port 22`) that `libpcap` sends to the kernel—showing you the exact
+  byte checks for VLAN tags (`0x8100`) and port `22`.
 </Aside>
 
 ---
 
-## 3. Interactive Filter Sandbox: Mixed Incident Triage
+## 3. Interactive Walkthrough: Mixed Incident Triage
 
-Practice crafting display filters on the Module 7 mixed incident dataset (`109` frames) before running `tshark` and `tcpdump` on the raw PCAP in Lab 7:
+Practice crafting Wireshark display filters on the Module 7 mixed incident dataset (`109` frames) before jumping into Lab 7. Try `arp.duplicate-address-detected`, `tcp.flags == 0x029`, `dns.qry.type == 16`, and `http.request.method == "GET"`:
 
 <FilterSandbox defaultDataset="triage" title="Interactive Filter Sandbox — Incident Triage" />
 
 ---
 
-## 4. Authoritative References
+## Practical Networking 101 Takeaways
 
-- **`pcap-filter(7)`:** _Packet filter syntax_ (`tcpdump` / `libpcap` cBPF primitives, `vlan` offset shifting, `tcp[tcpflags]`).
-- **`tshark(1)` & Wireshark Display Filter Reference:** `tcp.flags.reset`, `arp.duplicate-address-detected`, dissector field semantics.
+- **Capture wide, slice deep:** Use a broad capture filter (or none at all on quiet links) so you never throw away evidence, then do all your detective work with non-destructive display filters.
+- **Know your two syntaxes:** Words with spaces (`host 10.10.10.1`, `tcp port 22`, `vlan and ...`) belong to `tcpdump` capture filters; dotted names with `==` (`ip.addr == 10.10.10.1`, `tcp.port == 22`) belong to Wireshark and `tshark -Y`.
+- **Don't forget `vlan and` on trunk captures:** Any time you run `tcpdump` on a switch trunk carrying 802.1Q tags, put `vlan and` first or your L3/L4 filter will miss the tagged traffic.
+
+---
+
+## Knowledge Check
+
+<KnowledgeCheck title="Capture vs. Display Filters Check" questions={m07FilterQuestions} />
+
+<details class="n101-rfc-ref">
+<summary>Standards & RFC Reference (Optional)</summary>
+
+- **`pcap-filter(7)`:** Kernel **classic BPF (cBPF)** compiles expressions into a bounded, loop-free bytecode VM that checks fixed link/network/transport header offsets (`vlan` shifts offsets by +4 bytes after seeing EtherType `0x8100`/`0x88a8`).
+- **`tshark(1)` & Wireshark Display Filter Reference:** Userspace `libwireshark` dissects L2–L7 headers and maintains cross-packet state (enabling `arp.duplicate-address-detected`, `dns.qry.name contains ...`, and `tcp.flags.reset == 1`).
+
+</details>

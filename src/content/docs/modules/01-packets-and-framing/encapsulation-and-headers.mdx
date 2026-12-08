@@ -1,6 +1,6 @@
 ---
 title: '1.1 Encapsulation & Header Anatomy'
-description: Protocol Data Units (PDUs), network byte order, big-endian bit numbering, header offset arithmetic, and interactive packet header exploration.
+description: How networks wrap data inside nested layers (encapsulation), why each layer has a specific job, and an interactive packet header explorer.
 sidebar:
   order: 2
 ---
@@ -9,137 +9,337 @@ import { Aside } from '@astrojs/starlight/components';
 import PacketExplorer from '../../../../components/widgets/PacketExplorer.astro';
 import KnowledgeCheck from '../../../../components/KnowledgeCheck.astro';
 
-When a user-space process writes bytes to a BSD socket (`send(fd, buf, len, 0)`), the OS kernel does not ship a bare byte stream across the wire. Instead, each protocol layer allocates headroom in the socket buffer (`sk_buff` in Linux) and prepends a deterministic binary header. On the receiving host, each layer parses its own header, validates checksums and length fields, and strips exactly its header size before delivering the payload to the next layer up.
+## The Big Picture: Envelopes Inside Envelopes
 
----
+Imagine mailing a confidential letter to a colleague inside a large office building. You put the letter (**your app data**) inside an inner envelope labeled with their name and desk number (**port number**). Then you put that envelope inside a padded mailer labeled with the building's street address (**IP address**). Finally, your local courier puts the mailer inside a bin labeled for the next loading dock down the street (**MAC address**).
 
-## 1. Network Byte Order & RFC Bit Numbering
+In networking, this wrapping process is called **encapsulation**. When your computer sends data, each layer of the network stack adds a small **header** (like a shipping label) to the front of your message. When the message arrives, the receiving device strips off one label at a time—from the outside in—until only your original data remains.
 
-Multi-byte integers in Internet protocols—such as TCP/UDP ports (`uint16_t`), IPv4 addresses (`uint32_t`), EtherTypes, and sequence numbers—are transmitted in **big-endian** order (**network byte order**, specified by **IANA / RFC 3232**, which obsoleted Historic RFC 1700): the most significant byte (MSB) is placed at the lowest memory/wire byte offset.
-
-On little-endian CPUs (x86-64, AArch64), C/C++ network code converts host integers using `htons()` / `htonl()` on transmit and `ntohs()` / `ntohl()` on receive.
-
-<Aside type="note" title="RFC Bit-Order Convention vs. IEEE 802.3 LSB-First">
-  RFC header diagrams draw 32-bit words with **bit 0 as the most significant bit (MSB)** on the left
-  and **bit 31 as the least significant bit (LSB)** on the right. For example, in byte 0 of an IPv4
-  header (`0x45`), bits `0..3` are `Version = 4` (`0100`) and bits `4..7` are **IHL (Internet Header
-  Length)** `= 5` (`0101`, meaning `5 × 4 = 20 B`). By contrast, **IEEE 802.3** numbers bits inside
-  an Ethernet octet from **bit 0 as the LSB** (transmitted first on the wire)—which is why MAC
-  multicast/unicast status sits in bit 0 (`0x01`) of octet 0 in Lesson 1.2.
-</Aside>
-
-```text
- 0                   1                   2                   3
- 0 1 2 3 4 5 6 7 8 9 0 1 2 3 4 5 6 7 8 9 0 1 2 3 4 5 6 7 8 9 0 1
-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+
-|Version|  IHL  |    DSCP   |ECN|          Total Length         |
-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+
-|         Identification        |Flags|      Fragment Offset    |
-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+
-|  Time to Live |    Protocol   |         Header Checksum       |
-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+
-|                       Source Address                          |
-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+
-|                    Destination Address                        |
-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+
-```
-
----
-
-## 2. Protocol Data Units (PDUs) & Encapsulation Overhead
-
-Each layer names its encapsulated unit differently and tracks its boundaries using explicit length or protocol-demultiplexing fields:
-
-| Layer                | PDU Name                       | Default Header Size                          | Demultiplexing Field                                               | Length / Boundary Field                                                                                       |
-| :------------------- | :----------------------------- | :------------------------------------------- | :----------------------------------------------------------------- | :------------------------------------------------------------------------------------------------------------ |
-| **L7 (Application)** | Message / Payload              | Variable                                     | Application framing                                                | e.g., HTTP `Content-Length`, TLS Record Length                                                                |
-| **L4 (Transport)**   | Segment (TCP) / Datagram (UDP) | `20 B` TCP (`5–15` 32-bit words) / `8 B` UDP | `Dst Port` (16-bit)                                                | TCP `Data Offset` (`4` bits × 4); UDP `Length` (16-bit)                                                       |
-| **L3 (Network)**     | Packet                         | `20 B` IPv4 (`IHL=5`) / `40 B` IPv6          | IPv4 `Protocol` (`6`=TCP, `17`=UDP, `1`=ICMP) / IPv6 `Next Header` | IPv4 `Total Length` (header + payload); IPv6 `Payload Length` (payload only)                                  |
-| **L2 (Data Link)**   | Frame                          | `14 B` Ethernet II (`+4 B` 802.1Q tag)       | `EtherType` (`0x0800`, `0x0806`, `0x86DD`, `0x8100`)               | Implicit via PHY SFD/IFG (except IEEE 802.3 length frames `<= 1500` / `<= 0x05DC`; `1501–1535` are undefined) |
-
-### Worked Encapsulation Byte Math
-
-Consider an illustrative `64 B` HTTP payload sent over TCP/IPv4 on standard Ethernet II (compare this layout with the `98 B` ICMP Echo frame in `m01-ethernet-framing-mtu.pcap` Frame 3, which swaps the `20 B` TCP header for an `8 B` ICMP header + `56 B` data):
-
-- **L7 HTTP payload:** `64 B`
-- **L4 TCP header (no options):** `20 B` → TCP segment = `84 B`
-- **L3 IPv4 header (`IHL = 5`):** `20 B` → IPv4 Total Length (`ip.len`) = `20 + 20 + 64 = 104 B`
-- **L2 Ethernet II header (captured in PCAP):** `14 B` → `frame.len = 14 + 104 = 118 B`
-- **On the physical wire:** the NIC appends a `4 B` CRC-32 **FCS (Frame Check Sequence)** trailer (`122 B`) preceded by an `8 B` Preamble + **SFD (Start Frame Delimiter)** (`130 B`) and followed by a `12 B` **IFG (Interframe Gap)** (`96` bit-times). Libpcap/Wireshark captures strip the Preamble/SFD and (on standard NICs) the FCS, so `frame.len` reports `118 B`.
-
-<div class="n101-diagram" aria-label="Nested Header Offsets in a 118-Byte Ethernet/IPv4/TCP/HTTP Frame">
-  <svg viewBox="0 0 820 130" role="img" aria-labelledby="encap-offsets-title">
-    <title id="encap-offsets-title">Byte Offsets Inside a 118-Byte Ethernet/IPv4/TCP/HTTP Frame</title>
-    <rect x="10" y="34" width="120" height="52" fill="var(--n101-surface-alt)" stroke="var(--n101-border)" stroke-width="1.5" />
-    <text x="70" y="56" text-anchor="middle" fill="var(--n101-accent-high)" font-size="12" font-weight="700">Ethernet II</text>
-    <text x="70" y="74" text-anchor="middle" fill="var(--n101-muted)" font-size="11" font-family="var(--sl-font-mono)">0..13 (14B)</text>
-
-    <rect x="130" y="34" width="160" height="52" fill="var(--n101-surface-alt)" stroke="var(--n101-border)" stroke-width="1.5" />
-    <text x="210" y="56" text-anchor="middle" fill="var(--n101-accent-high)" font-size="12" font-weight="700">IPv4 Header</text>
-    <text x="210" y="74" text-anchor="middle" fill="var(--n101-muted)" font-size="11" font-family="var(--sl-font-mono)">14..33 (20B)</text>
-
-    <rect x="290" y="34" width="160" height="52" fill="var(--n101-surface-alt)" stroke="var(--n101-border)" stroke-width="1.5" />
-    <text x="370" y="56" text-anchor="middle" fill="var(--n101-accent-high)" font-size="12" font-weight="700">TCP Header</text>
-    <text x="370" y="74" text-anchor="middle" fill="var(--n101-muted)" font-size="11" font-family="var(--sl-font-mono)">34..53 (20B)</text>
-
-    <rect x="450" y="34" width="270" height="52" fill="var(--n101-accent-low)" stroke="var(--n101-accent)" stroke-width="1.5" />
-    <text x="585" y="56" text-anchor="middle" fill="var(--n101-accent-high)" font-size="12" font-weight="700">HTTP Payload</text>
-    <text x="585" y="74" text-anchor="middle" fill="var(--n101-text)" font-size="11" font-family="var(--sl-font-mono)">54..117 (64B)</text>
-
-    <rect x="720" y="34" width="90" height="52" fill="var(--n101-surface-alt)" stroke="var(--n101-border)" stroke-dasharray="4 3" stroke-width="1.5" />
-    <text x="765" y="56" text-anchor="middle" fill="var(--n101-muted)" font-size="11" font-weight="700">FCS (NIC)</text>
-    <text x="765" y="74" text-anchor="middle" fill="var(--n101-muted)" font-size="10.5" font-family="var(--sl-font-mono)">+4B wire</text>
-
+<div
+  class="n101-diagram"
+  role="img"
+  aria-label="Nested envelopes diagram showing Application message wrapped inside Transport, Network, and Ethernet frame"
+>
+  <svg viewBox="0 0 820 190" xmlns="http://www.w3.org/2000/svg" font-family="var(--sl-font-mono)">
+    <text
+      x="410"
+      y="22"
+      text-anchor="middle"
+      fill="var(--n101-text)"
+      font-size="13"
+      font-weight="700"
+    >
+      {'Encapsulation: Envelopes Inside Envelopes'}
+    </text>
+    <rect
+      x="20"
+      y="36"
+      width="780"
+      height="136"
+      rx="8"
+      fill="var(--n101-surface-alt)"
+      stroke="var(--n101-border)"
+      stroke-width="1.5"
+    />
+    <text x="36" y="56" fill="var(--n101-accent-high)" font-size="11.5" font-weight="700">
+      {'Layer 2 — Ethernet Frame (Local MAC Addresses + Error Check)'}
+    </text>
+    <rect
+      x="44"
+      y="68"
+      width="732"
+      height="90"
+      rx="7"
+      fill="var(--n101-surface)"
+      stroke="var(--n101-accent)"
+      stroke-width="1.5"
+    />
+    <text x="60" y="88" fill="var(--n101-accent-high)" font-size="11.5" font-weight="700">
+      {'Layer 3 — IP Packet (Source & Destination IP Addresses)'}
+    </text>
+    <rect
+      x="68"
+      y="98"
+      width="684"
+      height="48"
+      rx="6"
+      fill="var(--n101-accent-low)"
+      stroke="var(--n101-accent)"
+      stroke-width="1.5"
+    />
+    <text x="84" y="120" fill="var(--n101-accent-high)" font-size="11" font-weight="700">
+      {'Layer 4 — TCP / UDP (App Port Numbers)'}
+    </text>
+    <rect
+      x="420"
+      y="106"
+      width="316"
+      height="32"
+      rx="4"
+      fill="var(--n101-ok-bg)"
+      stroke="var(--n101-ok)"
+      stroke-width="1.5"
+    />
+    <text
+      x="578"
+      y="126"
+      text-anchor="middle"
+      fill="var(--n101-ok)"
+      font-size="11"
+      font-weight="700"
+    >
+      {'Layer 7 — Your Actual Data (Web / DNS)'}
+    </text>
   </svg>
 </div>
 
-### Why Header Checksums Differ by Layer
+---
 
-- **Layer 2 (Ethernet FCS):** 32-bit CRC over the entire L2 frame (excluding Preamble/SFD). Checked in NIC hardware; corrupted frames are dropped silently before reaching the kernel.
-- **Layer 3 (IPv4 Header Checksum):** 16-bit **one's-complement of the one's-complement sum** (**RFC 1071**) over the **20–60 B IPv4 header only**. Because every router decrements `TTL` by 1, every router must recompute the IPv4 header checksum (RFC 1624 describes incremental updates). **IPv6 eliminated the L3 header checksum** (RFC 8200) to remove per-hop recomputation overhead when routers decrement **Hop Limit** (IPv6's 8-bit counterpart to IPv4 `TTL`, covered in Lesson 2.1).
-- **Layer 4 (TCP / UDP Checksum):** 16-bit one's-complement of the one's-complement sum (RFC 1071) over a pseudo-header + L4 header + L4 payload: **12 bytes in IPv4** (`Src IP`, `Dst IP`, `0x00`, `Proto`, `L4 Length`) vs. **40 bytes in IPv6** (`Src IP`, `Dst IP`, `32-bit Upper-Layer Packet Length`, `3 zero bytes`, `Next Header`). In IPv4, the UDP checksum is optional (`0x0000` means disabled); in **IPv6, the UDP checksum is mandatory** because IPv6 has no L3 header checksum (with a narrow controlled-tunnel exception in **RFC 6935 / RFC 6936**).
+## Why It Matters ("So What?")
+
+- **Different devices only read their own envelope:** A local Wi-Fi switch only needs the outer **Layer 2** MAC label to pass traffic across a room. A router reads **Layer 3** IP addresses to steer traffic across the Internet. Neither needs to peek inside your encrypted web page.
+- **Headers cost space (overhead):** Every envelope adds extra bytes (`14 B` Ethernet + `20 B` IPv4 + `20 B` TCP = `54 B` before any data!). Adding a VPN adds _another_ set of headers, which is why VPNs slightly shrink how much payload fits in one packet.
+- **Wireshark mirrors this exact stack:** When you click a packet in Wireshark, the middle pane lists **Frame → Ethernet II → IPv4/IPv6 → TCP/UDP → HTTP/DNS**. You are literally opening those envelopes from the outside in.
 
 ---
 
-## 3. Interactive Header & Bit-Layout Explorer
+## Visual Walkthrough: Inside a Wrapped Packet
 
-Use the **Packet Explorer** below to jump across L2, L3, and L4 headers, click individual fields to inspect their bit offsets and hex representations, and test how `IPv4 Flags & Fragment Offset` and `TCP Control Flags` encode into raw bytes.
+Each layer uses its own name for the wrapped package (**Protocol Data Unit**, or **PDU**) and includes two essential clues: **how big the envelope is** and **what protocol is tucked inside**.
+
+| Layer                | Common Name (PDU)              | Typical Header Size       | "What's Inside?" Label                                           |
+| :------------------- | :----------------------------- | :------------------------ | :--------------------------------------------------------------- |
+| **L7 (Application)** | Data / Message                 | Varies by app             | App format (for example, HTTP request or DNS query)              |
+| **L4 (Transport)**   | Segment (TCP) / Datagram (UDP) | `20 B` TCP / `8 B` UDP    | **Port Number** (for example, `443` for HTTPS, `53` for DNS)     |
+| **L3 (Network)**     | Packet                         | `20 B` IPv4 / `40 B` IPv6 | **Protocol / Next Header** (`6` = TCP, `17` = UDP, `1` = ICMP)   |
+| **L2 (Data Link)**   | Frame                          | `14 B` Ethernet II        | **EtherType** (`0x0800` = IPv4, `0x86DD` = IPv6, `0x0806` = ARP) |
+
+For example, sending a tiny **64-byte** web message over TCP/IPv4 on Ethernet looks like this on the wire (`14 + 20 + 20 + 64 = 118 bytes` captured in Wireshark, plus a 4-byte hardware error check added by your network card):
+
+<div
+  class="n101-diagram"
+  aria-label="Nested Header Offsets in a 118-Byte Ethernet/IPv4/TCP/HTTP Frame"
+>
+  <svg viewBox="0 0 820 130" role="img" aria-labelledby="encap-offsets-title">
+    <title id="encap-offsets-title">
+      {'Byte Layout Inside a 118-Byte Ethernet/IPv4/TCP/HTTP Frame'}
+    </title>
+    <rect
+      x="10"
+      y="34"
+      width="120"
+      height="52"
+      fill="var(--n101-surface-alt)"
+      stroke="var(--n101-border)"
+      stroke-width="1.5"
+    />
+    <text
+      x="70"
+      y="56"
+      text-anchor="middle"
+      fill="var(--n101-accent-high)"
+      font-size="12"
+      font-weight="700"
+    >
+      {'Ethernet II'}
+    </text>
+    <text
+      x="70"
+      y="74"
+      text-anchor="middle"
+      fill="var(--n101-muted)"
+      font-size="11"
+      font-family="var(--sl-font-mono)"
+    >
+      {'14 B header'}
+    </text>
+    <rect
+      x="130"
+      y="34"
+      width="160"
+      height="52"
+      fill="var(--n101-surface-alt)"
+      stroke="var(--n101-border)"
+      stroke-width="1.5"
+    />
+    <text
+      x="210"
+      y="56"
+      text-anchor="middle"
+      fill="var(--n101-accent-high)"
+      font-size="12"
+      font-weight="700"
+    >
+      {'IPv4 Header'}
+    </text>
+    <text
+      x="210"
+      y="74"
+      text-anchor="middle"
+      fill="var(--n101-muted)"
+      font-size="11"
+      font-family="var(--sl-font-mono)"
+    >
+      {'20 B header'}
+    </text>
+    <rect
+      x="290"
+      y="34"
+      width="160"
+      height="52"
+      fill="var(--n101-surface-alt)"
+      stroke="var(--n101-border)"
+      stroke-width="1.5"
+    />
+    <text
+      x="370"
+      y="56"
+      text-anchor="middle"
+      fill="var(--n101-accent-high)"
+      font-size="12"
+      font-weight="700"
+    >
+      {'TCP Header'}
+    </text>
+    <text
+      x="370"
+      y="74"
+      text-anchor="middle"
+      fill="var(--n101-muted)"
+      font-size="11"
+      font-family="var(--sl-font-mono)"
+    >
+      {'20 B header'}
+    </text>
+    <rect
+      x="450"
+      y="34"
+      width="270"
+      height="52"
+      fill="var(--n101-accent-low)"
+      stroke="var(--n101-accent)"
+      stroke-width="1.5"
+    />
+    <text
+      x="585"
+      y="56"
+      text-anchor="middle"
+      fill="var(--n101-accent-high)"
+      font-size="12"
+      font-weight="700"
+    >
+      {'HTTP Payload'}
+    </text>
+    <text
+      x="585"
+      y="74"
+      text-anchor="middle"
+      fill="var(--n101-text)"
+      font-size="11"
+      font-family="var(--sl-font-mono)"
+    >
+      {'64 B app data'}
+    </text>
+    <rect
+      x="720"
+      y="34"
+      width="90"
+      height="52"
+      fill="var(--n101-surface-alt)"
+      stroke="var(--n101-border)"
+      stroke-dasharray="4 3"
+      stroke-width="1.5"
+    />
+    <text
+      x="765"
+      y="56"
+      text-anchor="middle"
+      fill="var(--n101-muted)"
+      font-size="11"
+      font-weight="700"
+    >
+      {'FCS (NIC)'}
+    </text>
+    <text
+      x="765"
+      y="74"
+      text-anchor="middle"
+      fill="var(--n101-muted)"
+      font-size="10.5"
+      font-family="var(--sl-font-mono)"
+    >
+      {'+4B wire'}
+    </text>
+  </svg>
+</div>
+
+### Interactive Header Explorer
+
+Click through the **Ethernet II**, **IPv4**, and **TCP** tabs in the **Packet Explorer** below to inspect real header fields and see how fields like `Protocol`, `Total Length`, and `Destination Port` fit together:
 
 <PacketExplorer initialProtocol="ipv4" />
 
 ---
 
+## Practical Networking 101 Takeaways
+
+1. **Follow the "What's Inside?" chain when reading captures:** Ethernet's `EtherType` points to IPv4 or IPv6; IP's `Protocol` (or `Next Header`) points to TCP, UDP, or ICMP; TCP/UDP's `Destination Port` hands the payload to the right app (such as a browser or SSH server).
+2. **Error checks live at multiple layers:** Your network card checks the Ethernet **FCS (Frame Check Sequence)** for damaged bits on the cable and silently drops broken frames. TCP and UDP also include their own checksum so the receiving computer knows your data arrived intact end-to-end.
+3. **One byte order for everyone:** Different computer processors store multi-byte numbers in memory differently, so Internet protocols standardized on a single shared order (**network byte order**, most significant byte first) so every phone, laptop, and router reads port `443` the same way.
+
+<details class="n101-rfc-ref">
+<summary>Standards & RFC Reference (Optional)</summary>
+
+- **Network Byte Order (IANA / RFC 3232, obsoleting Historic RFC 1700):** Multi-byte integers in Internet headers (`uint16_t` ports, `uint32_t` IPv4 addresses, sequence numbers) are serialized **big-endian** (MSB first). Systems code on little-endian CPUs (x86-64, AArch64) converts via `htons()`/`htonl()` when writing socket buffers (such as Linux `sk_buff` from `send()`).
+- **RFC Bit-Order vs. IEEE 802.3:** RFC diagrams number 32-bit words with **bit 0 = MSB** on the left (e.g., IPv4 byte 0 `0x45` holds `Version = 4` and `IHL = 5` × 4 = `20 B`), whereas IEEE 802.3 transmits Ethernet octets LSB-first.
+- **Wire Framing vs. PCAP Length:** On physical Ethernet, the NIC adds an `8 B` Preamble/SFD before the frame, a `4 B` CRC-32 FCS trailer after, and a `12 B` (`96` bit-times) Interframe Gap. Capture drivers (`libpcap`) strip Preamble/SFD and normally strip FCS, which is why `frame.len` reports `118 B` instead of `122 B` or `130 B`.
+- **Checksums Across Layers (RFC 791, RFC 1071, RFC 8200):** IPv4 computes a 16-bit one's-complement checksum over its own L3 header (recomputed per hop as `TTL` decrements, RFC 1624). **IPv6 (RFC 8200)** removed the L3 header checksum to eliminate per-hop recomputation, relying on L2 FCS and mandatory L4 pseudo-header checksums (with narrow tunnel exceptions in RFC 6935 / RFC 6936).
+
+</details>
+
+---
+
 <KnowledgeCheck
-  title="Check Your Understanding: Encapsulation & Byte Order"
+  title="Check Your Understanding: Encapsulation & Headers"
   questions={[
     {
       prompt:
-        'An Ethernet II frame captured by tcpdump has frame.len = 98 bytes, carries an un-optioned IPv4 header (IHL = 5), and an 8-byte ICMP Echo Request header. How many bytes of ICMP data payload does the packet carry?',
-      options: ['56 bytes', '64 bytes', '70 bytes', '84 bytes'],
-      correctIndex: 0,
-      explanation:
-        '98 B frame.len = 14 B Ethernet II + 20 B IPv4 + 8 B ICMP header + 56 B ICMP data payload (ip.len = 84 B).',
-    },
-    {
-      prompt:
-        'A 16-bit TCP destination port 443 (0x01BB) is serialized in network byte order at byte offsets 36 and 37 of an Ethernet/IPv4/TCP frame. What are bytes [36] and [37]?',
-      options: ['0xbb, 0x01', '0x01, 0xbb', '0x44, 0x30', '0x04, 0x43'],
-      correctIndex: 1,
-      explanation:
-        'Network byte order is big-endian (MSB first): 0x01 at byte 36 followed by 0xbb at byte 37.',
-    },
-    {
-      prompt:
-        'Why did IPv6 (RFC 8200) remove the Layer 3 header checksum field present in IPv4 (RFC 791)?',
+        'When your laptop sends an HTTPS webpage request through a local Ethernet switch and then across an Internet router, which header does the local switch inspect to forward the frame?',
       options: [
-        'IPv6 frames never traverse Ethernet links',
-        'Routers decrement Hop Limit at every hop, and L2 FCS plus mandatory L4 pseudo-header checksums already protect integrity',
-        'IPv6 routers encrypt every packet header in hardware',
-        'IPv6 packets cannot be fragmented by routers',
+        'Only the Layer 7 HTTP URL inside the payload',
+        'The Layer 2 Ethernet header (Destination MAC address)',
+        'Only the Layer 4 TCP destination port (443)',
+        'The Layer 3 IPv4 TTL field',
       ],
       correctIndex: 1,
       explanation:
-        'Removing the L3 checksum avoids per-hop checksum recomputation when Hop Limit is decremented, while L2 CRC-32 FCS and mandatory L4 pseudo-header checksums verify delivery and endpoint integrity.',
+        'A Layer 2 switch forwards frames locally using the outer Ethernet Destination MAC address without needing to open the inner IP or TCP headers.',
+    },
+    {
+      prompt:
+        'When a server receives an Ethernet frame from the wire, how does it know whether the payload inside the IPv4 packet belongs to TCP, UDP, or ICMP?',
+      options: [
+        'It guesses based on the total packet size',
+        'It checks the IPv4 Protocol field (for example, 6 for TCP, 17 for UDP, 1 for ICMP)',
+        'It reads the MAC address of the sender',
+        'It asks the DNS server before unpacking the packet',
+      ],
+      correctIndex: 1,
+      explanation:
+        'Each layer includes a "what is inside" label: Ethernet EtherType points to IPv4/IPv6, IPv4 Protocol points to TCP/UDP/ICMP, and TCP/UDP Port points to the application.',
+    },
+    {
+      prompt:
+        'Why do Internet protocols standardize on a single "network byte order" (big-endian) for numbers like port 443 and IP addresses?',
+      options: [
+        'To encrypt the packet payload automatically',
+        'So computers and routers with different CPU architectures all interpret multi-byte numbers identically',
+        'Because Ethernet cables can only carry 1 byte per second',
+        'To prevent routers from changing MAC addresses',
+      ],
+      correctIndex: 1,
+      explanation:
+        'Different CPUs store multi-byte integers differently in memory. Network byte order ensures every device on the Internet reads ports, lengths, and addresses the same way.',
     },
   ]}
 />

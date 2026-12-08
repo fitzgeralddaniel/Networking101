@@ -1,99 +1,137 @@
 ---
 title: 'Module 1 Lab: Framing, 802.1Q & IPv4 Fragmentation'
-description: Three-tier hands-on packet analysis lab inspecting Ethernet II, EtherTypes, 802.1Q VLAN tags, and 2000-byte IPv4 fragmentation in m01-ethernet-framing-mtu.pcap.
+description: Wireshark-first three-tier packet analysis lab inspecting Ethernet II, EtherTypes, 802.1Q VLAN tags, and IPv4 fragmentation in m01-ethernet-framing-mtu.pcap.
 sidebar:
   order: 4
 ---
 
 import { Aside, Steps } from '@astrojs/starlight/components';
+import WiresharkViewer from '../../../../components/widgets/WiresharkViewer.astro';
 
 ## Lab Capture & Objective
 
-Download or open the deterministic Module 1 capture from the repository:
+Explore the Module 1 capture directly in the **built-in Wireshark viewer** below—click any packet row to read a plain-English summary and expand its Layer 2/3/4 headers, or click **Download .pcap** to open [`m01-ethernet-framing-mtu.pcap`](/pcaps/m01-packets/m01-ethernet-framing-mtu.pcap) (`11` frames) in Wireshark Desktop:
 
-- **PCAP Download:** [`m01-ethernet-framing-mtu.pcap`](/pcaps/m01-packets/m01-ethernet-framing-mtu.pcap) (`11` frames)
+<WiresharkViewer
+  captureId="m01-ethernet-framing-mtu"
+  title="Module 1 Capture — Ethernet Framing, VLAN Tag & Fragmentation"
+  quickFilters={[
+    { label: 'ARP only', expr: 'arp' },
+    { label: 'VLAN 10', expr: 'vlan.id == 10' },
+    { label: 'IPv6 only', expr: 'ipv6' },
+    { label: 'Fragmented (0x1a2b)', expr: 'ip.id == 0x1a2b' },
+  ]}
+/>
 - **Local CLI Path:** `public/pcaps/m01-packets/m01-ethernet-framing-mtu.pcap`
 
-You will verify L2/L3 encapsulation boundaries, EtherType demultiplexing, IEEE 802.1Q tag overhead, and 8-byte-aligned IPv4 MTU fragmentation using both `tshark` (display filters) and `tcpdump` (BPF capture filters).
+You will verify how Ethernet frames wrap IP packets, how `EtherType` separates protocols, how an `802.1Q` VLAN tag adds `4` bytes, and how oversized IPv4 packets split across a `1500 B` MTU.
 
 <Aside type="note" title="Spoiler Policy">
-**Tier 1** provides guided CLI steps so you learn exact field syntax. **Tier 2** and **Tier 3** provide progressive `<details>` hints only—full command outputs and answer keys live in the [Module 1 Instructor Guide](/instructor/m01-guide/).
+**Tier 1** walks you through the built-in viewer step by step. **Tier 2** and **Tier 3** provide progressive `<details>` hints only—full command outputs and answer keys live in the [Module 1 Instructor Guide](/instructor/m01-guide/).
 </Aside>
 
 ---
 
-## Tier 1 — Core Foundations (Guided)
-
-<Aside type="tip" title="CLI Flag Primer">
-  `-r <file>` reads a `.pcap` offline; `-Y "<expr>"` applies a `tshark` display filter; `-T fields -E header=y -e <col>` prints named columns with a header row (add `-E separator='|'` if you want pipe delimiters); and `tcpdump -nr <file>` reads offline without DNS lookups using a BPF filter. See the [Filter Cheat Sheet](/reference/cheatsheet/) for quick syntax comparisons.
-</Aside>
+## Tier 1 — Core Foundations (Guided in Built-In Viewer)
 
 <Steps>
 
-1. **Inspect the full 11-frame summary and L2 header fields:**
+1. **Inspect all 11 frames and their outer EtherTypes:**
 
-   Run `tshark` to extract frame numbers, captured wire lengths, source/destination MACs, and outer EtherTypes across all 11 frames:
+   Leave the **Display Filter** empty so all `11` packets appear in the table. Click through Frames `1`, `3`, `5`, and `7`, and expand the **Ethernet II (Layer 2 Frame)** section below the table for each one.
 
-   ```bash
-   tshark -r public/pcaps/m01-packets/m01-ethernet-framing-mtu.pcap \
-     -T fields -E header=y \
-     -e frame.number -e frame.len -e eth.src -e eth.dst -e eth.type
-   ```
+   Verify that the capture contains `11` total frames and spot the four distinct `EtherType` values:
+   - `0x0806` (ARP, Frames `1–2`)
+   - `0x0800` (IPv4, Frames `3–4` and `8–11`)
+   - `0x86dd` (IPv6, Frames `5–6`)
+   - `0x8100` (802.1Q VLAN Tag, Frame `7`)
 
-   Verify that the capture contains `11` total frames and identify the four distinct outer `eth.type` values (`0x0806`, `0x0800`, `0x86dd`, `0x8100`).
+2. **Filter ARP frames in the viewer:**
 
-2. **Filter ARP frames using both `tshark` and `tcpdump` BPF:**
+   Click the **ARP only** quick filter button (or type `arp` in the Display Filter box).
 
-   ```bash
-   tshark -r public/pcaps/m01-packets/m01-ethernet-framing-mtu.pcap \
-     -Y "arp" -T fields -e frame.number -e arp.opcode -e arp.src.proto_ipv4 -e arp.dst.proto_ipv4
-
-   tcpdump -nr public/pcaps/m01-packets/m01-ethernet-framing-mtu.pcap -q "arp"
-   ```
-
-   Confirm that both tools match exactly `2` frames (`1` and `2`): an ARP Request (`opcode = 1`) to `ff:ff:ff:ff:ff:ff` and a unicast ARP Reply (`opcode = 2`).
+   Confirm that `2` frames match (`1` and `2`): click each row to verify Frame `1` is an ARP Request (`Operation: Request (1)`) sent to broadcast MAC `ff:ff:ff:ff:ff:ff`, and Frame `2` is a unicast ARP Reply (`Operation: Reply (2)`).
 
 3. **Locate the IEEE 802.1Q VLAN-tagged frame:**
 
-   ```bash
-   tshark -r public/pcaps/m01-packets/m01-ethernet-framing-mtu.pcap \
-     -Y "vlan.id == 10" -T fields -e frame.number -e frame.len -e eth.type -e vlan.id -e vlan.etype -e ip.len
-   ```
+   Click the **VLAN 10** quick filter (or type `vlan.id == 10`).
 
-   Confirm that Frame `7` carries outer TPID `0x8100`, VLAN ID `10`, inner EtherType `0x0800`, and `ip.len = 51`. Verify `18 B + 51 B = 69 B` (`frame.len`).
+   Click Frame `7` and expand **Ethernet II**, **802.1Q Virtual LAN Tag**, and **Internet Protocol Version 4**. Confirm that Frame `7` carries outer `EtherType: 0x8100`, `VLAN ID (VID): 10`, `Inner EtherType: 0x0800`, and `IP Total Length: 51 bytes`. Verify that `18 B` (Ethernet + 4 B VLAN tag) `+ 51 B = 69 bytes` total captured length!
 
 </Steps>
+
+<details>
+<summary>Prefer the terminal? CLI equivalent (tshark / tcpdump)</summary>
+
+```bash
+# Step 1: Full 11-frame L2 summary
+tshark -r public/pcaps/m01-packets/m01-ethernet-framing-mtu.pcap \
+  -T fields -E header=y \
+  -e frame.number -e frame.len -e eth.src -e eth.dst -e eth.type
+
+# Step 2: Filter ARP frames with tshark and tcpdump
+tshark -r public/pcaps/m01-packets/m01-ethernet-framing-mtu.pcap \
+  -Y "arp" -T fields -e frame.number -e arp.opcode -e arp.src.proto_ipv4 -e arp.dst.proto_ipv4
+tcpdump -nr public/pcaps/m01-packets/m01-ethernet-framing-mtu.pcap -q "arp"
+
+# Step 3: Locate the VLAN 10 frame
+tshark -r public/pcaps/m01-packets/m01-ethernet-framing-mtu.pcap \
+  -Y "vlan.id == 10" -T fields -e frame.number -e frame.len -e eth.type -e vlan.id -e vlan.etype -e ip.len
+```
+
+</details>
 
 ---
 
 ## Tier 2 — Applied Analysis (Independent)
 
-Answer the following using `tshark` or `tcpdump` against `m01-ethernet-framing-mtu.pcap`:
+Use the built-in Wireshark viewer (or Wireshark Desktop) against `m01-ethernet-framing-mtu.pcap` to answer:
 
 1. **Unfragmented vs. Fragmented IPv4 Flags:**
-   Write a `tshark` display filter to isolate all frames with `DF = 1`, and a second filter for `MF = 1`. How many frames match each filter, and which frame numbers / `ip.id` values are they?
+   Type a display filter to find all frames with **Don't Fragment (`DF = 1`)**, and then a second filter for **More Fragments (`MF = 1`)**. How many frames match each filter, and which frame numbers / IP Identification (`ip.id`) values are they?
 2. **Reconstructing Fragment Group `0x1a2b`:**
-   Filter exclusively for IP identification `0x1a2b` and print `frame.number`, `frame.len`, `ip.len`, `ip.flags.mf`, and `ip.frag_offset`. Verify manually why `ip.frag_offset` on the second fragment has that exact value, and compute the total original IPv4 payload size (ICMP header + ICMP data).
-3. **IPv6 EtherType Verification:**
-   Write a `tcpdump` BPF filter (NOT a `tshark` display filter) that matches only the IPv6 frames in the capture. Confirm the match count and examine the `hop limit` change between the request and reply.
+   Click the **Fragmented (0x1a2b)** quick filter (or type `ip.id == 0x1a2b`). Click both Frames `8` and `9` to inspect their **Captured Length**, **IP Total Length**, **Flags**, and **Fragment Offset**. Verify why Frame `9` starts at offset `185` (`185 × 8 = 1480 B`), and calculate the total original IPv4 payload size (ICMP header + ICMP data).
+3. **IPv6 Hop Limit Check:**
+   Click the **IPv6 only** quick filter (or type `ipv6`). Inspect Frames `5` and `6` under **Internet Protocol Version 6** and note how **Hop Limit** changes between the ping request and reply. _(If you also run CLI tools, try writing a `tcpdump` BPF filter that matches only IPv6!)_
 
 <details>
 <summary>Hint 1 (Tier 2 — Display Filters for Flags & IP ID)</summary>
 
-In Wireshark/TShark 4.x display filters, `ip.flags.df == 1` and `ip.flags.mf == 1` test the Don't Fragment and More Fragments bits, while `ip.id == 0x1a2b` selects that 16-bit IPv4 Identification value. Print `-e frame.number -e frame.len -e ip.len -e ip.flags.mf -e ip.frag_offset`.
+In the viewer's Display Filter box (and Wireshark Desktop), `ip.flags.df == 1` and `ip.flags.mf == 1` isolate the Don't Fragment and More Fragments flags, while `ip.id == 0x1a2b` selects that IPv4 Identification value.
 
 </details>
 
 <details>
-<summary>Hint 2 (Tier 2 — Fragment Payload Arithmetic & BPF IPv6)</summary>
+<summary>Hint 2 (Tier 2 — Fragment Payload Math & IPv6 CLI Equivalent)</summary>
 
-Each fragment's IP payload length is `ip.len - 20` (for `IHL = 5`), and `ip.frag_offset` counts in `8`-byte units. Sum the IP payloads of both fragments and subtract `8 B` for the ICMP header. For `tcpdump` BPF, pass `-v "ip6"` (or `ether proto 0x86dd`) so `hlim` is printed, and cross-check with `tshark -Y "ipv6" -T fields -e frame.number -e ipv6.hlim`.
+Each fragment's IP payload length is `IP Total Length - 20` (for a standard 20-byte IPv4 header), and `Fragment Offset` counts in `8`-byte units. Add the IP payloads of Frames `8` and `9`, then subtract `8 B` for the ICMP header to find the data size.
+
+</details>
+
+<details>
+<summary>Prefer the terminal? CLI equivalent (Tier 2)</summary>
+
+```bash
+# 1. DF=1 vs MF=1 frames
+tshark -r public/pcaps/m01-packets/m01-ethernet-framing-mtu.pcap -Y "ip.flags.df == 1" -T fields -e frame.number -e ip.id
+tshark -r public/pcaps/m01-packets/m01-ethernet-framing-mtu.pcap -Y "ip.flags.mf == 1" -T fields -e frame.number -e ip.id
+
+# 2. Reconstruct fragment group 0x1a2b
+tshark -r public/pcaps/m01-packets/m01-ethernet-framing-mtu.pcap \
+  -Y "ip.id == 0x1a2b" -T fields -e frame.number -e frame.len -e ip.len -e ip.flags.mf -e ip.frag_offset
+
+# 3. IPv6 BPF in tcpdump (-v prints hlim) and cross-check in tshark
+tcpdump -nr public/pcaps/m01-packets/m01-ethernet-framing-mtu.pcap -v "ip6"
+tshark -r public/pcaps/m01-packets/m01-ethernet-framing-mtu.pcap -Y "ipv6" -T fields -e frame.number -e ipv6.hlim
+```
 
 </details>
 
 ---
 
 ## Tier 3 — Advanced / Deep-Dive Stretch
+
+Ready for CLI byte-level forensics? Use `tshark` and `tcpdump` (or Wireshark Desktop's hex pane) for these stretch tasks:
 
 1. **Raw Byte-Offset Verification of `0x8100` vs. `0x0800`:**
    Use `tshark -x` (or `tcpdump -xx`) on Frame `7` to locate the exact byte ranges and hex values of:

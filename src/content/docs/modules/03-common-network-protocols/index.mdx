@@ -1,48 +1,182 @@
 ---
 title: 'Module 3: Common Network Protocols'
-description: Wire-level protocol engineering across ARP, DHCP (DORA), DNS, ICMPv4/ICMPv6, HTTP/1.1, TLS, SSHv2, and NTPv4.
+description: Beginner-friendly guide to how devices get online and talk—ARP, DHCP, DNS, ICMP, HTTP, HTTPS/TLS, SSH, and NTP.
 sidebar:
   order: 1
 ---
 
 import { Aside, Card, CardGrid } from '@astrojs/starlight/components';
 
-Once Ethernet framing, IP routing, and TCP/UDP multiplexing are established, real enterprise networks depend on eight foundational control-plane and application protocols. In Module 3, you will dissect each protocol's **exact wire exchange**, **bootstrap dependencies**, **plaintext vs. encrypted boundaries**, and **failure diagnostics**.
+Once devices know how to frame packets (Module 1) and send them reliably across IP addresses and ports (Module 2), eight everyday protocols do the real work of getting a laptop online and loading apps securely. In Module 3, you will learn **what each protocol is for**, **how to recognize it in Wireshark**, and **how to pinpoint which layer broke when something stops working**.
 
 ## Learning Objectives
 
 By the end of Module 3, you will be able to:
 
-1. Trace the **bootstrap sequence** of a newly booted LAN host: **ARP (RFC 826)**, **DHCP DORA (RFC 2131)**, **DNS (RFC 1035)**, and **ICMPv4/ICMPv6 (RFC 792 / RFC 4443)**.
-2. Distinguish valid **DNS `RCODE = 0`** (`A`/`AAAA` answers) from **`RCODE = 3` (`NXDOMAIN`)** and explain transaction ID (`dns.id`) correlation.
-3. Inspect **HTTP/1.1 (RFC 9110/9112)** cleartext request/response framing vs. **TLS (RFC 8446)** handshake metadata (`ClientHello` SNI, `ServerHello` cipher selection, encrypted `ContentType 23` Application Data).
-4. Explain **SSHv2 (RFC 4251–4253)** plaintext banner exchange (`SSH-2.0-...`) prior to key exchange, and **NTPv4 (RFC 5905)** 4-timestamp clock offset and round-trip delay math.
+1. Trace the **startup sequence** when a device joins a network: finding the router's hardware address (**ARP**), leasing an IP configuration (**DHCP**), looking up website names (**DNS**), and testing reachability (**ICMP**).
+2. Read **DNS** results in plain English—distinguishing a successful lookup (`NOERROR`) from a missing domain (`NXDOMAIN`) and matching each response to its query.
+3. Contrast **cleartext HTTP** (anyone on the path can read the URL and data) with **encrypted HTTPS/TLS** (visible domain name during setup, encrypted data afterward).
+4. Recognize **SSH** remote terminal sessions (plaintext version banner followed by encrypted traffic) and **NTP** clock synchronization (keeping system logs and security certificates in sync).
 
 ---
 
-## Protocol Dependency & Encapsulation Matrix
+## Protocol Overview by Transport
 
 <div class="n101-diagram" aria-label="Module 3 Network and Application Protocol Stack">
   <svg viewBox="0 0 820 185" role="img" aria-labelledby="m03-arch-title">
-    <title id="m03-arch-title">Module 3 Core Control and Application Protocols by Transport</title>
-    <rect x="16" y="18" width="180" height="145" rx="8" fill="var(--n101-surface-alt)" stroke="var(--n101-border)" stroke-width="1.5" />
-    <text x="106" y="42" text-anchor="middle" fill="var(--n101-accent-high)" font-size="12" font-weight="700">L2 / L3 Control</text>
-    <text x="106" y="70" text-anchor="middle" fill="var(--n101-text)" font-size="11" font-family="var(--sl-font-mono)">ARP (0x0806, no IP)</text>
-    <text x="106" y="96" text-anchor="middle" fill="var(--n101-text)" font-size="11" font-family="var(--sl-font-mono)">ICMPv4 (IP Proto 1)</text>
-    <text x="106" y="122" text-anchor="middle" fill="var(--n101-text)" font-size="11" font-family="var(--sl-font-mono)">ICMPv6 (NextHdr 58)</text>
-
-    <rect x="220" y="18" width="275" height="145" rx="8" fill="var(--n101-surface-alt)" stroke="var(--n101-border)" stroke-width="1.5" />
-    <text x="357" y="42" text-anchor="middle" fill="var(--n101-accent-high)" font-size="12" font-weight="700">L7 over UDP (Stateless / 1-RTT)</text>
-    <text x="357" y="70" text-anchor="middle" fill="var(--n101-text)" font-size="11" font-family="var(--sl-font-mono)">DHCP DORA: UDP 68 &lt;-&gt; 67</text>
-    <text x="357" y="96" text-anchor="middle" fill="var(--n101-text)" font-size="11" font-family="var(--sl-font-mono)">DNS Query/Resp: UDP 53</text>
-    <text x="357" y="122" text-anchor="middle" fill="var(--n101-text)" font-size="11" font-family="var(--sl-font-mono)">NTPv4 Mode 3/4: UDP 123</text>
-
-    <rect x="519" y="18" width="285" height="145" rx="8" fill="var(--n101-accent-low)" stroke="var(--n101-accent)" stroke-width="1.5" />
-    <text x="661" y="42" text-anchor="middle" fill="var(--n101-accent-high)" font-size="12" font-weight="700">L7 over TCP (Stateful Stream)</text>
-    <text x="661" y="70" text-anchor="middle" fill="var(--n101-text)" font-size="11" font-family="var(--sl-font-mono)">HTTP/1.1: TCP 80 (Cleartext)</text>
-    <text x="661" y="96" text-anchor="middle" fill="var(--n101-text)" font-size="11" font-family="var(--sl-font-mono)">HTTPS / TLS: TCP 443 (SNI + Enc)</text>
-    <text x="661" y="122" text-anchor="middle" fill="var(--n101-text)" font-size="11" font-family="var(--sl-font-mono)">SSHv2: TCP 22 (Banner + KEX)</text>
-
+    <title id="m03-arch-title">
+      {'Module 3 Core Control and Application Protocols by Transport'}
+    </title>
+    <rect
+      x="16"
+      y="18"
+      width="180"
+      height="145"
+      rx="8"
+      fill="var(--n101-surface-alt)"
+      stroke="var(--n101-border)"
+      stroke-width="1.5"
+    />
+    <text
+      x="106"
+      y="42"
+      text-anchor="middle"
+      fill="var(--n101-accent-high)"
+      font-size="12"
+      font-weight="700"
+    >
+      {'L2 / L3 Control'}
+    </text>
+    <text
+      x="106"
+      y="70"
+      text-anchor="middle"
+      fill="var(--n101-text)"
+      font-size="11"
+      font-family="var(--sl-font-mono)"
+    >
+      {'ARP (0x0806, no IP)'}
+    </text>
+    <text
+      x="106"
+      y="96"
+      text-anchor="middle"
+      fill="var(--n101-text)"
+      font-size="11"
+      font-family="var(--sl-font-mono)"
+    >
+      {'ICMPv4 (IP Proto 1)'}
+    </text>
+    <text
+      x="106"
+      y="122"
+      text-anchor="middle"
+      fill="var(--n101-text)"
+      font-size="11"
+      font-family="var(--sl-font-mono)"
+    >
+      {'ICMPv6 (NextHdr 58)'}
+    </text>
+    <rect
+      x="220"
+      y="18"
+      width="275"
+      height="145"
+      rx="8"
+      fill="var(--n101-surface-alt)"
+      stroke="var(--n101-border)"
+      stroke-width="1.5"
+    />
+    <text
+      x="357"
+      y="42"
+      text-anchor="middle"
+      fill="var(--n101-accent-high)"
+      font-size="12"
+      font-weight="700"
+    >
+      {'L7 over UDP (Stateless / 1-RTT)'}
+    </text>
+    <text
+      x="357"
+      y="70"
+      text-anchor="middle"
+      fill="var(--n101-text)"
+      font-size="11"
+      font-family="var(--sl-font-mono)"
+    >
+      {'DHCP DORA: UDP 68 <-> 67'}
+    </text>
+    <text
+      x="357"
+      y="96"
+      text-anchor="middle"
+      fill="var(--n101-text)"
+      font-size="11"
+      font-family="var(--sl-font-mono)"
+    >
+      {'DNS Query/Resp: UDP 53'}
+    </text>
+    <text
+      x="357"
+      y="122"
+      text-anchor="middle"
+      fill="var(--n101-text)"
+      font-size="11"
+      font-family="var(--sl-font-mono)"
+    >
+      {'NTPv4 Mode 3/4: UDP 123'}
+    </text>
+    <rect
+      x="519"
+      y="18"
+      width="285"
+      height="145"
+      rx="8"
+      fill="var(--n101-accent-low)"
+      stroke="var(--n101-accent)"
+      stroke-width="1.5"
+    />
+    <text
+      x="661"
+      y="42"
+      text-anchor="middle"
+      fill="var(--n101-accent-high)"
+      font-size="12"
+      font-weight="700"
+    >
+      {'L7 over TCP (Stateful Stream)'}
+    </text>
+    <text
+      x="661"
+      y="70"
+      text-anchor="middle"
+      fill="var(--n101-text)"
+      font-size="11"
+      font-family="var(--sl-font-mono)"
+    >
+      {'HTTP/1.1: TCP 80 (Cleartext)'}
+    </text>
+    <text
+      x="661"
+      y="96"
+      text-anchor="middle"
+      fill="var(--n101-text)"
+      font-size="11"
+      font-family="var(--sl-font-mono)"
+    >
+      {'HTTPS / TLS: TCP 443 (SNI + Enc)'}
+    </text>
+    <text
+      x="661"
+      y="122"
+      text-anchor="middle"
+      fill="var(--n101-text)"
+      font-size="11"
+      font-family="var(--sl-font-mono)"
+    >
+      {'SSHv2: TCP 22 (Banner + KEX)'}
+    </text>
   </svg>
 </div>
 
@@ -52,16 +186,18 @@ By the end of Module 3, you will be able to:
 
 <CardGrid>
   <Card title="3.1 ARP, DHCP, DNS & ICMP" icon="random">
-    Address resolution, broadcast vs. unicast DHCP DORA, DNS RCODEs, and ICMPv4/v6 error payloads.
-    [Read Lesson 3.1 →](/modules/03-common-network-protocols/arp-dhcp-dns-icmp/)
+    How a new device gets an IP address, finds its router's MAC, translates names to IPs, and
+    diagnoses unreachable hosts. [Read Lesson 3.1
+    →](/modules/03-common-network-protocols/arp-dhcp-dns-icmp/)
   </Card>
   <Card title="3.2 HTTP, TLS, SSH & NTP" icon="setting">
-    HTTP/1.1 framing, TLS handshake metadata, SSH banner exchange, and NTP clock discipline math.
+    Plaintext web traffic vs. encrypted HTTPS, SSH remote login banners, and NTP clock syncing.
     [Read Lesson 3.2 →](/modules/03-common-network-protocols/http-tls-ssh-ntp/)
   </Card>
   <Card title="Module 3 Packet Lab" icon="laptop">
-    Three-tier `tshark` + `tcpdump` analysis across `m03-arp-dhcp-dns-icmp.pcap` and
-    `m03-http-tls-ssh-ntp.pcap`. [Open Module 3 Lab →](/modules/03-common-network-protocols/lab/)
+    Inspect `m03-arp-dhcp-dns-icmp.pcap` and `m03-http-tls-ssh-ntp.pcap` right in the built-in
+    Wireshark viewer (with optional CLI equivalents). [Open Module 3 Lab
+    →](/modules/03-common-network-protocols/lab/)
   </Card>
   <Card title="Instructor Guide (M03)" icon="open-book">
     Teaching notes, tough Q&A, and complete Tier 1–3 solutions. [Open M03 Guide
@@ -69,8 +205,8 @@ By the end of Module 3, you will be able to:
   </Card>
 </CardGrid>
 
-<Aside type="tip" title="Authoritative Standards Referenced">
-  **RFC 826** (ARP), **RFC 2131** (DHCP), **RFC 1035 / 7766** (DNS), **RFC 792 / 4443** (ICMPv4/v6),
-  **RFC 9110 / 9112** (HTTP), **RFC 8446** (TLS 1.3), **RFC 4251–4253** (SSHv2), and **RFC 5905**
-  (NTPv4).
+<Aside type="tip" title="Need the Standards?">
+  Each lesson keeps explanations practical and plain-English first, with an optional collapsible
+  **Standards & RFC Reference** box at the bottom if you want the exact RFC numbers and header
+  codes.
 </Aside>

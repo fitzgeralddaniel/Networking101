@@ -8,8 +8,8 @@ sidebar:
 ## Teaching Notes & Pacing
 
 - **Target Capture:** `public/pcaps/m04-baseline/m04-baseline-normal-lan.pcap` (`72` frames, `5,485 B` wire frames / `6,661 B` `.pcap` file size)
-- **Suggested Pacing:** 60 min lecture (`4.1` `tshark -z` macro baselines & 5 false-positive traps 30 min + `FilterSandbox` live demos 20 min + `KnowledgeCheck` 10 min), 60 min lab (Tier 1–2 in class, Tier 3 threshold design debrief).
-- **Live Demo Cues:** Open **`FilterSandbox`** (`defaultDataset="baseline"`) in Lesson 4.1 on the projector. Test `tshark` display filters (`dns.flags.rcode == 3`, `arp`, `ntp`, `ip.ttl < 60`) alongside `tcpdump` BPF equivalents (`arp or udp port 123`, `udp port 67 or udp port 68`) to build top-down triage reflexes before Module 6's attack captures.
+- **Suggested Pacing:** 60 min lecture (`4.1` baseline concepts, `tshark -z` macro baselines & 5 false-positive traps 30 min + `FilterSandbox` live demos 20 min + `KnowledgeCheck` 10 min), 60 min lab (Tier 1–2 in the built-in `<WiresharkViewer />` or Wireshark Desktop in class, Tier 3 CLI + threshold design debrief).
+- **Live Demo Cues:** Open **`FilterSandbox`** (`defaultDataset="baseline"`) in Lesson 4.1 on the projector, then walk Tier 1–2 in the lab's built-in Wireshark viewer (`tcp.flags.syn == 1 && tcp.flags.ack == 0`, `tcp.flags.reset == 1`, `dns.flags.rcode == 3`, `arp`, `dhcp`, `ntp`, `ip.ttl < 60`) alongside `tcpdump` BPF equivalents (`arp or udp port 123`, `udp port 67 or udp port 68`) to build top-down triage reflexes before Module 6's attack captures.
 - **Bridge Foundations (M1–M3) to Defense (M6–M7):** Emphasize that `NXDOMAIN` (human typo), unicast ARP (neighbor reachability probe), unicast DHCP `Request/ACK` (`RENEWING`), and VLAN 99 `SSH` are all expected here—so students learn to distinguish _context_ from _raw protocol presence_.
 
 ---

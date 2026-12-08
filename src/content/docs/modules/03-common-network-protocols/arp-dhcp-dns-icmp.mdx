@@ -1,77 +1,212 @@
 ---
 title: '3.1 ARP, DHCP, DNS & ICMP'
-description: Wire-level mechanics of ARP (RFC 826), DHCP DORA (RFC 2131), DNS queries and RCODEs (RFC 1035), and ICMPv4/ICMPv6 (RFC 792 / RFC 4443).
+description: How devices get an IP address, find local hardware addresses, translate website names, and report unreachable destinations using ARP, DHCP, DNS, and ICMP.
 sidebar:
   order: 2
 ---
 
 import { Aside } from '@astrojs/starlight/components';
+import WebRequestStepper from '../../../../components/widgets/WebRequestStepper.astro';
 import KnowledgeCheck from '../../../../components/KnowledgeCheck.astro';
 
-Before a workstation can open a single TCP socket to a remote service, four core control protocols resolve hardware addresses, lease an IPv4 configuration, translate hostnames to IPs, and report reachability errors.
+## The Big Picture: Joining the Network Neighborhood
+
+Imagine plugging a brand-new laptop into a coffee shop or office network. Before you can load a single web page, your laptop has to solve four basic problems—just like moving into a new apartment building:
+
+1. **Get an address & rules (DHCP):** Visit the building's leasing office to get an apartment number (your IP address), the building directory's location (your DNS server), and the front gate's location (your default gateway).
+2. **Translate names to addresses (DNS):** Look up a friend's name (`app.example.com`) in the directory to get their actual numerical address (`10.10.20.20`).
+3. **Find who is behind the local door (ARP):** Call out in the hallway to learn which physical MAC address belongs to the next local hop (either a neighbor in the same room, or the router door leading outside).
+4. **Check if the path works (ICMP):** Knock on a door to see if anyone answers (`ping`), or receive a "Return to Sender" slip if a destination cannot be reached.
 
 ---
 
-## 1. ARP — Address Resolution Protocol (RFC 826)
+## Why It Matters ("So What?")
 
-Ethernet switches forward frames by **48-bit MAC**, whereas OS routing tables specify **32-bit next-hop IPv4 addresses**. **ARP (`EtherType 0x0806`)** bridges L3 to L2 within a single broadcast domain (IPv6 replaces ARP with **ICMPv6 Neighbor Discovery**, RFC 4861).
+Almost every "the internet is down" support ticket breaks down to one of these four protocols:
 
-- **ARP Request (`arp.opcode == 1`):** Broadcast to `ff:ff:ff:ff:ff:ff` (`Target MAC = 00:00:00:00:00:00` in the ARP body): _"Who has `10.10.10.1`? Tell `10.10.10.11` (`02:00:10:00:00:11`)."_
-- **ARP Reply (`arp.opcode == 2`):** **Unicast** directly back to the requester's MAC (`02:00:10:00:00:01 -> 02:00:10:00:00:11`): _"`10.10.10.1` is at `02:00:10:00:00:01`."_
-- **Scope Rule:** Routers **never** forward L2 broadcasts across VLANs/subnets. To reach `10.10.20.20`, host `10.10.10.11/24` ARPs for its **default gateway (`10.10.10.1`)**, NOT for `10.10.20.20`.
-
----
-
-## 2. DHCP — Dynamic Host Configuration Protocol (RFC 2131)
-
-**DHCP** automates IPv4 lease assignment over **UDP `68` (client) ↔ UDP `67` (server)** using a four-step **DORA (Discover, Offer, Request, Acknowledge)** state machine keyed by a 32-bit Transaction ID (`xid`, e.g., `0x3a7b1101`):
-
-```text
-Client (MAC 02:00:10:00:00:11)                     DHCP Relay (10.10.10.1) <-> Server (10.10.20.53)
-  |                                                        |
-  |--- 1. DISCOVER  0.0.0.0:68    -> 255.255.255.255:67 -->|  opt 53 = 1 (Discover)
-  |<-- 2. OFFER     10.10.10.1:67 -> 255.255.255.255:68 ---|  giaddr=10.10.10.1, yiaddr=10.10.10.11
-  |--- 3. REQUEST   0.0.0.0:68    -> 255.255.255.255:67 -->|  opt 53 = 3, req=10.10.10.11
-  |<-- 4. ACK       10.10.10.1:67 -> 255.255.255.255:68 ---|  giaddr=10.10.10.1, opt 54=10.10.20.53
-```
-
-- **Key Header & Option Fields:** **`yiaddr` ("Your IP Address")** carries the IPv4 address offered/assigned to the client by the server. When the DHCP server resides in a different subnet (`10.10.20.53`), the local VLAN 10 router acts as an **RFC 2131 / RFC 1542 DHCP Relay Agent**, setting **`giaddr` = `10.10.10.1`** and relaying `Offer`/`ACK` onto VLAN 10 (`src=10.10.10.1`, `TTL=64`) while preserving Option `54` (`server_id = 10.10.20.53`). Option `53` (`dhcp.option.dhcp`: `1`=Discover, `2`=Offer, `3`=Request, `5`=ACK), Option `1` (Subnet Mask), Option `3` (Router/Gateway), Option `6` (DNS Server), and Option `51` (Lease Time) complete the lease.
-- **Initial Lease vs. Renewal (`RENEWING`):** During initial DORA, the client has no IP yet and sends from `0.0.0.0:68` to `255.255.255.255:67`. Once leased, at **T1 (`0.5 * lease_time`)** the client enters `RENEWING` and sends a **unicast** `DHCP Request` directly from its leased IP (`10.10.10.12:68`) to the DHCP server (`10.10.20.53:67`)—a behavior we observe directly in Module 4's baseline capture!
+- **No valid IP or gateway (DHCP failure):** Your device ends up with no internet route (or a fallback `169.254.x.x` link-local address) and cannot leave your local room.
+- **"I can ping the IP, but the website won't load" (DNS failure):** Connectivity works, but hostname lookup is failing or pointing to the wrong server.
+- **Traffic stops at the edge of your LAN (ARP / Gateway issue):** Because ARP never crosses a router, misconfigured subnet masks or a broken gateway ARP reply strand packets on the local network.
 
 ---
 
-## 3. DNS — Domain Name System (RFC 1035 / RFC 7766)
+## Visual Walkthrough: From Fresh Boot to First Web Request
 
-Standard **DNS** lookups run over **UDP `53`** (falling back to **TCP `53`** when the `TC` Truncated bit is set or for zone transfers `AXFR`). Every query/response shares a 16-bit Transaction ID (`dns.id`) and carries flags + four sections (`Questions`, `Answers`, `Authority`, `Additional`):
+Step through the full startup sequence interactively below, then inspect each protocol in detail:
 
-- **`QR` bit:** `0` = Query, `1` = Response (`dns.flags.response`).
-- **`RD` / `RA`:** Recursion Desired / Recursion Available.
-- **Common `QTYPE`s:** `1` (`A`, IPv4), `28` (`AAAA`, IPv6), `5` (`CNAME`), `15` (`MX`), `16` (`TXT`).
-- **Critical `RCODE`s (`dns.flags.rcode`):**
-  - `0` (`NOERROR`): Valid answer (or valid domain with zero records of that `QTYPE`).
-  - `3` (`NXDOMAIN` / "No such name"): The queried domain does not exist. Occasional `NXDOMAIN` responses occur normally from typos (e.g., `cdm.example.net` vs. `cdn.example.net`), whereas sustained high-rate `NXDOMAIN` bursts signal **DGA (Domain Generation Algorithm)** malware or DNS tunneling probes.
+<WebRequestStepper />
 
 ---
 
-## 4. ICMPv4 (RFC 792) & ICMPv6 (RFC 4443)
+## 1. ARP — Finding Local Hardware Addresses
 
-**ICMP** runs directly inside IP (`Protocol = 1` for IPv4; `Next Header = 58` for IPv6) with no transport ports:
+Switches forward Ethernet frames using **48-bit MAC addresses**, while your OS and apps talk in **IP addresses**. **ARP (Address Resolution Protocol)** is the local bridge between the two:
 
-| Protocol   |              Type / Code              | Meaning                               | Wire Diagnostic Role                                         |
-| :--------- | :-----------------------------------: | :------------------------------------ | :----------------------------------------------------------- |
-| **ICMPv4** | `Type 8 / Code 0` → `Type 0 / Code 0` | Echo Request → Echo Reply             | Reachability + RTT (`id`, `seq` correlation)                 |
-| **ICMPv4** |           `Type 3 / Code 1`           | Destination Host Unreachable          | Next-hop router cannot ARP-resolve target on destination LAN |
-| **ICMPv4** |           `Type 3 / Code 4`           | Fragmentation Needed (`DF=1` set)     | Path MTU Discovery (RFC 1191)                                |
-| **ICMPv4** |          `Type 11 / Code 0`           | Time-to-live Exceeded in Transit      | Traceroute hop discovery (`TTL` hit `0`)                     |
-| **ICMPv6** |      `Type 128 / 129` & `Type 2`      | Echo Req/Reply & Packet Too Big       | IPv6 ping and mandatory IPv6 PMTUD                           |
-| **ICMPv6** |           `Type 135 / 136`            | Neighbor Solicitation / Advertisement | Replaces IPv4 ARP via multicast solicited-node addresses     |
+- **ARP Request (Broadcast):** Your device shouts to everyone on the local LAN (`ff:ff:ff:ff:ff:ff`): _"Who has `10.10.10.1`? Tell `10.10.10.11`."_
+- **ARP Reply (Unicast):** Only the matching device answers directly back to your MAC: _"`10.10.10.1` is at `02:00:10:00:00:01`."_
+- **The Router Boundary Rule:** Routers **never** forward ARP broadcasts to other networks. If `10.10.10.11/24` wants to reach `10.10.20.20` on another subnet, it ARPs for its **default gateway (`10.10.10.1`)**, NOT for `10.10.20.20`. (IPv6 replaces ARP with **ICMPv6 Neighbor Discovery**, which uses targeted multicast instead of broadcasts.)
 
-<Aside type="note" title="ICMP Error Payload Quoting">
-  When a router emits **ICMP Type 3 Code 1 (Destination Host Unreachable)** because it cannot
-  ARP-resolve a target on the destination LAN, RFC 792 mandates quoting the **IPv4 header + first 8
-  bytes of the triggering packet** (`28 B`) so the sender's kernel can match the error to the exact
-  socket or ICMP `id`.
+---
+
+## 2. DHCP — Automatic IP Configuration (DORA)
+
+Nobody wants to type an IP address, subnet mask, gateway, and DNS server into every phone and laptop by hand. **DHCP** automates that setup over UDP (`68` on the client ↔ `67` on the server) using a four-step conversation called **DORA**:
+
+<div
+  class="n101-diagram"
+  role="img"
+  aria-label="4-step DHCP DORA lease sequence: Discover, Offer, Request, Acknowledge"
+>
+  <svg viewBox="0 0 820 210" xmlns="http://www.w3.org/2000/svg" font-family="var(--sl-font-mono)">
+    <text
+      x="410"
+      y="22"
+      text-anchor="middle"
+      fill="var(--n101-text)"
+      font-size="13"
+      font-weight="700"
+    >
+      {'DHCP DORA: How a New Device Gets an IP Address (4 Steps)'}
+    </text>
+    <rect
+      x="40"
+      y="38"
+      width="190"
+      height="40"
+      rx="6"
+      fill="var(--n101-accent-low)"
+      stroke="var(--n101-accent)"
+      stroke-width="1.5"
+    />
+    <text
+      x="135"
+      y="62"
+      text-anchor="middle"
+      fill="var(--n101-accent-high)"
+      font-size="12"
+      font-weight="700"
+    >
+      {'New Laptop (No IP)'}
+    </text>
+    <rect
+      x="590"
+      y="38"
+      width="190"
+      height="40"
+      rx="6"
+      fill="var(--n101-surface-alt)"
+      stroke="var(--n101-border)"
+      stroke-width="1.5"
+    />
+    <text
+      x="685"
+      y="62"
+      text-anchor="middle"
+      fill="var(--n101-text)"
+      font-size="12"
+      font-weight="700"
+    >
+      {'Router / DHCP Server'}
+    </text>
+    <line x1="135" y1="78" x2="135" y2="196" stroke="var(--n101-border)" stroke-dasharray="4 3" />
+    <line x1="685" y1="78" x2="685" y2="196" stroke="var(--n101-border)" stroke-dasharray="4 3" />
+    <line x1="140" y1="102" x2="674" y2="102" stroke="var(--n101-accent)" stroke-width="2" />
+    <polygon points="674,97 684,102 674,107" fill="var(--n101-accent)" />
+    <text
+      x="410"
+      y="96"
+      text-anchor="middle"
+      fill="var(--n101-text)"
+      font-size="11"
+      font-weight="700"
+    >
+      {'1. DISCOVER — "I am new! Anyone handing out IP addresses?"'}
+    </text>
+    <line x1="680" y1="132" x2="146" y2="132" stroke="var(--n101-ok)" stroke-width="2" />
+    <polygon points="146,127 136,132 146,137" fill="var(--n101-ok)" />
+    <text
+      x="410"
+      y="126"
+      text-anchor="middle"
+      fill="var(--n101-text)"
+      font-size="11"
+      font-weight="700"
+    >
+      {'2. OFFER — "You can borrow 10.10.10.11 if you want it."'}
+    </text>
+    <line x1="140" y1="162" x2="674" y2="162" stroke="var(--n101-accent)" stroke-width="2" />
+    <polygon points="674,157 684,162 674,167" fill="var(--n101-accent)" />
+    <text
+      x="410"
+      y="156"
+      text-anchor="middle"
+      fill="var(--n101-text)"
+      font-size="11"
+      font-weight="700"
+    >
+      {'3. REQUEST — "Yes please, I will take 10.10.10.11!"'}
+    </text>
+    <line x1="680" y1="192" x2="146" y2="192" stroke="var(--n101-ok)" stroke-width="2" />
+    <polygon points="146,187 136,192 146,197" fill="var(--n101-ok)" />
+    <text
+      x="410"
+      y="186"
+      text-anchor="middle"
+      fill="var(--n101-text)"
+      font-size="11"
+      font-weight="700"
+    >
+      {'4. ACK — "All yours! Here is your Gateway & DNS server too."'}
+    </text>
+  </svg>
+</div>
+
+- **First-Time Lease vs. Renewal:** During initial DORA, your device does not have an IP yet, so it sends from `0.0.0.0` to the broadcast `255.255.255.255` using a Transaction ID (`dhcp.id`) to keep all four messages grouped. Later, halfway through the lease (`T1`), the device already has an IP, so it renews quietly via a **unicast** `Request -> ACK` directly to the DHCP server—skipping `Discover` and `Offer`.
+- **Relays Across Subnets:** In larger networks where the DHCP server sits in a server VLAN (`10.10.20.53`), your local router acts as a **DHCP Relay Agent**, forwarding your broadcast to the server and delivering the `Offer` and `ACK` back to your LAN.
+
+---
+
+## 3. DNS — The Internet's Name Directory
+
+Humans remember `app.example.com`; routers need `10.10.20.20` (IPv4) or `2001:db8:20::20` (IPv6). **DNS** translates names to addresses—usually in a single quick UDP round-trip on **port 53** (switching to TCP 53 for oversized responses or zone transfers).
+
+In Wireshark, look for three things on every DNS exchange:
+
+1. **Matching Query & Answer:** Both packets share the same **Transaction ID (`dns.id`)**, with the response flag showing whether it is a question (`Query`) or an answer (`Response`).
+2. **Record Type:** **`A`** asks for an IPv4 address; **`AAAA`** asks for an IPv6 address (other common types include `CNAME` aliases, `MX` mail servers, and `TXT` text records).
+3. **Outcome (`RCODE`):**
+   - **`NOERROR` (`0`):** The lookup succeeded (the domain exists and the answer—if any—is attached).
+   - **`NXDOMAIN` (`3`, "No such name"):** That domain name does not exist. An occasional `NXDOMAIN` happens normally when someone mistypes a URL, whereas dozens of random-looking `NXDOMAIN` errors per minute can signal malware trying to contact a command server.
+
+---
+
+## 4. ICMP — Health Checks & "Return to Sender" Errors
+
+**ICMP** runs directly inside IP (no TCP/UDP port numbers) to test connectivity and deliver error messages when packets hit a dead end:
+
+| Protocol   | Message Type                        | What It Means in Plain English                                      |
+| :--------- | :---------------------------------- | :------------------------------------------------------------------ |
+| **ICMPv4** | Echo Request → Echo Reply (`ping`)  | "Are you reachable, and how long does a round-trip take?"           |
+| **ICMPv4** | Destination Host Unreachable        | A router reached the target network, but nobody answered ARP there  |
+| **ICMPv4** | Fragmentation Needed (`DF=1`)       | A packet was too big for a link along the path (Path MTU Discovery) |
+| **ICMPv4** | Time Exceeded (`TTL` hit `0`)       | Used by `traceroute` to discover each router hop along the path     |
+| **ICMPv6** | Echo Req/Reply & Packet Too Big     | IPv6 `ping` and mandatory IPv6 path size discovery                  |
+| **ICMPv6** | Neighbor Solicitation/Advertisement | IPv6's replacement for IPv4 ARP                                     |
+
+<Aside type="note" title="Why Error Packets Quote the Failed Packet">
+  When a router sends back **Destination Host Unreachable**, it attaches the IP header and first 8
+  bytes of your original packet inside the error message. That way, your OS knows *which* app or
+  `ping` command failed instead of showing a generic error.
 </Aside>
+
+---
+
+## Practical Networking 101 Takeaways
+
+- **Ping by IP works, domain name fails → Check DNS.** If `10.10.20.20` responds to `ping` but `app.example.com` fails, routing works and DNS is the culprit.
+- **Wrong IP, missing gateway, or `169.254.x.x` → Check DHCP.** Your device never finished the 4-step DORA handshake.
+- **ARP is strictly local.** You will never see a remote website's MAC address in your local ARP table—only neighbors on your subnet and your default gateway's MAC.
+- **Unicast DHCP renewals and occasional `NXDOMAIN` typos are normal.** Don't panic when you see them in Module 4's healthy baseline capture!
 
 ---
 
@@ -80,32 +215,65 @@ Standard **DNS** lookups run over **UDP `53`** (falling back to **TCP `53`** whe
   questions={[
     {
       prompt:
-        'Host 10.10.10.11/24 (gateway 10.10.10.1) wants to send a packet to 10.10.20.20/24. Which IP address does 10.10.10.11 query in its ARP Request?',
-      options: ['10.10.20.20', '10.10.10.1', '255.255.255.255', '10.10.20.1'],
-      correctIndex: 1,
-      explanation:
-        '10.10.20.20 is outside 10.10.10.0/24, so the host resolves the L2 MAC of its next-hop default gateway (10.10.10.1).',
-    },
-    {
-      prompt:
-        'In DHCP Option 53 (dhcp.option.dhcp), which numeric sequence represents a full initial DORA exchange?',
-      options: ['1 -> 2 -> 3 -> 4', '1 -> 2 -> 3 -> 5', '2 -> 4 -> 6 -> 8', '0 -> 1 -> 2 -> 3'],
-      correctIndex: 1,
-      explanation:
-        'RFC 2132 / IANA assigns 1=DHCPDISCOVER, 2=DHCPOFFER, 3=DHCPREQUEST, and 5=DHCPACK (4 is DHCPDECLINE).',
-    },
-    {
-      prompt:
-        'What DNS RCODE and QTYPE decimal values indicate an IPv6 AAAA lookup and a non-existent domain error, respectively?',
+        'Your laptop (10.10.10.11/24, gateway 10.10.10.1) needs to send web traffic to a server at 10.10.20.20/24. Whose MAC address does your laptop ask for in its ARP Request?',
       options: [
-        'QTYPE=1 and RCODE=0',
-        'QTYPE=28 and RCODE=3 (NXDOMAIN)',
-        'QTYPE=28 and RCODE=2 (SERVFAIL)',
-        'QTYPE=16 and RCODE=3',
+        '10.10.20.20, because that is the final web server.',
+        '10.10.10.1, because 10.10.20.20 is on a different subnet and packets must go through the default gateway first.',
+        '255.255.255.255, because ARP always addresses the broadcast IP.',
+        'It skips ARP completely and uses DNS instead.',
       ],
       correctIndex: 1,
       explanation:
-        'DNS QTYPE 28 is AAAA (IPv6 address record), and RCODE 3 is NXDOMAIN (Name Error).',
+        'ARP only works within the local subnet. Because 10.10.20.20 is outside 10.10.10.0/24, your laptop resolves the MAC address of its default gateway (10.10.10.1) and hands the packet to the router.',
+    },
+    {
+      prompt:
+        'Why does a brand-new laptop send its first DHCP Discover from 0.0.0.0 to 255.255.255.255, whereas a laptop renewing its lease later sends a unicast DHCP Request directly to the DHCP server IP?',
+      options: [
+        'Initial DORA is encrypted, while renewals are sent in plaintext.',
+        'At first boot the laptop has no IP address or server address yet; during renewal it already holds a valid IP and knows which server granted the lease.',
+        'Broadcasts are only allowed on wired Ethernet, not Wi-Fi.',
+        'DHCP renewals use TCP port 80 instead of UDP.',
+      ],
+      correctIndex: 1,
+      explanation:
+        'Before DORA finishes, the client has no IP (0.0.0.0) and must broadcast (255.255.255.255) to reach a DHCP server. Once leased, the client renews at T1 directly via unicast to the server IP.',
+    },
+    {
+      prompt:
+        'A user reports: "I can ping 10.10.20.20 just fine, but typing missing.example.com in my browser fails immediately." In Wireshark, you see a DNS response marked NXDOMAIN. What happened?',
+      options: [
+        'The local switch blocked TCP port 80.',
+        'Basic IP routing works, but the DNS server reported that the requested domain name does not exist.',
+        'ARP failed to resolve the default gateway MAC address.',
+        'The web server returned an HTTP 404 page over TLS.',
+      ],
+      correctIndex: 1,
+      explanation:
+        'Succeeding on a direct IP ping proves L2/L3 connectivity works. An NXDOMAIN ("No such name") DNS response means the hostname could not be resolved to an IP address.',
+    },
+    {
+      prompt:
+        'You ping an unused IP on another subnet (10.10.20.99) and your default gateway sends back ICMP Destination Host Unreachable. Why did the gateway send that message?',
+      options: [
+        'The DNS server rejected the ping hostname.',
+        'The gateway reached the destination subnet, tried to find 10.10.20.99 via ARP on that LAN, and nobody answered.',
+        'Your laptop forgot to include a TCP SYN flag.',
+        'The packet exceeded the 1500-byte Ethernet MTU.',
+      ],
+      correctIndex: 1,
+      explanation:
+        'Destination Host Unreachable (ICMP Type 3 Code 1) means the router successfully forwarded the packet to the destination network, but no host responded to ARP for that target IP.',
     },
   ]}
 />
+
+<details class="n101-rfc-ref">
+<summary>Standards & RFC Reference (Optional)</summary>
+
+- **ARP:** RFC 826 (`EtherType 0x0806`; `arp.opcode == 1` Request, `2` Reply). IPv6 Neighbor Discovery: RFC 4861 (ICMPv6 Types `135`/`136`).
+- **DHCP:** RFC 2131 / RFC 1542 (`UDP 68 <-> 67`; `yiaddr` = assigned client IP, `giaddr` = relay agent IP, Option `53` = message type `1` Discover / `2` Offer / `3` Request / `5` ACK, Option `1` = subnet mask, Option `3` = router, Option `6` = DNS, Option `51` = lease time, Option `54` = server ID).
+- **DNS:** RFC 1035 / RFC 7766 (`UDP/TCP 53`; `dns.id` 16-bit transaction ID, `QR` `0`=query/`1`=response, `QTYPE` `1`=`A` / `28`=`AAAA` / `5`=`CNAME` / `15`=`MX` / `16`=`TXT`, `RCODE` `0`=`NOERROR` / `3`=`NXDOMAIN`).
+- **ICMPv4 / ICMPv6:** RFC 792 (`IP Protocol 1`: Echo `8/0`, Host Unreachable `3/1`, Frag Needed `3/4`, Time Exceeded `11/0`; error messages quote IP header + first `8 B` of payload) and RFC 4443 (`Next Header 58`: Echo `128/129`, Packet Too Big `2`). Path MTU Discovery: RFC 1191.
+
+</details>

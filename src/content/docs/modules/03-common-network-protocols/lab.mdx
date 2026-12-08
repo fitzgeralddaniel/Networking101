@@ -1,18 +1,44 @@
 ---
 title: 'Module 3 Lab: Core & Application Protocol Forensics'
-description: Three-tier packet lab analyzing ARP, DHCP DORA, DNS A/AAAA/NXDOMAIN, ICMP Unreachable, HTTP/1.1, TLS SNI, SSHv2 banners, and NTPv4.
+description: Wireshark-first three-tier packet lab analyzing ARP, DHCP DORA, DNS A/AAAA/NXDOMAIN, ICMP Unreachable, HTTP/1.1, TLS SNI, SSHv2 banners, and NTPv4.
 sidebar:
   order: 4
 ---
 
 import { Aside, Steps } from '@astrojs/starlight/components';
+import WiresharkViewer from '../../../../components/widgets/WiresharkViewer.astro';
 
 ## Lab Captures & Objective
 
-Download or open both deterministic Module 3 captures:
+Explore both Module 3 captures directly in the built-in Wireshark packet viewers below—or click **Download .pcap** to open them in Wireshark Desktop:
 
-- **Capture 1 (Core Control):** [`m03-arp-dhcp-dns-icmp.pcap`](/pcaps/m03-protocols/m03-arp-dhcp-dns-icmp.pcap) (`16` frames) — `public/pcaps/m03-protocols/m03-arp-dhcp-dns-icmp.pcap`
-- **Capture 2 (Application & Sync):** [`m03-http-tls-ssh-ntp.pcap`](/pcaps/m03-protocols/m03-http-tls-ssh-ntp.pcap) (`37` frames) — `public/pcaps/m03-protocols/m03-http-tls-ssh-ntp.pcap`
+<WiresharkViewer
+  captureId="m03-arp-dhcp-dns-icmp"
+  title="Capture 1 — Core Control Protocols (ARP, DHCP, DNS & ICMP)"
+  quickFilters={[
+    { label: 'ARP only', expr: 'arp' },
+    { label: 'DHCP DORA', expr: 'dhcp' },
+    { label: 'All DNS', expr: 'dns' },
+    { label: 'DNS Errors (NXDOMAIN)', expr: 'dns.flags.rcode == 3' },
+    { label: 'ICMP Unreachable', expr: 'icmp.type == 3 && icmp.code == 1' },
+  ]}
+/>
+
+- **Capture 1 Download:** [`m03-arp-dhcp-dns-icmp.pcap`](/pcaps/m03-protocols/m03-arp-dhcp-dns-icmp.pcap) (`16` frames) — `public/pcaps/m03-protocols/m03-arp-dhcp-dns-icmp.pcap`
+
+<WiresharkViewer
+  captureId="m03-http-tls-ssh-ntp"
+  title="Capture 2 — Application & Sync Protocols (HTTP, TLS, SSH & NTP)"
+  quickFilters={[
+    { label: 'HTTP (Plaintext)', expr: 'http' },
+    { label: 'TLS (HTTPS)', expr: 'tls' },
+    { label: 'SSHv2', expr: 'ssh' },
+    { label: 'NTPv4', expr: 'ntp' },
+    { label: 'HTTPS Port 443', expr: 'tcp.port == 443' },
+  ]}
+/>
+
+- **Capture 2 Download:** [`m03-http-tls-ssh-ntp.pcap`](/pcaps/m03-protocols/m03-http-tls-ssh-ntp.pcap) (`37` frames) — `public/pcaps/m03-protocols/m03-http-tls-ssh-ntp.pcap`
 
 <Aside type="note" title="Spoiler Policy">
 **Tier 1** is guided. **Tier 2** and **Tier 3** provide progressive `<details>` hints only—full walkthroughs and verified outputs live in the [Module 3 Instructor Guide](/instructor/m03-guide/).
@@ -22,72 +48,100 @@ Download or open both deterministic Module 3 captures:
 
 ## Tier 1 — Core Foundations (Guided)
 
+Use the built-in Wireshark viewers above (or Wireshark Desktop) to inspect packets visually first. If you prefer command-line tools, expand the **CLI equivalents** box right after the steps.
+
 <Steps>
 
-1. **Trace the 4-packet DHCP DORA lease (`m03-arp-dhcp-dns-icmp.pcap`):**
+1.  **Trace the 4-packet DHCP DORA lease (Capture 1):**
 
-   ```bash
-   tshark -r public/pcaps/m03-protocols/m03-arp-dhcp-dns-icmp.pcap \
-     -Y "dhcp" -T fields -E header=y \
-     -e frame.number -e dhcp.id -e dhcp.option.dhcp -e dhcp.ip.your -e dhcp.option.subnet_mask -e dhcp.option.router
-   ```
+    In **Capture 1**, click the **`DHCP DORA`** quick filter (or type `dhcp` in the Display Filter box). Click through Frames **`3` through `6`** and look at the **Info** column and the plain-English summary:
+    - Confirm that all `4` packets share **Transaction ID `0x3a7b1101`** and walk through **Discover → Offer → Request → ACK**.
+    - Notice that `Discover` and `Request` come from `0.0.0.0` (the laptop doesn't have an IP yet), while `Offer` and `ACK` come from `10.10.10.1` (`255.255.255.255` broadcast) handing out **`10.10.10.11/24`** with gateway **`10.10.10.1`**.
 
-   Verify that `4` frames (`3–6`) share Transaction ID `0x3a7b1101` with `dhcp.option.dhcp` values `1, 2, 3, 5`, assigning `10.10.10.11/24` with gateway `10.10.10.1`.
+2.  **Inspect DNS queries and spot `NXDOMAIN` (Capture 1):**
 
-2. **Inspect DNS queries and `RCODE = 3` (`NXDOMAIN`):**
+    Click **`All DNS`** (`dns`) in **Capture 1**, then click through Frames **`7` through `12`** and expand the **Application Layer (DNS)** section for each packet:
+    - Confirm **`6` DNS frames**: `app.example.com` is queried twice—once for an IPv4 `A` record (Frames `7–8`) and once for an IPv6 `AAAA` record (Frames `9–10`), both returning **`Response Code: 0`** (`NOERROR`).
+    - Now click **`DNS Errors (NXDOMAIN)`** (`dns.flags.rcode == 3`) and inspect Frame **`12`**: `missing.example.com` returns **`No such name`** (`Response Code: 3` / `NXDOMAIN`).
 
-   ```bash
-   tshark -r public/pcaps/m03-protocols/m03-arp-dhcp-dns-icmp.pcap \
-     -Y "dns" -T fields -E header=y \
-     -e frame.number -e dns.id -e dns.qry.name -e dns.qry.type -e dns.flags.rcode
-   ```
+3.  **Compare plaintext HTTP vs. TLS handshake metadata (Capture 2):**
 
-   Confirm `6` DNS frames (`7–12`): `app.example.com` (`A` type `1`, `AAAA` type `28`) both return `rcode = 0`, while `missing.example.com` (`0x4103`, Frame `12`) returns `rcode = 3` (`NXDOMAIN`).
-
-3. **Compare plaintext HTTP vs. TLS handshake metadata (`m03-http-tls-ssh-ntp.pcap`):**
-
-   ```bash
-   tshark -r public/pcaps/m03-protocols/m03-http-tls-ssh-ntp.pcap \
-     -Y "http" -T fields -e frame.number -e http.request.method -e http.request.uri -e http.response.code -e http.content_length
-
-   tshark -r public/pcaps/m03-protocols/m03-http-tls-ssh-ntp.pcap \
-     -Y "tls.handshake.extensions_server_name" -T fields -e frame.number -e tls.handshake.extensions_server_name -e tls.handshake.ciphersuite
-   ```
-
-   Observe that HTTP exposes `GET /index.html` and `200` (`Content-Length: 39`) in cleartext, whereas TLS Frame `15` exposes SNI `app.example.com` and offered ciphers `0xc02f,0xc030`.
+    Switch to **Capture 2**:
+    - Click **`HTTP (Plaintext)`** (`http`) and click Frame **`4`** and Frame **`6`**. Expand **Application Layer (HTTP)**—you can read `GET /index.html` and the `200` response directly!
+    - Click **`TLS (HTTPS)`** (`tls`) and click Frame **`15`** (`Client Hello`). Expand **Application Layer (TLSv1.2)** and notice that even on port `443`, the **Server Name (SNI)** `app.example.com` is visible in plaintext during the handshake.
 
 </Steps>
+
+<details>
+<summary>Prefer the terminal? Tier 1 CLI equivalents (Optional)</summary>
+
+**Step 1 — DHCP DORA (`m03-arp-dhcp-dns-icmp.pcap`):**
+
+```bash
+tshark -r public/pcaps/m03-protocols/m03-arp-dhcp-dns-icmp.pcap \
+  -Y "dhcp" -T fields -E header=y \
+  -e frame.number -e dhcp.id -e dhcp.option.dhcp -e dhcp.ip.your -e dhcp.option.subnet_mask -e dhcp.option.router
+```
+
+**Step 2 — DNS queries and `NXDOMAIN` (`m03-arp-dhcp-dns-icmp.pcap`):**
+
+```bash
+tshark -r public/pcaps/m03-protocols/m03-arp-dhcp-dns-icmp.pcap \
+  -Y "dns" -T fields -E header=y \
+  -e frame.number -e dns.id -e dns.qry.name -e dns.qry.type -e dns.flags.rcode
+```
+
+**Step 3 — HTTP vs. TLS (`m03-http-tls-ssh-ntp.pcap`):**
+
+```bash
+tshark -r public/pcaps/m03-protocols/m03-http-tls-ssh-ntp.pcap \
+  -Y "http" -T fields -e frame.number -e http.request.method -e http.request.uri -e http.response.code -e http.content_length
+
+tshark -r public/pcaps/m03-protocols/m03-http-tls-ssh-ntp.pcap \
+  -Y "tls.handshake.extensions_server_name" -T fields -e frame.number -e tls.handshake.extensions_server_name -e tls.handshake.ciphersuite
+```
+
+</details>
 
 ---
 
 ## Tier 2 — Applied Analysis (Independent)
 
-1. **ICMP Destination Unreachable Correlation (`m03-arp-dhcp-dns-icmp.pcap`):**
-   Filter for `icmp.type == 3 && icmp.code == 1`. Identify which router reported the Host Unreachable error, which destination IP failed, and which earlier frame triggered it.
-2. **TLS Cipher Negotiation & Encrypted Payload (`m03-http-tls-ssh-ntp.pcap`):**
-   - Filter for the `ServerHello` (`tls.handshake.type == 2`) to identify the single negotiated cipher suite (`tls.handshake.ciphersuite`).
-   - Filter for encrypted TLS Application Data (`tls.record.content_type == 23`). Which frame carries encrypted payload, and can `tshark` decode the HTTP request inside it without keys?
-3. **SSHv2 Banner Directionality & NTP Stratum (`m03-http-tls-ssh-ntp.pcap`):**
-   - Filter for `ssh` and note which endpoint transmits its `SSH-2.0-OpenSSH_9.6p1` banner first (`port 22 -> 55022` or `55022 -> 22`).
-   - Filter for `ntp` and record `ntp.flags.mode`, `ntp.stratum`, and `ntp.refid` for both NTP frames. Decode the non-zero hex `ntp.refid` into dotted-quad IPv4!
+Answer the questions below by inspecting the packet lists and layer details in the built-in Wireshark viewers (or Wireshark Desktop). Expand a CLI hint only if you want to double-check using `tshark`.
+
+1. **ICMP Destination Unreachable Correlation (Capture 1):**
+   Click **`ICMP Unreachable`** (`icmp.type == 3 && icmp.code == 1`) in **Capture 1** (then clear the filter and look right above it in the packet list):
+   - Which router IP reported the **Host Unreachable** error?
+   - Which earlier frame triggered that error, and what unreachable destination IP was it trying to ping?
+
+2. **TLS Cipher Negotiation & Encrypted Payload (Capture 2):**
+   Click **`TLS (HTTPS)`** (`tls`) in **Capture 2** and compare Frames **`15`**, **`17`** (`Server Hello`), and **`19`** (`Application Data`):
+   - Which frame shows **`Application Data`**? Expand its layers—can you read an HTTP URL or HTML inside it like you could in Frame `4`? Why or why not?
+   - _(Optional Wireshark Desktop / `tshark` check)_ Which single cipher suite did the server choose in Frame **`17`** (`Server Hello`)?
+
+3. **SSHv2 Banner Directionality & NTP Stratum (Capture 2):**
+   - Click **`SSHv2`** (`ssh`) in **Capture 2**: both endpoints send a plaintext `SSH-2.0-OpenSSH_9.6p1` banner. Which side transmits its banner **first** (`port 22 -> 55022` server, or `55022 -> 22` client)?
+   - Click **`NTPv4`** (`ntp`) in **Capture 2** and inspect both frames (`36` and `37`). Which frame is the client request and which is the server response? _(If you open the `.pcap` in Wireshark Desktop or `tshark`, also check `ntp.stratum` and decode the non-zero hex `ntp.refid` into an IPv4 address!)_
 
 <details>
-<summary>Hint 1 (Tier 2 — TLS & SSH Filters)</summary>
+<summary>Hint 1 (Tier 2 — TLS & SSH Inspection / CLI)</summary>
 
-Use `tls.handshake.type == 2` for ServerHello, `tls.record.content_type == 23` for Application Data, and `ssh` with `-e tcp.srcport -e tcp.dstport -e ssh.protocol`.
+In the built-in viewer, filtering `tls` lists Frames `15`, `17`, and `19`; click each row and inspect its **TCP** and **Application Layer** details. In Wireshark Desktop or `tshark`, use `tls.handshake.type == 2` for `ServerHello` (`tls.handshake.ciphersuite`), `tls.record.content_type == 23` for `Application Data`, and `ssh` with `-e tcp.srcport -e tcp.dstport -e ssh.protocol`.
 
 </details>
 
 <details>
 <summary>Hint 2 (Tier 2 — Decoding NTP `refid` Hex)</summary>
 
-Run `tshark -Y "ntp" -T fields -E separator='|' -e frame.number -e ntp.flags.mode -e ntp.stratum -e ntp.refid`, then convert each pair of hex digits in the 4-byte `ntp.refid` value (`0xAA.0xBB.0xCC.0xDD`) to decimal.
+Run `tshark -r public/pcaps/m03-protocols/m03-http-tls-ssh-ntp.pcap -Y "ntp" -T fields -E separator='|' -e frame.number -e ntp.flags.mode -e ntp.stratum -e ntp.refid`, then convert each pair of hex digits in the 4-byte `ntp.refid` value (`0xAA.0xBB.0xCC.0xDD`) to decimal.
 
 </details>
 
 ---
 
 ## Tier 3 — Advanced / Deep-Dive Stretch
+
+Use `tshark` and `tcpdump` on the downloaded `.pcap` files for these terminal deep-dives:
 
 1. **BPF Capture Filter for DHCP + Verification:**
    Write a `tcpdump` BPF filter on `m03-arp-dhcp-dns-icmp.pcap` that isolates all `4` DHCP DORA frames without matching DNS or ARP.

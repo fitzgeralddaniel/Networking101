@@ -1,18 +1,23 @@
 ---
 title: Lab Captures Catalog
-description: Complete index of all 13 deterministic .pcap packet captures across Modules 1–7, with direct downloads, packet counts, byte sizes, SHA-256 checksums, and CLI tips.
+description: Complete index of all 13 deterministic .pcap packet captures across Modules 1–7, with an interactive browser packet previewer, direct downloads, packet counts, byte sizes, SHA-256 checksums, and CLI tips.
 ---
 
 import { Aside } from '@astrojs/starlight/components';
+import WiresharkViewer from '../../../components/widgets/WiresharkViewer.astro';
 
-All **13 deterministic `.pcap` captures** (627 total packets, 74,324 bytes) are pre-built in `public/pcaps/` and served directly from this portal so you can inspect every header, handshake, baseline, and attack trace offline.
+All **13 deterministic `.pcap` captures** (627 total packets, 74,324 bytes) are pre-built in `public/pcaps/` and served directly from this portal. You can preview any capture interactively right here in your browser or download the `.pcap` files to open in **Wireshark Desktop**, `tshark`, or `tcpdump`.
 
 Note that disk `.pcap` byte sizes include the 24-byte libpcap global header plus a 16-byte per-packet record header (`24 + 16 × packets`), whereas `tshark -z io,phs` reports wire frame payload bytes only.
 
+<WiresharkViewer
+  captureId="m01-ethernet-framing-mtu"
+  showCaptureSelector={true}
+  title="Quick Interactive Packet Previewer (All 13 Captures)"
+/>
+
 <Aside type="tip" title="New to Wireshark, tshark, or tcpdump?">
-  Follow the [Setup & Clone-to-Course Walkthrough](/getting-started/setup/) to install `tshark`
-  and `tcpdump`, then keep the [Networking Cheatsheet](/reference/cheatsheet/) open while working
-  through labs.
+  Inspect any capture above right away, or follow the [Setup & Clone-to-Course Walkthrough](/getting-started/setup/) to install **Wireshark Desktop**, `tshark`, and `tcpdump`. Keep the [Networking Cheatsheet](/reference/cheatsheet/) open while working through labs.
 </Aside>
 
 ---
@@ -88,7 +93,7 @@ tcpdump -nr public/pcaps/m06-abnormal/m06-port-scans.pcap 'tcp[tcpflags] & 0x29 
 
 | Capture File                                                                                     | Packets |   Bytes | SHA-256 Prefix | Protocols Covered                                    | Focus                                                                                             |
 | :----------------------------------------------------------------------------------------------- | ------: | ------: | :------------- | :--------------------------------------------------- | :------------------------------------------------------------------------------------------------ |
-| [`m05-vlan-trunk-intervlan.pcap`](/pcaps/m05-routers-switches/m05-vlan-trunk-intervlan.pcap)     |      49 |   4,012 | `36a443a9`     | Ethernet II, 802.1Q, ARP, IPv4, ICMP, TCP, HTTP, SSH | 802.1Q trunk (`VLAN 10/20/99`), intra-VLAN vs. inter-VLAN MAC rewrite + `TTL 64->63`, blocked SSH. |
+| [`m05-vlan-trunk-intervlan.pcap`](/pcaps/m05-routers-switches/m05-vlan-trunk-intervlan.pcap)     |      49 |   4,012 | `36a443a9`     | Ethernet II, 802.1Q, ARP, IPv4, ICMP, TCP, HTTP, SSH | 802.1Q trunk (`VLAN 10/20/99`), intra-VLAN switching vs. inter-VLAN routing MAC rewrite + `TTL 64->63`, blocked SSH. |
 
 ---
 

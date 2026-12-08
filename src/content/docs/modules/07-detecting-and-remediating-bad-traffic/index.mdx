@@ -1,39 +1,41 @@
 ---
 title: 'Module 7: Detecting & Remediating Bad Traffic'
-description: Capstone module bridging tcpdump BPF vs. Wireshark/tshark display filters, multi-threat incident triage, least-privilege nftables/IOS containment, and post-remediation verification.
+description: Capstone module connecting Wireshark display filters vs. tcpdump capture filters, structured incident triage, surgical firewall/switch containment, and post-fix verification.
 sidebar:
   order: 1
 ---
 
 import { Aside, Card, CardGrid } from '@astrojs/starlight/components';
 
-Detection without containment is passive observation; containment without verification is guesswork. In this capstone module, you bring together every skill from Modules 1–6 to triage a **realistic mixed-traffic incident capture (`109` frames)** containing healthy business flows alongside three simultaneous compromises, author **minimal least-privilege containment controls**, and verify clean restoration against a **post-remediation capture (`39` frames)**.
+Spotting a bad packet is only half the job. In real networks, you must separate legitimate coworkers from attackers inside a noisy mixed capture, block _only_ the threats without breaking normal business tools, and then prove with a second capture that the problem is truly gone.
+
+In this capstone module, you bring together everything from Modules 1–6 to investigate a **realistic mixed-traffic incident capture (`109` frames)** containing healthy office traffic alongside three simultaneous compromises, design **surgical least-privilege containment rules**, and audit a **post-remediation verification capture (`39` frames)**.
 
 ## Module Learning Objectives
 
 By the end of this module, you will be able to:
 
-1. **Choose and translate accurately between `tcpdump` BPF capture filters and `tshark`/Wireshark display filters**, explaining why BPF uses byte offsets/masks (`pcap-filter(7)`) while display filters evaluate full protocol dissectors.
-2. **Execute a disciplined multi-stage incident triage workflow** (`io,phs` -> `conv,ip` -> targeted anomaly slices -> timeline correlation) to separate legitimate traffic from threats in a mixed capture.
-3. **Design minimal, least-privilege containment rules** in both **Linux (`nftables` + `iproute2`/ARP)** and **Cisco IOS-style CLI (ACL + DAI)** that neutralize every threat _without_ breaking authorized Admin SSH, HTTP/TLS, DNS, or NTP.
-4. **Prove remediation efficacy quantitatively** by re-running indicator queries on a post-remediation verification capture and confirming zero residual IoCs alongside healthy baseline flows.
+1. **Choose the right filter tool for the job** by explaining why `tcpdump` capture filters (BPF) filter raw bytes before saving to disk while Wireshark/`tshark` display filters slice saved traffic using full protocol decoders.
+2. **Follow a repeatable 4-phase triage workflow** (Protocol Hierarchy -> Conversations -> Anomaly Filters -> Baseline Map) so you never miss hidden threats in a busy capture.
+3. **Design surgical, least-privilege containment** using Linux (`nftables`) or switch/router controls (Cisco IOS ACLs + Dynamic ARP Inspection) that stop every threat _without_ breaking authorized Admin SSH, HTTP/HTTPS, DNS, or NTP.
+4. **Verify remediation with evidence** by confirming zero residual threat indicators and healthy restored traffic in a follow-up capture.
 
 ## Module Map
 
 <CardGrid>
   <Card title="7.1 BPF vs. Display Filters" icon="magnifier">
-    Kernel `cBPF` byte offsets (`pcap-filter(7)`) vs. Wireshark dissectors, side-by-side cheat
-    sheet, and `FilterSandbox`. [Read Lecture 7.1
+    Why capture filters and display filters work differently, a side-by-side cheat sheet, plus an
+    interactive `FilterSandbox` and knowledge check. [Read Lecture 7.1
     →](/modules/07-detecting-and-remediating-bad-traffic/bpf-and-display-filters/)
   </Card>
   <Card title="7.2 Triage, Containment & Verification" icon="approve-check">
-    4-phase triage pipeline, least-privilege `nftables` vs. IOS ACL containment, and post-fix
-    validation. [Read Lecture 7.2
+    The 4-step Spot-Scope-Contain-Verify loop, surgical `nftables` & IOS containment rules, and
+    post-fix audit checks. [Read Lecture 7.2
     →](/modules/07-detecting-and-remediating-bad-traffic/triage-containment-remediation/)
   </Card>
   <Card title="Module 7 Capstone Lab (3 Tiers)" icon="document">
-    Investigate `m07-incident-triage-mixed.pcap`, craft containment rules, and audit
-    `m07-post-remediation-verify.pcap`. [Open Lab 7
+    Investigate `m07-incident-triage-mixed.pcap` and audit `m07-post-remediation-verify.pcap`
+    directly in the built-in Wireshark viewers. [Open Lab 7
     →](/modules/07-detecting-and-remediating-bad-traffic/lab/)
   </Card>
   <Card title="Instructor Guide" icon="open-book">
@@ -43,9 +45,8 @@ By the end of this module, you will be able to:
 </CardGrid>
 
 <Aside type="tip" title="Capstone Mindset: Do No Harm">
-  In production incident response, slapping `deny ip any any` onto a router interface stops the
-  attacker *and* takes down the company. Every containment rule in Module 7 is graded on **surgical
-  precision**: neutralize only the rogue LAN hosts, external scanners, and compromised endpoints you
-  confirm during triage while keeping healthy workstations, DNS/NTP, web services, and authorized
-  Admin SSH (`10.10.99.10`) online.
+  Slapping `deny ip any any` onto a router stops the attacker *and* takes down the entire office.
+  Every containment rule in Module 7 focuses on **surgical precision**: neutralize only the rogue
+  LAN host, external scanner, and compromised endpoint you confirmed during triage while keeping
+  healthy workstations, DNS/NTP, web apps, and authorized Admin SSH (`10.10.99.10`) online.
 </Aside>

@@ -10,9 +10,9 @@ import { Aside } from '@astrojs/starlight/components';
 ## Teaching Notes & Pacing
 
 - **Target Capture:** `public/pcaps/m01-packets/m01-ethernet-framing-mtu.pcap` (`11` frames)
-- **Suggested Pacing:** 60 min lecture (`1.1` Encapsulation & Byte Order 25 min + `1.2` Ethernet II, 802.1Q & MTU 25 min + `KnowledgeCheck` 10 min), 60 min lab (Tier 1–2 in class, Tier 3 debrief).
-- **Live Demo Cues:** Open **`PacketExplorer`** (`initialProtocol="ipv4"` in Lesson 1.1 and `initialProtocol="ethernet_8021q"` in Lesson 1.2) on the projector. Click the `Version/IHL` (`0x45`) and `Flags & Fragment Offset` fields live to show how `DF=1` (`0x4000`), `MF=1` (`0x2000`), and `offset = 185` (`0x00b9`) map to 16-bit big-endian words, then switch to `ethernet_8021q` to show `TPID 0x8100` shifting IPv4 from byte `14` to byte `18`.
-- **Key Pedagogical Objective:** Distinguish **NIC wire framing** (8B Preamble/SFD + L2 + L3 + L4 + Payload + 4B FCS + 12B IFG) from **libpcap capture length (`frame.len`)**, which omits Preamble/SFD and (on standard NICs) strips the 4B FCS. Explain why Frames 1–2 ARP packets in `m01-ethernet-framing-mtu.pcap` show `frame.len = 42` (`14 + 28`) even though IEEE 802.3 physical links pad short frames to `64 B` (`60 B` without FCS).
+- **Suggested Pacing:** 60 min lecture (`1.1` Encapsulation & Envelopes 25 min + `1.2` Ethernet II, MACs, 802.1Q & MTU 25 min + `KnowledgeCheck` 10 min), 60 min lab (Tier 1–2 in the built-in `WiresharkViewer` / Wireshark Desktop; optional CLI & Tier 3 debrief).
+- **Live Demo Cues:** Start with the nested envelopes analogy and `PacketExplorer` (`initialProtocol="ipv4"` in Lesson 1.1 and `initialProtocol="ethernet_8021q"` in Lesson 1.2) on the projector, showing how EtherType/Protocol/Port form a "what's inside?" chain and how `TPID 0x8100` shifts IPv4 by 4 bytes. Optionally open the collapsible RFC box to show raw bit layouts (`0x45`, `0x2000`, `0x00b9`).
+- **Key Pedagogical Objective:** Make sure students see the difference between **Link-local MAC addresses** (rewritten at every router hop) and **end-to-end IP addresses**, and understand why **built-in Wireshark Viewer** lengths (`frame.len`) omit the physical Preamble/SFD and `4 B` FCS trailer (and why synthetic Frames 1–2 ARP show `42 B` before NIC padding to `64 B`).
 
 ---
 
@@ -31,7 +31,7 @@ import { Aside } from '@astrojs/starlight/components';
 
 ### Tier 1 — Core Foundations
 
-1. **Full frame inventory (`11` frames):**
+1. **Full frame inventory (`11` frames — built-in `WiresharkViewer` or `tshark`):**
 
    ```bash
    tshark -r public/pcaps/m01-packets/m01-ethernet-framing-mtu.pcap \
@@ -87,15 +87,15 @@ import { Aside } from '@astrojs/starlight/components';
    - `9|562|548|False|185` → IP payload = `548 - 20 = 528 B`; `ip.frag_offset = 185` because `1480 / 8 = 185`.
    - Total IPv4 payload = `1480 + 528 = 2008 B` (`8 B` ICMP header + `2000 B` ICMP data payload).
 
-3. **IPv6 BPF filter (`tcpdump`) & Hop Limit verification:**
+3. **IPv6 Hop Limit verification (`WiresharkViewer` `ipv6` filter / `tcpdump -v "ip6"`):**
 
    ```bash
    tcpdump -nr public/pcaps/m01-packets/m01-ethernet-framing-mtu.pcap -v "ip6"
    tshark -r public/pcaps/m01-packets/m01-ethernet-framing-mtu.pcap -Y "ipv6" -T fields -E separator='|' -e frame.number -e ipv6.hlim
    ```
 
-   - `tcpdump -v "ip6"` matches **`2`** frames (`hlim 64` on the echo request and `hlim 63` on the echo reply—note that `-q` suppresses `hlim`, so `-v` is required in `tcpdump`).
-   - `tshark` prints `5|64` and `6|63` (`2001:db8:10::11` ↔ `2001:db8:20::20`, Hop Limit decremented by 1 at the router).
+   - Built-in viewer (`ipv6`) shows `2` frames: Frame `5` (`Hop Limit: 64`) and Frame `6` (`Hop Limit: 63`) between `2001:db8:10::11` and `2001:db8:20::20` (decremented by `1` at the router).
+   - `tcpdump -v "ip6"` matches **`2`** frames (`hlim 64` and `hlim 63`—note that `-q` suppresses `hlim`, so `-v` is required in `tcpdump`).
 
 ### Tier 3 — Deep-Dive Stretch
 
@@ -120,6 +120,6 @@ import { Aside } from '@astrojs/starlight/components';
 
 ## Grading Checklist
 
-- [ ] **Tier 1 (50%):** Reports `11` total frames, identifies all `4` outer EtherTypes (`0x0806`, `0x0800`, `0x86dd`, `0x8100`), confirms `2` ARP frames in both tools, and verifies Frame `7` length (`14 + 4 + 51 = 69 B`).
-- [ ] **Tier 2 (35%):** Correctly separates `DF=1` (`3` frames) from `MF=1` (`2` frames), computes `2008 B` original IPv4 payload (`2000 B` ICMP data) with `1480 / 8 = 185` offset, and uses `tcpdump -v "ip6"` (`2` frames, `hlim 64 -> 63`).
+- [ ] **Tier 1 (50%):** Reports `11` total frames, identifies all `4` outer EtherTypes (`0x0806`, `0x0800`, `0x86dd`, `0x8100`), confirms `2` ARP frames (`arp`), and verifies Frame `7` length (`14 + 4 + 51 = 69 B`).
+- [ ] **Tier 2 (35%):** Correctly separates `DF=1` (`3` frames) from `MF=1` (`2` frames), computes `2008 B` original IPv4 payload (`2000 B` ICMP data) with `1480 / 8 = 185` offset, and verifies IPv6 Hop Limit (`64 -> 63`).
 - [ ] **Tier 3 (15%):** Identifies exact `+4 B` 802.1Q shift (`0x45` at byte `18`), distinguishes wire ICMP headers (`Fragment 1`) from TShark reassembly (`Fragment 2`), and explains why stateful `vlan` must precede `icmp` in `tcpdump` BPF.

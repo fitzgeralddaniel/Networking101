@@ -1,136 +1,303 @@
 ---
 title: 'Module 5 Lab: 802.1Q Trunks, Inter-VLAN Routing & ACL Drops'
-description: Three-tier packet analysis lab on m05-vlan-trunk-intervlan.pcap contrasting intra-VLAN switching, inter-VLAN L2 MAC/TTL rewrites, and router ACL enforcement.
+description: Wireshark-first three-tier packet analysis lab inspecting VLAN 10/20/99 trunk traffic, intra-VLAN switching, inter-VLAN MAC/TTL rewrites, and ACL drops.
 sidebar:
   order: 4
 ---
 
 import { Aside, Steps } from '@astrojs/starlight/components';
+import WiresharkViewer from '../../../../components/widgets/WiresharkViewer.astro';
 
 ## Capture & Topology Overview
 
-Download or inspect the Module 5 trunk capture directly from your terminal:
+Inspect the Module 5 trunk capture directly in the built-in Wireshark packet viewer below, or click **Download .pcap** to open it in Wireshark Desktop:
+
+<WiresharkViewer
+  captureId="m05-vlan-trunk-intervlan"
+  title="Module 5 Capture — 802.1Q Trunk (VLANs 10, 20 & 99)"
+  quickFilters={[
+    { label: 'VLAN 10 (Users)', expr: 'vlan.id == 10' },
+    { label: 'VLAN 20 (Servers)', expr: 'vlan.id == 20' },
+    { label: 'VLAN 99 (Admin)', expr: 'vlan.id == 99' },
+    { label: 'TTL = 64 (Pre-Router / Local)', expr: 'ip.ttl == 64' },
+    { label: 'TTL = 63 (Post-Router)', expr: 'ip.ttl == 63' },
+    { label: 'SSH (Port 22)', expr: 'tcp.port == 22' },
+    { label: 'TCP SYN Starts', expr: 'tcp.flags.syn == 1 && tcp.flags.ack == 0' },
+  ]}
+/>
 
 - **Capture file:** [`/pcaps/m05-routers-switches/m05-vlan-trunk-intervlan.pcap`](/pcaps/m05-routers-switches/m05-vlan-trunk-intervlan.pcap) (`49` frames)
 - **Local repo path:** `public/pcaps/m05-routers-switches/m05-vlan-trunk-intervlan.pcap`
-- **Vantage point:** **VLAN-wide switch SPAN (port mirror)** capturing traffic across VLANs `10`, `20`, and `99` (plus the 802.1Q trunk to the inter-VLAN router). Because the SPAN mirrors all three VLANs alongside the router trunk, you observe both intra-VLAN unicast switching (Frames 1–4, which stay local to VLAN 10 per Lecture 5.1 CAM-table filtering) and both trunk legs of every inter-VLAN routed hop.
+- **Vantage point:** **VLAN-wide switch SPAN (port mirror)** capturing traffic across VLANs `10`, `20`, and `99` alongside the 802.1Q trunk to the inter-VLAN router. Because the mirror watches all three VLANs and the router trunk, you see both intra-VLAN switching (Frames `1–4`, which stay inside VLAN 10) and both legs of every inter-VLAN routed hop.
 
-```text
-  [ws1 10.10.10.11]--+
-                     +--[L2 Switch (VLAN-wide SPAN)]====( 802.1Q Trunk )====[Router]
-  [ws2 10.10.10.12]--+     |  |                                              v10: 10.10.10.1
-                           |  +--[srv_web 10.10.20.20 (VLAN 20)]             v20: 10.10.20.1
-                           +-----[admin   10.10.99.10 (VLAN 99)]             v99: 10.10.99.1
-```
+<div
+  class="n101-diagram"
+  role="img"
+  aria-label="Module 5 Lab network topology with VLAN 10 workstations, VLAN 20 web server, VLAN 99 admin host, L2 switch, and inter-VLAN router"
+>
+  <svg viewBox="0 0 820 200" xmlns="http://www.w3.org/2000/svg" font-family="var(--sl-font-mono)">
+    <text
+      x="410"
+      y="22"
+      text-anchor="middle"
+      fill="var(--n101-text)"
+      font-size="13"
+      font-weight="700"
+    >
+      {'Lab 5 Topology: Three VLANs Connected Through Switch & Router'}
+    </text>
+    <rect
+      x="20"
+      y="42"
+      width="210"
+      height="44"
+      rx="5"
+      fill="var(--n101-surface-alt)"
+      stroke="var(--n101-border)"
+    />
+    <text
+      x="125"
+      y="61"
+      text-anchor="middle"
+      fill="var(--n101-text)"
+      font-size="11.5"
+      font-weight="700"
+    >
+      {'ws1 & ws2 (VLAN 10)'}
+    </text>
+    <text x="125" y="77" text-anchor="middle" fill="var(--n101-muted)" font-size="10">
+      {'10.10.10.11 & 10.10.10.12'}
+    </text>
+    <rect
+      x="20"
+      y="96"
+      width="210"
+      height="44"
+      rx="5"
+      fill="var(--n101-surface-alt)"
+      stroke="var(--n101-border)"
+    />
+    <text
+      x="125"
+      y="115"
+      text-anchor="middle"
+      fill="var(--n101-text)"
+      font-size="11.5"
+      font-weight="700"
+    >
+      {'srv_web (VLAN 20)'}
+    </text>
+    <text x="125" y="131" text-anchor="middle" fill="var(--n101-muted)" font-size="10">
+      {'10.10.20.20'}
+    </text>
+    <rect
+      x="20"
+      y="150"
+      width="210"
+      height="40"
+      rx="5"
+      fill="var(--n101-surface-alt)"
+      stroke="var(--n101-border)"
+    />
+    <text
+      x="125"
+      y="168"
+      text-anchor="middle"
+      fill="var(--n101-text)"
+      font-size="11.5"
+      font-weight="700"
+    >
+      {'admin (VLAN 99)'}
+    </text>
+    <text x="125" y="182" text-anchor="middle" fill="var(--n101-muted)" font-size="10">
+      {'10.10.99.10'}
+    </text>
+    <line x1="230" y1="64" x2="310" y2="108" stroke="var(--n101-border)" stroke-width="2" />
+    <line x1="230" y1="118" x2="310" y2="118" stroke="var(--n101-border)" stroke-width="2" />
+    <line x1="230" y1="170" x2="310" y2="128" stroke="var(--n101-border)" stroke-width="2" />
+    <rect
+      x="310"
+      y="80"
+      width="180"
+      height="76"
+      rx="6"
+      fill="var(--n101-accent-low)"
+      stroke="var(--n101-accent)"
+      stroke-width="2"
+    />
+    <text
+      x="400"
+      y="110"
+      text-anchor="middle"
+      fill="var(--n101-accent-high)"
+      font-size="12"
+      font-weight="700"
+    >
+      {'L2 Switch'}
+    </text>
+    <text x="400" y="130" text-anchor="middle" fill="var(--n101-text)" font-size="10">
+      {'SPAN Mirror Capture'}
+    </text>
+    <line x1="490" y1="118" x2="590" y2="118" stroke="var(--n101-ok)" stroke-width="3" />
+    <text
+      x="540"
+      y="108"
+      text-anchor="middle"
+      fill="var(--n101-ok)"
+      font-size="10"
+      font-weight="700"
+    >
+      {'802.1Q Trunk'}
+    </text>
+    <rect
+      x="590"
+      y="72"
+      width="210"
+      height="92"
+      rx="6"
+      fill="var(--n101-surface-alt)"
+      stroke="var(--n101-ok)"
+      stroke-width="1.5"
+    />
+    <text
+      x="695"
+      y="96"
+      text-anchor="middle"
+      fill="var(--n101-ok)"
+      font-size="12"
+      font-weight="700"
+    >
+      {'Inter-VLAN Router'}
+    </text>
+    <text x="695" y="116" text-anchor="middle" fill="var(--n101-text)" font-size="10">
+      {'VLAN 10 GW: 10.10.10.1'}
+    </text>
+    <text x="695" y="134" text-anchor="middle" fill="var(--n101-text)" font-size="10">
+      {'VLAN 20 GW: 10.10.20.1'}
+    </text>
+    <text x="695" y="152" text-anchor="middle" fill="var(--n101-text)" font-size="10">
+      {'VLAN 99 GW: 10.10.99.1'}
+    </text>
+  </svg>
+</div>
 
 <Aside type="tip" title="How to Verify Your Answers">
   This lab is organized into **Tier 1 (Core Foundations)**, **Tier 2 (Applied Analysis)**, and
-  **Tier 3 (Stretch)**. Tier 2 and Tier 3 include progressive hints—attempt each `tshark`/`tcpdump`
-  query yourself before expanding hints. Instructors can review complete verified CLI outputs in the
-  [Module 5 Instructor Guide →](/instructor/m05-guide/).
+  **Tier 3 (Stretch)**. Use the built-in Wireshark viewer above for Tiers 1 and 2, and expand the
+  **CLI equivalent** boxes or Tier 3 hints when you are ready for terminal commands. Instructors can
+  review complete verified solutions in the [Module 5 Instructor Guide →](/instructor/m05-guide/).
 </Aside>
 
 ---
 
 ## Tier 1 — Core Foundations (Guided)
 
-In Tier 1, verify VLAN distribution, intra-VLAN Layer 2 switching, and inter-VLAN routing indicators.
+In Tier 1, verify VLAN distribution, intra-VLAN Layer 2 switching, and inter-VLAN routing indicators using the built-in Wireshark viewer.
 
 <Steps>
 
-1. **Count total frames and per-VLAN frame distribution using `tshark`:**
+1.  **Count total frames and per-VLAN frame distribution:**
 
-   ```bash
-   tshark -r public/pcaps/m05-routers-switches/m05-vlan-trunk-intervlan.pcap | wc -l
-   tshark -r public/pcaps/m05-routers-switches/m05-vlan-trunk-intervlan.pcap -Y "vlan.id == 10" | wc -l
-   tshark -r public/pcaps/m05-routers-switches/m05-vlan-trunk-intervlan.pcap -Y "vlan.id == 20" | wc -l
-   tshark -r public/pcaps/m05-routers-switches/m05-vlan-trunk-intervlan.pcap -Y "vlan.id == 99" | wc -l
-   ```
+    Click **`VLAN 10 (Users)`**, **`VLAN 20 (Servers)`**, and **`VLAN 99 (Admin)`** one by one in the quick filter bar and check the packet counter badge in the top-right corner (`X / 49 shown`). Record the exact counts: **`49` total = `16` VLAN 10 + `22` VLAN 20 + `11` VLAN 99**.
 
-   Record the exact counts (`49` total = `16` VLAN 10 + `22` VLAN 20 + `11` VLAN 99).
+2.  **Inspect the intra-VLAN 10 exchange (Frames `1–4`):**
 
-2. **Verify the equivalent `tcpdump` BPF filters:**
+    Click **Clear** on the filter bar and click through **Frames `1` through `4`**. Expand **Ethernet II**, **802.1Q Virtual LAN Tag**, and **IPv4**:
+    - Confirm that `ws1` (`10.10.10.11`) ARPs directly for `ws2` (`10.10.10.12`) without ever touching the router's MAC (`02:00:10:00:00:01`).
+    - Confirm that in the ping request (Frame `3`) and reply (Frame `4`), **`VLAN ID` stays `10`** and **`TTL` stays `64`**—because local L2 switching never crosses a router!
 
-   ```bash
-   tcpdump -nr public/pcaps/m05-routers-switches/m05-vlan-trunk-intervlan.pcap -q "vlan" | wc -l
-   tcpdump -nr public/pcaps/m05-routers-switches/m05-vlan-trunk-intervlan.pcap -q "vlan 10" | wc -l
-   tcpdump -nr public/pcaps/m05-routers-switches/m05-vlan-trunk-intervlan.pcap -q "vlan 20" | wc -l
-   tcpdump -nr public/pcaps/m05-routers-switches/m05-vlan-trunk-intervlan.pcap -q "vlan 99" | wc -l
-   ```
+3.  **Compare `TTL = 64` vs. `TTL = 63` packet counts:**
 
-   Notice that in `tcpdump` BPF syntax, `vlan 10` checks the 802.1Q VID _and_ shifts subsequent header offsets by 4 bytes for chained protocol checks (`vlan and tcp`).
-
-3. **Inspect the intra-VLAN 10 exchange (Frames 1–4):**
-
-   ```bash
-   tshark -r public/pcaps/m05-routers-switches/m05-vlan-trunk-intervlan.pcap \
-     -Y "frame.number <= 4" \
-     -T fields -E header=y -E separator='|' \
-     -e frame.number -e vlan.id -e eth.src -e eth.dst -e ip.src -e ip.dst -e ip.ttl -e _ws.col.Protocol
-   ```
-
-   Confirm that `ws1` (`10.10.10.11`) ARPs directly for `ws2` (`10.10.10.12`) without touching `02:00:10:00:00:01` (`rtr_v10`), and that `ip.ttl` remains `64` in both the ICMP Echo Request and Echo Reply.
-
-4. **Check TTL counts across all IPv4 packets:**
-
-   ```bash
-   tshark -r public/pcaps/m05-routers-switches/m05-vlan-trunk-intervlan.pcap -Y "ip.ttl == 64" | wc -l
-   tshark -r public/pcaps/m05-routers-switches/m05-vlan-trunk-intervlan.pcap -Y "ip.ttl == 63" | wc -l
-   ```
-
-   Why are there `25` packets at `TTL=64` and only `22` packets at `TTL=63`? (Wait until Tier 2 to explain the difference of `3`!)
+    Click **`TTL = 64 (Pre-Router / Local)`** (`ip.ttl == 64`), then click **`TTL = 63 (Post-Router)`** (`ip.ttl == 63`):
+    - Why are there **`25`** packets at `TTL = 64` and only **`22`** packets at `TTL = 63`? _(Hint: remember those `2` ARP frames don't have an IPv4 TTL at all—and in Tier 2 you will track down why `3` IPv4 packets at `TTL = 64` never appear at `TTL = 63`!)_
 
 </Steps>
+
+<details>
+<summary>Prefer the terminal? Tier 1 CLI equivalents (Optional)</summary>
+
+**Step 1 — VLAN counts (`tshark` and `tcpdump`):**
+
+```bash
+tshark -r public/pcaps/m05-routers-switches/m05-vlan-trunk-intervlan.pcap | wc -l
+tshark -r public/pcaps/m05-routers-switches/m05-vlan-trunk-intervlan.pcap -Y "vlan.id == 10" | wc -l
+tshark -r public/pcaps/m05-routers-switches/m05-vlan-trunk-intervlan.pcap -Y "vlan.id == 20" | wc -l
+tshark -r public/pcaps/m05-routers-switches/m05-vlan-trunk-intervlan.pcap -Y "vlan.id == 99" | wc -l
+
+tcpdump -nr public/pcaps/m05-routers-switches/m05-vlan-trunk-intervlan.pcap -q "vlan" | wc -l
+tcpdump -nr public/pcaps/m05-routers-switches/m05-vlan-trunk-intervlan.pcap -q "vlan 10" | wc -l
+tcpdump -nr public/pcaps/m05-routers-switches/m05-vlan-trunk-intervlan.pcap -q "vlan 20" | wc -l
+tcpdump -nr public/pcaps/m05-routers-switches/m05-vlan-trunk-intervlan.pcap -q "vlan 99" | wc -l
+```
+
+**Step 2 — Intra-VLAN 10 exchange (Frames `1–4`):**
+
+```bash
+tshark -r public/pcaps/m05-routers-switches/m05-vlan-trunk-intervlan.pcap \
+  -Y "frame.number <= 4" \
+  -T fields -E header=y -E separator='|' \
+  -e frame.number -e vlan.id -e eth.src -e eth.dst -e ip.src -e ip.dst -e ip.ttl -e _ws.col.Protocol
+```
+
+**Step 3 — `TTL = 64` vs. `TTL = 63` counts (`25` vs. `22`):**
+
+```bash
+tshark -r public/pcaps/m05-routers-switches/m05-vlan-trunk-intervlan.pcap -Y "ip.ttl == 64" | wc -l
+tshark -r public/pcaps/m05-routers-switches/m05-vlan-trunk-intervlan.pcap -Y "ip.ttl == 63" | wc -l
+```
+
+</details>
 
 ---
 
 ## Tier 2 — Applied Analysis (Independent)
 
-Answer the following diagnostic questions independently using `tshark -Y` and `-T fields`:
+Answer the following diagnostic questions by inspecting packets in the built-in Wireshark viewer (or Wireshark Desktop).
 
 1. **Trace an Inter-VLAN Hop (HTTP Flow `ws1 -> srv_web:80`):**
-   - Inspect Frames 5 and 6 (`TCP SYN` pre-router and post-router). List the exact values of `vlan.id`, `eth.src`, `eth.dst`, `ip.src`, `ip.dst`, and `ip.ttl` for both frames.
-   - Explain why Wireshark displays `[TCP Retransmission]` on Frame 6 even though zero packets were lost.
+   Clear the filter and click **Frame `5`** followed by **Frame `6`**. Expand **Ethernet II**, **802.1Q Virtual LAN Tag**, and **IPv4** on both:
+   - List the exact values of `VLAN ID`, `Source MAC`, `Destination MAC`, `Source IP`, `Destination IP`, and `TTL` for both frames.
+   - Explain why Wireshark displays **`[TCP Retransmission]`** on Frame `6` even though zero packets were lost.
 
 <details>
-  <summary>Hint 1 — Fields to extract for Frames 5 and 6</summary>
+  <summary>Hint 1 — Inspecting Frames 5 and 6 (GUI & CLI)</summary>
 
-Run `tshark -r public/pcaps/m05-routers-switches/m05-vlan-trunk-intervlan.pcap -Y "frame.number == 5 || frame.number == 6" -T fields -e frame.number -e vlan.id -e eth.src -e eth.dst -e ip.src -e ip.dst -e ip.ttl -e tcp.srcport -e tcp.dstport`.
+In the built-in viewer, click Frame `5` and Frame `6` and compare **Ethernet II**, **802.1Q Virtual LAN Tag**, and **IPv4**. In CLI: `tshark -r public/pcaps/m05-routers-switches/m05-vlan-trunk-intervlan.pcap -Y "frame.number == 5 || frame.number == 6" -T fields -e frame.number -e vlan.id -e eth.src -e eth.dst -e ip.src -e ip.dst -e ip.ttl -e tcp.srcport -e tcp.dstport`.
 
 </details>
 
 <details>
   <summary>Hint 2 — Interpreting the VLAN 10 to VLAN 20 transition</summary>
 
-Compare `vlan.id`, `eth.src`, `eth.dst`, and `ip.ttl` on the first frame of stream `0` (`vlan.id == 10`) against the second frame (`vlan.id == 20`), then check whether `ip.src`, `ip.dst`, and TCP ports/sequence numbers changed across the router hop.
+Compare `vlan.id`, `eth.src`, `eth.dst`, and `ip.ttl` on Frame `5` (`vlan.id == 10`) against Frame `6` (`vlan.id == 20`), then check whether `ip.src`, `ip.dst`, and TCP ports/sequence numbers changed across the router hop.
 
 </details>
 
-2. **Reconcile the `TTL=64` vs `TTL=63` Discrepancy:**
+2. **Reconcile the `TTL = 64` vs. `TTL = 63` Discrepancy:**
    - Earlier you observed `25` frames with `ip.ttl == 64` and `22` frames with `ip.ttl == 63`.
-   - Identify **all 3 packets** that appear at `TTL=64` without a corresponding `TTL=63` routed copy, and classify why each of the 3 was never decremented.
+   - Identify **all 3 packets** that appear at `TTL = 64` without a corresponding `TTL = 63` routed copy, and explain why each of the 3 was never decremented.
 
 <details>
   <summary>Hint 1 — Subtract intra-VLAN IPv4 packets first</summary>
 
-Filter for `vlan.id == 10 && icmp` to inspect intra-VLAN Layer 2 behavior (packets switched directly inside VLAN 10 never cross the router). Then inspect `ip.ttl == 64 && tcp` to locate any TCP conversation that has an odd packet count or terminates without crossing VLANs.
+Click **`VLAN 10 (Users)`** (`vlan.id == 10`) and check Frames `3–4` (packets switched directly inside VLAN 10 never cross the router). Then scroll to the very bottom of the `VLAN 10` list (Frame `49`) or click **`TCP SYN Starts`**.
 
 </details>
 
 <details>
   <summary>Hint 2 — Inspect unanswered TCP SYN segments across VLANs</summary>
 
-Filter for `tcp.flags.syn == 1 && tcp.flags.ack == 0` with `-T fields -e frame.number -e vlan.id -e eth.dst -e ip.src -e ip.dst -e tcp.dstport` to locate any initial `SYN` that has no matching `SYN, ACK` or `RST` reply, and verify whether it ever appears on the destination VLAN.
+Click **`TCP SYN Starts`** (`tcp.flags.syn == 1 && tcp.flags.ack == 0`) to see every new TCP attempt—spot the single `SYN` at the end (`Frame 49`) that has no `TTL = 63` routed copy and no `SYN, ACK` reply! (CLI: `tshark -r public/pcaps/m05-routers-switches/m05-vlan-trunk-intervlan.pcap -Y "tcp.flags.syn == 1 && tcp.flags.ack == 0" -T fields -e frame.number -e vlan.id -e eth.dst -e ip.src -e ip.dst -e tcp.dstport`.)
 
 </details>
 
 3. **Distinguish Authorized vs. Blocked SSH Traffic:**
-   - Filter for all SSH/port-22 traffic (`tcp.port == 22`) in the capture. How many distinct TCP conversations target port `22`, which VLANs succeed, and which attempt fails?
+   - Click **`SSH (Port 22)`** (`tcp.port == 22`) in the built-in viewer. How many distinct TCP conversations target port `22`, which VLAN succeeds, and which attempt fails?
 
 <details>
   <summary>Hint — Group port-22 flows by source VLAN and handshake completion</summary>
 
-Filter for `tcp.port == 22` and print `-e frame.number -e vlan.id -e ip.src -e ip.dst -e tcp.flags.syn -e tcp.flags.ack -e _ws.col.Info`. Group the flows by `(vlan.id, ip.src, ip.dst)` and compare which conversation completes a 3-way handshake and banner exchange versus which stops after a single `SYN`.
+While filtered on `tcp.port == 22`, look at the `Source -> Destination` pairs and `Info` column: compare Frames `27–48` (`10.10.99.10 <-> 10.10.20.20`, full handshake + `SSH-2.0-OpenSSH_9.6p1` banners + clean close) against Frame `49` (`10.10.10.11 -> 10.10.99.10`, single `SYN` with no reply).
 
 </details>
 
@@ -138,10 +305,12 @@ Filter for `tcp.port == 22` and print `-e frame.number -e vlan.id -e ip.src -e i
 
 ## Tier 3 — Deep-Dive Stretch
 
+Use `tshark`, `tcpdump`, and the packet evidence for these engineering stretch tasks:
+
 1. **ACL Root-Cause & Rule-Order Audit:**
    Suppose an engineer intended to block `ws1` (`10.10.10.11`) from reaching `admin` (`10.10.99.10`) on TCP port `22`, while still allowing `ws1 -> srv_web:80` and `admin -> srv_web:22`.
-   - Using the wire evidence from Frame 49 (it arrived on `vlan.id == 10` addressed to `eth.dst == 02:00:10:00:00:01` and never reappeared on `vlan.id == 99`), write a **minimal Cisco IOS extended ACL** (`VLAN10_IN`) and an equivalent **Linux `nftables` `forward` chain** that produce this exact drop behavior without breaking VLAN 99 admin SSH or VLAN 10 HTTP.
-   - Show an example of a **rule-shadowing bug** (misordered rules) that would silently allow Frame 49 through onto VLAN 99.
+   - Using the wire evidence from Frame `49` (it arrived on `vlan.id == 10` addressed to `eth.dst == 02:00:10:00:00:01` and never reappeared on `vlan.id == 99`), write a **minimal Cisco IOS extended ACL** (`VLAN10_IN`) and an equivalent **Linux `nftables` `forward` chain** that produce this exact drop behavior without breaking VLAN 99 admin SSH or VLAN 10 HTTP.
+   - Show an example of a **rule-shadowing bug** (misordered rules) that would silently allow Frame `49` through onto VLAN 99.
 
 <details>
   <summary>Hint — ACL ordering and interface binding</summary>
@@ -156,7 +325,7 @@ Place the `deny tcp 10.10.10.0/24 -> 10.10.99.0/24 port 22` rule _before_ any br
 <details>
   <summary>Hint — Compare cBPF bytecode and inspect raw Ethernet bytes</summary>
 
-Run `tcpdump -d "tcp port 22"` versus `tcpdump -d "vlan and tcp port 22"` to compare the compiled cBPF byte offsets, and inspect the first 18 bytes of Frame 27 with `tshark -r public/pcaps/m05-routers-switches/m05-vlan-trunk-intervlan.pcap -Y "frame.number == 27" -x` to see which EtherType sits at byte offset 12.
+Run `tcpdump -d "tcp port 22"` versus `tcpdump -d "vlan and tcp port 22"` to compare the compiled cBPF byte offsets, and inspect the first 18 bytes of Frame `27` with `tshark -r public/pcaps/m05-routers-switches/m05-vlan-trunk-intervlan.pcap -Y "frame.number == 27" -x` to see which EtherType sits at byte offset 12.
 
 </details>
 

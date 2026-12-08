@@ -1,0 +1,334 @@
+---
+interface Props {
+  title?: string;
+}
+
+const { title = 'Life of a Web Request (Step-by-Step)' } = Astro.props;
+---
+
+<section class="n101-widget n101-wrs" data-widget="web-request-stepper" aria-label={title}>
+  <header class="n101-wrs-head">
+    <div>
+      <h3>{title}</h3>
+      <p class="n101-wrs-sub">
+        Click through the 6 backstage steps that happen every time you type{' '}
+        <code class="n101-mono">https://shop.example.com</code> into your browser.
+      </p>
+    </div>
+    <div class="n101-wrs-controls">
+      <button type="button" class="n101-btn" data-wrs-prev>
+        Prev
+      </button>
+      <button type="button" class="n101-btn n101-btn-primary" data-wrs-next>
+        Next
+      </button>
+      <button type="button" class="n101-btn" data-wrs-reset>
+        Reset
+      </button>
+    </div>
+  </header>
+
+  <div
+    class="n101-wrs-pills"
+    role="tablist"
+    aria-label="Request lifecycle steps"
+    data-wrs-pills
+  ></div>
+
+  <div class="n101-wrs-stage">
+    <div class="n101-wrs-actors">
+      <div class="n101-wrs-node" data-wrs-node="laptop">
+        <strong>Your Laptop</strong>
+        <span class="n101-mono" data-wrs-laptop-ip>
+          No IP yet
+        </span>
+      </div>
+      <div class="n101-wrs-node" data-wrs-node="router">
+        <strong>Wi-Fi Router</strong>
+        <span class="n101-mono">10.10.10.1</span>
+      </div>
+      <div class="n101-wrs-node" data-wrs-node="dns">
+        <strong>DNS Server</strong>
+        <span class="n101-mono">10.10.20.53</span>
+      </div>
+      <div class="n101-wrs-node" data-wrs-node="web">
+        <strong>Web Server</strong>
+        <span class="n101-mono">shop.example.com</span>
+      </div>
+    </div>
+
+    <div class="n101-wrs-packet-banner" aria-live="polite">
+      <span class="n101-badge n101-mono" data-wrs-proto>
+        Step 1
+      </span>
+      <strong data-wrs-direction>Laptop ↔ Wi-Fi Router</strong>
+    </div>
+
+    <div class="n101-wrs-cards">
+      <div class="n101-wrs-card">
+        <h4>What is happening</h4>
+        <p data-wrs-what></p>
+      </div>
+      <div class="n101-wrs-card n101-wrs-card-warn">
+        <h4>What breaks if this step fails?</h4>
+        <p data-wrs-fail></p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<script>
+  interface WebStep {
+    shortLabel: string;
+    proto: string;
+    activeNodes: string[];
+    laptopIp: string;
+    direction: string;
+    what: string;
+    ifFails: string;
+  }
+
+  const STEPS: WebStep[] = [
+    {
+      shortLabel: '1. DHCP',
+      proto: 'DHCP (UDP 67/68)',
+      activeNodes: ['laptop', 'router'],
+      laptopIp: 'Receiving 10.10.10.11',
+      direction: 'Your Laptop ↔ Wi-Fi Router (DHCP)',
+      what: 'When you join Wi-Fi, your laptop does not have an IP address yet. It broadcasts a DHCP Discover ("Hey, I am new here!") and the router leases it an IP address (10.10.10.11), a default gateway (10.10.10.1), and a DNS server address.',
+      ifFails:
+        'Your device says "Connected, no internet" or gives itself a fallback 169.254.x.x address and cannot reach anything.',
+    },
+    {
+      shortLabel: '2. ARP',
+      proto: 'ARP (Local LAN)',
+      activeNodes: ['laptop', 'router'],
+      laptopIp: '10.10.10.11',
+      direction: 'Your Laptop ↔ Wi-Fi Router',
+      what: 'Your laptop knows the router’s IP (10.10.10.1), but Ethernet switches need the router’s hardware MAC address to deliver the frame. ARP shouts to the local network: "Who has 10.10.10.1?" and the router replies with its MAC.',
+      ifFails:
+        'Traffic never leaves your room/subnet. Also, if a rogue device fakes this reply (ARP spoofing), traffic is hijacked.',
+    },
+    {
+      shortLabel: '3. DNS',
+      proto: 'DNS (UDP 53)',
+      activeNodes: ['laptop', 'dns'],
+      laptopIp: '10.10.10.11',
+      direction: 'Your Laptop ↔ DNS Server',
+      what: 'Humans remember "shop.example.com", while routers need a numerical IP address. Your laptop asks the DNS server to translate the domain name into 93.184.216.34.',
+      ifFails:
+        'You can still ping raw IP addresses, but websites fail with "Server IP address could not be found" or NXDOMAIN.',
+    },
+    {
+      shortLabel: '4. TCP',
+      proto: 'TCP 3-Way Handshake',
+      activeNodes: ['laptop', 'web'],
+      laptopIp: '10.10.10.11',
+      direction: 'Your Laptop ↔ Web Server (Port 443)',
+      what: 'Before sending a webpage, your laptop and the web server do a quick 3-step handshake (SYN → SYN-ACK → ACK) to make sure both sides are ready and can deliver data reliably in order.',
+      ifFails:
+        'A firewall dropping packets causes a timeout; a closed port sends back a TCP Reset (RST) and "Connection refused".',
+    },
+    {
+      shortLabel: '5. TLS',
+      proto: 'TLS Encryption',
+      activeNodes: ['laptop', 'web'],
+      laptopIp: '10.10.10.11',
+      direction: 'Your Laptop ↔ Web Server (Padlock Setup)',
+      what: 'Because you typed https://, your browser checks the web server’s digital certificate (proving it really is shop.example.com) and agrees on secret encryption keys.',
+      ifFails:
+        'Your browser blocks the page with a big certificate/privacy warning—for example if your system clock is wrong or someone tries to intercept HTTPS.',
+    },
+    {
+      shortLabel: '6. HTTP',
+      proto: 'HTTPS / HTTP Request',
+      activeNodes: ['laptop', 'web'],
+      laptopIp: '10.10.10.11',
+      direction: 'Your Laptop → Web Server → Webpage Loads!',
+      what: 'Inside that encrypted tunnel, your browser sends "GET /" and the server streams back the HTML, images, and styles that paint the page on your screen.',
+      ifFails:
+        'You see HTTP status errors like 404 Not Found (missing page) or 500 Internal Server Error (the web app crashed).',
+    },
+  ];
+
+  document.querySelectorAll<HTMLElement>('[data-widget="web-request-stepper"]').forEach((root) => {
+    const pillsEl = root.querySelector<HTMLElement>('[data-wrs-pills]');
+    const prevBtn = root.querySelector<HTMLButtonElement>('[data-wrs-prev]');
+    const nextBtn = root.querySelector<HTMLButtonElement>('[data-wrs-next]');
+    const resetBtn = root.querySelector<HTMLButtonElement>('[data-wrs-reset]');
+    const protoEl = root.querySelector<HTMLElement>('[data-wrs-proto]');
+    const dirEl = root.querySelector<HTMLElement>('[data-wrs-direction]');
+    const whatEl = root.querySelector<HTMLElement>('[data-wrs-what]');
+    const failEl = root.querySelector<HTMLElement>('[data-wrs-fail]');
+    const laptopIpEl = root.querySelector<HTMLElement>('[data-wrs-laptop-ip]');
+    const nodeEls = Array.from(root.querySelectorAll<HTMLElement>('[data-wrs-node]'));
+
+    let idx = 0;
+
+    const render = () => {
+      const step = STEPS[idx];
+      if (pillsEl) {
+        const pills = STEPS.map((s, sIdx) => {
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = 'n101-btn n101-wrs-pill';
+          btn.setAttribute('role', 'tab');
+          btn.setAttribute('aria-selected', String(sIdx === idx));
+          btn.textContent = s.shortLabel;
+          btn.addEventListener('click', () => {
+            idx = sIdx;
+            render();
+          });
+          return btn;
+        });
+        pillsEl.replaceChildren(...pills);
+      }
+
+      nodeEls.forEach((n) => {
+        const id = n.dataset.wrsNode ?? '';
+        n.classList.toggle('is-active', step.activeNodes.includes(id));
+      });
+
+      if (laptopIpEl) laptopIpEl.textContent = step.laptopIp;
+      if (protoEl) protoEl.textContent = step.proto;
+      if (dirEl) dirEl.textContent = step.direction;
+      if (whatEl) whatEl.textContent = step.what;
+      if (failEl) failEl.textContent = step.ifFails;
+      if (prevBtn) prevBtn.disabled = idx === 0;
+      if (nextBtn) nextBtn.disabled = idx === STEPS.length - 1;
+    };
+
+    prevBtn?.addEventListener('click', () => {
+      if (idx > 0) {
+        idx -= 1;
+        render();
+      }
+    });
+    nextBtn?.addEventListener('click', () => {
+      if (idx < STEPS.length - 1) {
+        idx += 1;
+        render();
+      }
+    });
+    resetBtn?.addEventListener('click', () => {
+      idx = 0;
+      render();
+    });
+
+    render();
+  });
+</script>
+
+<style>
+  .n101-wrs-head {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: 0.75rem;
+    margin-bottom: 0.75rem;
+  }
+
+  .n101-wrs-sub {
+    margin: 0.2rem 0 0;
+    font-size: 0.9rem;
+    color: var(--n101-muted);
+  }
+
+  .n101-wrs-controls {
+    display: flex;
+    gap: 0.4rem;
+  }
+
+  .n101-wrs-pills {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.4rem;
+    margin-bottom: 0.85rem;
+  }
+
+  :global(.n101-wrs-pill) {
+    font-size: 0.82rem;
+    padding: 0.3rem 0.65rem;
+  }
+
+  .n101-wrs-stage {
+    border: 1px solid var(--n101-border);
+    border-radius: 0.5rem;
+    padding: 0.9rem;
+    background: var(--n101-surface-alt);
+  }
+
+  .n101-wrs-actors {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+    gap: 0.6rem;
+    margin-bottom: 0.85rem;
+  }
+
+  .n101-wrs-node {
+    display: flex;
+    flex-direction: column;
+    gap: 0.2rem;
+    padding: 0.55rem 0.7rem;
+    border-radius: 0.45rem;
+    border: 1px solid var(--n101-border);
+    background: var(--n101-surface);
+    font-size: 0.85rem;
+    opacity: 0.6;
+    transition:
+      opacity 0.15s,
+      border-color 0.15s;
+  }
+
+  .n101-wrs-node.is-active {
+    opacity: 1;
+    border-color: var(--n101-accent);
+    background: var(--n101-accent-low);
+  }
+
+  .n101-wrs-node span {
+    font-size: 0.75rem;
+    color: var(--n101-muted);
+  }
+
+  .n101-wrs-packet-banner {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.6rem;
+    margin-bottom: 0.8rem;
+    padding: 0.45rem 0.7rem;
+    border-radius: 0.4rem;
+    background: var(--n101-surface);
+    border: 1px solid var(--n101-border);
+    font-size: 0.9rem;
+  }
+
+  .n101-wrs-cards {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+    gap: 0.75rem;
+  }
+
+  .n101-wrs-card {
+    padding: 0.75rem 0.9rem;
+    border-radius: 0.45rem;
+    background: var(--n101-surface);
+    border: 1px solid var(--n101-border);
+  }
+
+  .n101-wrs-card-warn {
+    border-left: 3px solid var(--n101-warn);
+  }
+
+  .n101-wrs-card h4 {
+    margin: 0 0 0.35rem;
+    font-size: 0.9rem;
+  }
+
+  .n101-wrs-card p {
+    margin: 0;
+    font-size: 0.88rem;
+  }
+</style>
