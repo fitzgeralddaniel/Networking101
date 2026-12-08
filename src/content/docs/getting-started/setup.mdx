@@ -1,28 +1,58 @@
 ---
 title: Setup & Clone-to-Course Walkthrough
-description: Install prerequisites, run the local course site, open pre-generated PCAP labs, and verify your toolchain on Linux/WSL2, macOS, or Windows.
+description: Install prerequisites, run the local course site, open pre-generated PCAP labs, troubleshoot common issues, and shut down cleanly on Linux/WSL2, macOS, or Windows.
 ---
 
 import { Aside, Steps, Tabs, TabItem } from '@astrojs/starlight/components';
 
-Welcome to **Networking101**. Everything in this repository works offline once installed: the interactive Starlight course site builds locally, and all **13 deterministic `.pcap` lab files** are pre-generated in `public/pcaps/` so students can inspect them immediately.
+Welcome to **Networking101**. Everything in this repository works offline once installed: the interactive course website runs locally in your browser, every lab includes a **built-in Wireshark-style viewer**, and all **13 `.pcap` lab files** are pre-built in `public/pcaps/` so you can also open them in Wireshark Desktop.
 
-Choose the track that fits your role:
+Choose the track that fits you:
 
-- **Student Track:** Run the web course locally and inspect `.pcap` captures with Wireshark, `tshark`, or `tcpdump`.
-- **Instructor / Developer Track:** Set up the Python virtual environment to regenerate deterministic `.pcap` files with Scapy and execute all verification suites.
+- **Student Track:** Run the web course locally and explore packets right in your browser (or open `.pcap` files in Wireshark Desktop / `tshark`).
+- **Instructor / Developer Track:** Set up the Python virtual environment if you want to regenerate lab `.pcap` files or run the automated test suite.
+
+---
+
+## New to WSL? Start Here
+
+If you are on Windows, the easiest way to run networking tools (`tshark`, `tcpdump`, Node.js) without breaking your Windows setup is **WSL2 (Windows Subsystem for Linux)**. Think of WSL2 as a lightweight Ubuntu Linux terminal built right into Windows:
+
+- **Why we use it:** Real-world networking tools like `tshark` and `tcpdump` behave most consistently in Linux.
+- **How your browser connects:** Even though you run `npm run dev` inside your Ubuntu (WSL) terminal, Windows automatically forwards `http://localhost:4321`, so you open the course normally in Chrome, Edge, or Firefox on Windows.
+- **Where your files live:** Your Linux home folder (`~`, e.g., `/home/yourname`) is fast and separate from `C:\Users\...`. Clone `Networking101` inside `~` (not on `/mnt/c/...`) for fast performance.
+
+### Four Terminal Commands to Know
+
+| Command / Shortcut | What It Does                                                          | Example                            |
+| :----------------- | :-------------------------------------------------------------------- | :--------------------------------- |
+| `pwd`              | **Print Working Directory** — shows which folder you are currently in | `pwd` → `/home/alex/Networking101` |
+| `ls`               | **List** files and folders in your current location                   | `ls`                               |
+| `cd <folder>`      | **Change Directory** — move into a folder (or `cd ~` to go home)      | `cd ~/Networking101`               |
+| `Ctrl+C`           | **Stop** the currently running command (such as the web server)       | Press `Ctrl` + `C`                 |
 
 ---
 
 ## 1. Install System Prerequisites
 
 <Tabs>
+  <TabItem label="Windows (WSL2 Recommended)">
+    1. Open **PowerShell** on Windows (right-click Start → Terminal / PowerShell) and install Ubuntu if you don't already have WSL:
+
+       ```powershell
+       wsl --install -d Ubuntu
+       ```
+
+       *(Restart your PC if Windows asks you to, then open the **Ubuntu** app from the Start menu and create a Linux username/password when prompted.)*
+
+    2. Inside your **Ubuntu (WSL)** terminal, follow the **Ubuntu / Debian / WSL2** tab next to this one—or run our automated `./scripts/setup.sh` helper right after cloning!
+
+  </TabItem>
   <TabItem label="Ubuntu / Debian / WSL2">
-    Ensure you have **Node.js `>= 22.12.0`** (even-numbered LTS), **Python 3** with `venv`, and **`tshark` + `tcpdump`**.
+    Ensure you have **Node.js `>= 22.12.0`**, **Python 3** with `venv`, and **`tshark` + `tcpdump`**.
 
     ```bash
-    # 1. Install tshark and tcpdump (DEBIAN_FRONTEND=noninteractive skips the dumpcap prompt;
-    #    offline .pcap analysis does not require non-root live-capture privileges).
+    # 1. Install tshark and tcpdump (DEBIAN_FRONTEND=noninteractive skips the capture prompt)
     sudo apt-get update
     DEBIAN_FRONTEND=noninteractive sudo apt-get install -y tshark tcpdump python3-venv
 
@@ -31,45 +61,41 @@ Choose the track that fits your role:
     sudo apt-get install -y nodejs
     ```
 
+    <Aside type="tip" title="Automated Setup Option">
+      After cloning the repository in Step 2 below, you can run `./scripts/setup.sh` (or `./scripts/setup.sh --install-node` to also install Node 22) instead of running every command by hand.
+    </Aside>
+
   </TabItem>
   <TabItem label="macOS (Homebrew)">
     ```bash
     # 1. Install Node.js 22 LTS, Python 3, and Wireshark/tshark CLI
     brew install node@22 python wireshark
 
-    # 2. Add node@22 to PATH if prompted by Homebrew, or use nvm
+    # 2. Verify versions (add node@22 to PATH if prompted by Homebrew, or use nvm)
     node -v
     tshark --version
     tcpdump --version
     ```
-    To also use the Wireshark desktop GUI on macOS: `brew install --cask wireshark`.
-
-  </TabItem>
-  <TabItem label="Windows (WSL2 Recommended)">
-    We strongly recommend running CLI labs (`tshark`, `tcpdump`, Python `scapy`) inside **WSL2 (Ubuntu)** while viewing the Wireshark GUI or browser on Windows:
-
-    ```powershell
-    # In PowerShell (Admin) if WSL2 is not yet installed:
-    wsl --install -d Ubuntu
-    ```
-
-    Then follow the **Ubuntu / Debian / WSL2** tab inside your WSL terminal. Running `npm run dev` inside WSL2 automatically forwards `http://localhost:4321` to your Windows browser. If you prefer native Windows for the web portal only, install **Node.js 22 LTS** and **Wireshark** from their official installers.
+    To also use the Wireshark desktop app on macOS: `brew install --cask wireshark`.
 
   </TabItem>
 </Tabs>
 
 ---
 
-## 2. Student Track (Course Portal & Packet Labs)
+## 2. Student Track (Clone & Start the Course Portal)
 
 <Steps>
 
-1. **Clone the repository and enter it:**
+1. **Clone the repository and enter the folder:**
 
    ```bash
+   cd ~
    git clone <your-repo-url> Networking101
    cd Networking101
    ```
+
+   _(If you are on Ubuntu/WSL2 and want the automated script to finish installing tools, packages, and running the smoke check, you can run `./scripts/setup.sh` or `./scripts/setup.sh --install-node` here.)_
 
 2. **Install JavaScript dependencies and start the course portal:**
 
@@ -80,9 +106,20 @@ Choose the track that fits your role:
 
    Open `http://localhost:4321` in your browser.
 
-3. **Inspect the lab captures:**
+   <Aside
+     type="note"
+     title="Seeing 'New major version of npm available' or vulnerability warnings?"
+   >
+     When `npm install` finishes, you will often see two harmless terminal notices: - **`npm notice
+     New major version of npm available!`** — You can safely ignore this. Your installed `npm` works
+     fine for this course and does **not** need to be upgraded. - **`N vulnerabilities ... Run npm
+     audit fix`** — Common for static-site dev tooling running locally on your machine. **Do not**
+     run `npm audit fix --force`, because `--force` can install breaking package updates.
+   </Aside>
 
-   All `.pcap` files live under `public/pcaps/` (and are downloadable directly from `/labs/` in the web UI). You can open them in the Wireshark GUI or inspect them in your terminal:
+3. **Explore the lab packet captures:**
+
+   Every module lab includes a **built-in Wireshark-style viewer** right on the webpage—no extra software required! You can also click the **Download `.pcap` for Wireshark Desktop** button in any lab or on the [Lab Captures Catalog](/labs/) to open files in the full Wireshark app, or inspect them in your terminal:
 
    ```bash
    tshark -r public/pcaps/m01-packets/m01-ethernet-framing-mtu.pcap -c 5
@@ -92,9 +129,85 @@ Choose the track that fits your role:
 
 ---
 
-## 3. Instructor & Developer Track (Regenerate PCAPs & Run Tests)
+## 3. Verify Your Setup (Smoke Check)
 
-Ubuntu 24.04+/26.04+ enforces PEP 668 (`EXTERNALLY-MANAGED`), so install Python lab dependencies inside a project-local `.venv`:
+Make sure you are inside the `Networking101` folder (check with `pwd`), then run:
+
+```bash
+node -v
+tshark --version | head -n 1
+tcpdump --version | head -n 1
+tshark -r public/pcaps/m01-packets/m01-ethernet-framing-mtu.pcap -c 5
+```
+
+You should see your Node version (`v22.x` or newer), `tshark` and `tcpdump` versions, and 5 packet summary lines printed from Module 1's capture.
+
+<Aside type="tip" title="Smoke Check Didn't Work? Quick Fixes">
+  - **`The file "public/pcaps/..." doesn't exist`:** You are probably in the wrong folder (like `~` instead of `~/Networking101`). Run `pwd` to see where you are, then run `cd ~/Networking101` (or `cd` to wherever you cloned the repo) and try again.
+  - **`tshark: command not found` or `tcpdump: command not found`:** Those packages aren't installed yet. Run `./scripts/setup.sh` (on Ubuntu/WSL2) or re-run Step 1.
+  - **`node: command not found` or Node error:** Check `node -v`. Astro requires **Node.js `>= 22.12.0`**. If you use `nvm`, run `nvm use 22`.
+</Aside>
+
+---
+
+## 4. Stopping & Shutting Down When You're Done
+
+When you finish studying for the day, shut everything down cleanly in this order:
+
+<Steps>
+
+1. **Stop the local course website:**
+   Click inside the terminal window running `npm run dev` and press **`Ctrl+C`**. You should see your command prompt return.
+
+2. **Close your WSL / terminal session:**
+   Type `exit` and press **Enter** to close the Linux shell.
+
+3. **_(Optional on Windows)_ Shut down WSL completely to free RAM:**
+   Open Windows **PowerShell** and run:
+
+   ```powershell
+   wsl --shutdown
+   ```
+
+4. **Starting back up next session:**
+   Open **Ubuntu (WSL)** again, move into the project folder, and start the server:
+
+   ```bash
+   cd ~/Networking101
+   npm run dev
+   ```
+
+   Then reopen `http://localhost:4321` in your browser.
+
+</Steps>
+
+---
+
+## 5. CLI Primer: First Steps with `tshark` and `tcpdump`
+
+Every lab leads with the **Wireshark GUI / browser viewer**, and also includes optional terminal commands for learners who want CLI practice. Here is the core command vocabulary used in the terminal sections:
+
+| Command / Flag                       | Tool      | Purpose                                                                                                                               |
+| :----------------------------------- | :-------- | :------------------------------------------------------------------------------------------------------------------------------------ |
+| `tshark -r <file.pcap>`              | `tshark`  | Read packets offline from a `.pcap` file                                                                                              |
+| `-Y "<display_filter>"`              | `tshark`  | Filter dissected fields (e.g., `-Y "ip.addr == 10.10.10.11 && tcp.flags.reset == 1"`)                                                 |
+| `-T fields -E header=y -e <field>`   | `tshark`  | Print specific columns instead of the default summary line (add `-E separator='\|'` for pipe-delimited output)                        |
+| `-x`                                 | `tshark`  | Print raw hexadecimal and ASCII byte offsets for each matching frame                                                                  |
+| `-q -z <tap>`                        | `tshark`  | Suppress per-packet lines (`-q`) and print summary tables (`io,phs`, `endpoints,ip`, `conv,tcp`, `follow,tcp,ascii,0`)                |
+| `tcpdump -nr <file.pcap> -v "<bpf>"` | `tcpdump` | Read offline without DNS lookups (`-n`), verbose decode (`-v`), using a **BPF** capture filter (`"host 10.10.10.11 and tcp port 80"`) |
+
+<Aside type="note" title="Display Filters (tshark -Y) vs. Capture Filters (tcpdump)">
+  **`tshark -Y`** (and the Wireshark filter bar) inspects decoded protocol fields (`arp`,
+  `dns.qry.name`, `http.request`). **`tcpdump`** uses classic capture filters (`host`, `net`, `udp
+  port 53`) that inspect raw packet headers before saving. See the [Filter Cheat
+  Sheet](/reference/cheatsheet/) for side-by-side examples.
+</Aside>
+
+---
+
+## 6. Instructor & Developer Track (Regenerate PCAPs & Run Tests)
+
+Ubuntu 24.04+/26.04+ uses PEP 668 (`EXTERNALLY-MANAGED`), so install Python lab dependencies inside a project-local `.venv`:
 
 <Steps>
 
@@ -128,47 +241,11 @@ Ubuntu 24.04+/26.04+ enforces PEP 668 (`EXTERNALLY-MANAGED`), so install Python 
 
 ---
 
-## 4. Verify Your Setup (Smoke Check)
-
-Run these commands from the repository root to verify your local environment is ready:
-
-```bash
-node -v
-tshark --version | head -n 1
-tcpdump --version | head -n 1
-tshark -r public/pcaps/m01-packets/m01-ethernet-framing-mtu.pcap -c 5
-```
-
----
-
-## 5. CLI Primer: First Steps with `tshark` and `tcpdump`
-
-Every lab in this course pairs **`tshark`** (Wireshark's CLI dissector) with **`tcpdump`** (using classic Berkeley Packet Filters, **BPF**). Here is the minimal command vocabulary you will use from Module 1 onward:
-
-| Command / Flag                       | Tool      | Purpose                                                                                                                       |
-| :----------------------------------- | :-------- | :---------------------------------------------------------------------------------------------------------------------------- |
-| `tshark -r <file.pcap>`              | `tshark`  | Read packets offline from a `.pcap` file                                                                                      |
-| `-Y "<display_filter>"`              | `tshark`  | Filter dissected L2–L7 fields (e.g., `-Y "ip.addr == 10.10.10.11 && tcp.flags.reset == 1"`)                                   |
-| `-T fields -E header=y -e <field>`   | `tshark`  | Print specific columns instead of the default summary line (add `-E separator='\|'` for pipe-delimited output)                |
-| `-x`                                 | `tshark`  | Print raw hexadecimal and ASCII byte offsets for each matching frame                                                          |
-| `-q -z <tap>`                        | `tshark`  | Suppress per-packet lines (`-q`) and print summary tables (`io,phs`, `endpoints,ip`, `conv,tcp`, `follow,tcp,ascii,0`)        |
-| `tcpdump -nr <file.pcap> -v "<bpf>"` | `tcpdump` | Read offline without DNS lookups (`-n`), verbose decode (`-v`), using a **BPF** filter (`"host 10.10.10.11 and tcp port 80"`) |
-
-<Aside type="note" title="Display Filters (tshark -Y) vs. BPF Filters (tcpdump)">
-  **`tshark -Y`** runs full protocol dissectors across L2–L7 (including headers quoted inside ICMP
-  errors) and uses field-comparison syntax (`==`, `&&`, `||`). **`tcpdump` BPF** compiles stateless
-  bytecode checks against fixed outer-header offsets (`host`, `net`, `udp port 53`, `tcp[tcpflags] &
-  tcp-rst != 0`)—it does not inspect L7 payloads or recurse into ICMP error bodies. See the [Filter
-  Cheat Sheet](/reference/cheatsheet/) for side-by-side equivalents.
-</Aside>
-
----
-
-## 6. Troubleshooting
+## 7. More Troubleshooting
 
 <Aside type="caution" title="Common Setup Pitfalls">
 - **PEP 668 (`externally-managed-environment`):** Never pass `--break-system-packages` to `pip`. Use `.venv/bin/pip install -r requirements.txt`.
-- **`wireshark-common` debconf prompt:** If `apt-get install tshark` pauses asking whether non-superusers should capture packets, choose **No** (or pass `DEBIAN_FRONTEND=noninteractive`). Offline `.pcap` lab files do not require live capture privileges.
+- **`wireshark-common` prompt:** If `apt-get install tshark` pauses asking whether non-superusers should capture packets, choose **No** (or pass `DEBIAN_FRONTEND=noninteractive`). Offline `.pcap` lab files do not require live capture privileges.
 - **Astro Node version error:** Astro 6 requires **Node.js `>= 22.12.0`**. Check `node -v` and run `nvm use 22` (matching `.nvmrc`) if an older Node version is active.
 - **WSL2 localhost unreachable:** Ensure `npm run dev` is running in WSL2 and visit `http://localhost:4321` (if needed, run `npm run dev -- --host`).
 </Aside>
