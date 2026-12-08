@@ -4,6 +4,8 @@ import { dirname, join, resolve } from 'node:path';
 const ROOT = resolve(import.meta.dirname, '..');
 const DIST = join(ROOT, 'dist');
 const MANIFEST_PATH = join(ROOT, 'public', 'pcaps', 'manifest.json');
+const rawBase = process.env.SITE_BASE || '/';
+const basePrefix = rawBase === '/' ? '' : `/${rawBase.replace(/^\/+|\/+$/g, '')}`;
 
 function walkFiles(dir, results = []) {
   for (const entry of readdirSync(dir)) {
@@ -33,7 +35,7 @@ if (!existsSync(DIST)) {
   errors.push(`Missing build output directory: ${DIST}`);
 } else {
   const htmlFiles = walkFiles(DIST).filter((f) => f.endsWith('.html'));
-  const attrRe = /(?:href|src)=["']([^"']+)["']/g;
+  const attrRe = /(?:href|src|data-preview-url|data-pcap-url)=["']([^"']+)["']/g;
   const brokenTableRe = /<p[^>]*>[^<]*\|[^<]*---[^<]*\|/;
   const svgBlockRe = /<svg\b[\s\S]*?<\/svg>/g;
   const pInsideSvgRe = /<p[\s>]/i;
@@ -74,7 +76,18 @@ if (!existsSync(DIST)) {
 
       let targetPath;
       if (cleanRef.startsWith('/')) {
-        targetPath = join(DIST, cleanRef);
+        if (basePrefix) {
+          if (cleanRef !== basePrefix && !cleanRef.startsWith(`${basePrefix}/`)) {
+            errors.push(
+              `Unprefixed root-relative reference '${rawRef}' (expected '${basePrefix}/...') in ${htmlPath.replace(DIST, 'dist')}`,
+            );
+            continue;
+          }
+          const stripped = cleanRef.slice(basePrefix.length) || '/';
+          targetPath = join(DIST, stripped);
+        } else {
+          targetPath = join(DIST, cleanRef);
+        }
       } else {
         targetPath = resolve(dirname(htmlPath), cleanRef);
       }
@@ -99,8 +112,9 @@ if (existsSync(MANIFEST_PATH)) {
     } else if (statSync(builtPcap).size !== cap.bytes) {
       errors.push(`Size mismatch on built PCAP dist/pcaps/${cap.path}`);
     }
-    if (labsHtml && !labsHtml.includes(`/pcaps/${cap.path}`)) {
-      errors.push(`PCAP '/pcaps/${cap.path}' is not linked in dist/labs/index.html`);
+    const expectedHref = `${basePrefix}/pcaps/${cap.path}`;
+    if (labsHtml && !labsHtml.includes(expectedHref)) {
+      errors.push(`PCAP '${expectedHref}' is not linked in dist/labs/index.html`);
     }
   }
 } else {

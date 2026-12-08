@@ -5,6 +5,8 @@
 
 A beginner-friendly, hands-on **Networking Fundamentals Course** built with **Astro + Starlight**, interactive browser widgets (including a built-in Wireshark-style packet viewer), dedicated **Instructor Guides**, and deterministic **Python (`scapy` + `tshark`)** `.pcap` labs.
 
+> **Browse Online vs. Run Locally:** Read the interactive course and built-in Wireshark packet labs directly on **GitHub Pages** at https://fitzgeralddaniel.github.io/Networking101/, or clone the repo and run `npm install && npm run dev` to view everything locally at `http://localhost:4321/` and inspect `.pcap` files offline with `tshark`/`tcpdump`.
+
 > **Strictly Web-Native:** No PowerPoint (`.pptx`) files are used anywhere in this repository. All lectures, SVG diagrams, three-tier labs, interactive widgets, and instructor walkthroughs live in the Starlight web portal.
 
 ---

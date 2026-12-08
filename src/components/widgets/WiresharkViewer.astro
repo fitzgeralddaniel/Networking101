@@ -33,13 +33,18 @@ type CaptureMeta = {
 const allCaptures = Object.values(labIndexJson.captures as Record<string, CaptureMeta>);
 const initialMeta =
   (labIndexJson.captures as Record<string, CaptureMeta>)[captureId] ?? allCaptures[0];
+
+const basePrefix = import.meta.env.BASE_URL.replace(/\/+$/, '');
+const withBase = (p: string) =>
+  p.startsWith('/') && basePrefix && !p.startsWith(`${basePrefix}/`) ? `${basePrefix}${p}` : p;
 ---
 
 <section
   class="n101-widget n101-ws"
   data-widget="wireshark-viewer"
+  data-base-url={basePrefix}
   data-capture-id={initialMeta.id}
-  data-preview-url={initialMeta.previewUrl}
+  data-preview-url={withBase(initialMeta.previewUrl)}
   aria-label={title}
 >
   <header class="n101-ws-head">
@@ -54,7 +59,7 @@ const initialMeta =
         {initialMeta.packetCount} packets
       </span>
       <a
-        href={initialMeta.url}
+        href={withBase(initialMeta.url)}
         download={initialMeta.filename}
         class="n101-btn n101-btn-primary n101-ws-download"
         data-ws-download
@@ -72,8 +77,8 @@ const initialMeta =
           {allCaptures.map((c) => (
             <option
               value={c.id}
-              data-preview-url={c.previewUrl}
-              data-pcap-url={c.url}
+              data-preview-url={withBase(c.previewUrl)}
+              data-pcap-url={withBase(c.url)}
               data-filename={c.filename}
               data-desc={c.description}
               selected={c.id === initialMeta.id}
@@ -184,6 +189,9 @@ const initialMeta =
     const plainEl = root.querySelector<HTMLElement>('[data-ws-plain-english]');
     const layersEl = root.querySelector<HTMLElement>('[data-ws-layers]');
     const presetButtons = Array.from(root.querySelectorAll<HTMLButtonElement>('[data-ws-preset]'));
+    const basePrefix = (root.dataset.baseUrl ?? '').replace(/\/+$/, '');
+    const withBase = (p: string) =>
+      p.startsWith('/') && basePrefix && !p.startsWith(`${basePrefix}/`) ? `${basePrefix}${p}` : p;
 
     let packets: ViewerPacket[] = [];
     let selectedFrame: number | null = null;
@@ -335,7 +343,7 @@ const initialMeta =
         selectedFrame = packets[0]?.frame ?? null;
         if (descEl) descEl.textContent = payload.description;
         if (downloadEl) {
-          downloadEl.setAttribute('href', payload.url);
+          downloadEl.setAttribute('href', withBase(payload.url));
           downloadEl.setAttribute('download', payload.filename);
         }
         renderTable();

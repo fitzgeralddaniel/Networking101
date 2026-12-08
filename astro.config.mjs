@@ -2,9 +2,76 @@
 import { defineConfig } from 'astro/config';
 import starlight from '@astrojs/starlight';
 
+const siteUrl = process.env.SITE_URL || 'https://fitzgeralddaniel.github.io';
+const rawBase = process.env.SITE_BASE || '/';
+const normalizedBase = rawBase === '/' ? '/' : `/${rawBase.replace(/^\/+|\/+$/g, '')}`;
+const basePrefix = normalizedBase === '/' ? '' : normalizedBase;
+
+/**
+ * @typedef {{ name?: string; value?: unknown }} MdxAttribute
+ * @typedef {{
+ *   type?: string;
+ *   tagName?: string;
+ *   name?: string;
+ *   properties?: Record<string, unknown>;
+ *   attributes?: MdxAttribute[];
+ *   children?: HastNode[];
+ * }} HastNode
+ */
+
+/**
+ * Creates a rehype plugin that prepends the configured base subpath to root-relative
+ * Markdown/MDX links and image sources when building for subpath hosting (e.g. GitHub Pages).
+ * @param {string} prefix Normalized base prefix without trailing slash (e.g. '/Networking101').
+ */
+function rehypePrefixBase(prefix) {
+  /** @param {string} val */
+  const rewrite = (val) => {
+    if (!val.startsWith('/') || val.startsWith('//')) return val;
+    if (val === prefix || val.startsWith(`${prefix}/`)) return val;
+    return `${prefix}${val}`;
+  };
+
+  /** @param {HastNode} node */
+  const visit = (node) => {
+    if (node.type === 'element' && node.properties) {
+      if (node.tagName === 'a' && typeof node.properties.href === 'string') {
+        node.properties.href = rewrite(node.properties.href);
+      } else if (node.tagName === 'img' && typeof node.properties.src === 'string') {
+        node.properties.src = rewrite(node.properties.src);
+      }
+    } else if (
+      (node.type === 'mdxJsxFlowElement' || node.type === 'mdxJsxTextElement') &&
+      Array.isArray(node.attributes)
+    ) {
+      const attrName = node.name === 'a' ? 'href' : node.name === 'img' ? 'src' : null;
+      if (attrName) {
+        for (const attr of node.attributes) {
+          if (attr.name === attrName && typeof attr.value === 'string') {
+            attr.value = rewrite(attr.value);
+          }
+        }
+      }
+    }
+    if (Array.isArray(node.children)) {
+      for (const child of node.children) visit(child);
+    }
+  };
+
+  return function prefixBasePlugin() {
+    /** @param {HastNode} tree */
+    return (tree) => {
+      visit(tree);
+    };
+  };
+}
+
 export default defineConfig({
+  site: siteUrl,
+  base: normalizedBase,
   markdown: {
     gfm: true,
+    rehypePlugins: basePrefix ? [rehypePrefixBase(basePrefix)] : [],
   },
   integrations: [
     starlight({
