@@ -15,7 +15,7 @@ import { Aside } from '@astrojs/starlight/components';
   3. `m06-icmp-syn-floods.pcap` (`80` frames)
   4. `m06-dns-tunneling-beaconing.pcap` (`118` frames)
 - **Suggested Pacing:** 75 min lecture (`6.1` + `6.2` + `FilterSandbox` live demos + `KnowledgeCheck`), 75 min lab.
-- **Core Teaching Theme:** Show students how **protocol specifications** (`RFC 9293`, `RFC 826`, `RFC 792`, `RFC 4987`, `RFC 7617`) directly explain every anomaly signature—and why filter blind spots (like ICMP embedded headers or `tcp.flags.reset` vs `tcp.flags.rst`) matter in real IR.
+- **Core Teaching Theme:** Show students how **normal traffic patterns** (completed handshakes, predictable DNS lookups, consistent ARP bindings, irregular human cadence) make anomalies jump off the screen in Wireshark—while keeping deep RFC details in the optional reference box. Highlight both the built-in browser `WiresharkViewer` quick filters and why CLI filter nuances (such as ICMP embedded headers or `tcp.flags.reset` vs `tcp.flags.rst`) matter in real IR.
 
 ## Anticipated Student Questions (Tough Q&A)
 
@@ -29,6 +29,8 @@ import { Aside } from '@astrojs/starlight/components';
 ---
 
 ## Tier 1 — Core Foundations (Answer Key)
+
+_Note on Browser Viewer vs. CLI:_ Students completing Tier 1 in the embedded `WiresharkViewer` use GUI quick filters (where `dns.qry.type == 16` shows both queries and responses, `16` packets = `8` query/response pairs, and `arp.duplicate-address-detected` highlights Frame 9), while students opening the optional CLI `<details>` verify exact `tshark` / `tcpdump` counts below.
 
 1. **`m06-port-scans.pcap` (`57` frames):**
    - `tcp.flags.syn == 1 && tcp.flags.ack == 0` -> **`12`** (`tcp[tcpflags] == tcp-syn` -> `12`)
@@ -55,7 +57,7 @@ import { Aside } from '@astrojs/starlight/components';
    - `tcp.flags.syn == 1 && tcp.flags.ack == 1` -> **`1`** (only baseline `ws1` gets a `SYN, ACK`)
 
 4. **`m06-dns-tunneling-beaconing.pcap` (`118` frames):**
-   - `dns.qry.type == 16 && dns.flags.response == 0` -> **`8`** TXT tunnel queries
+   - `dns.qry.type == 16` in the browser viewer -> **`16`** packets (`8` TXT tunnel queries + `8` TXT responses; CLI `dns.qry.type == 16 && dns.flags.response == 0` -> **`8`** TXT tunnel queries)
    - `http.request.method == "GET" && http.request.uri contains "/beacon"` -> **`8`** periodic C2 requests
 
 ---
@@ -115,8 +117,8 @@ import { Aside } from '@astrojs/starlight/components';
 ## Grading Checklist
 
 - **Tier 1 (Foundations — 50%):**
-  - Exact scan sweep counts (`12` SYN, `6` FIN, `6` Xmas, `6` ICMP Type 3 Code 3) verified in both `tshark` and `tcpdump` BPF.
-  - ARP conflict rows (`10.10.10.1 -> 02:00:10:00:00:01` vs. `02:00:66:00:00:66`), flood asymmetry (`31` ICMP Echo, `10` oversized `>1000 B`, `41` SYNs vs. `1` SYN+ACK), and beacon/TXT counts (`8` TXT queries, `8` `/beacon` GETs).
+  - Exact scan sweep counts (`12` SYN, `6` FIN, `6` Xmas, `6` ICMP Type 3 Code 3) verified in the browser `WiresharkViewer` / Wireshark Desktop (and optionally `tshark` / `tcpdump` BPF).
+  - ARP conflict rows (`10.10.10.1 -> 02:00:10:00:00:01` vs. `02:00:66:00:00:66`), flood asymmetry (`31` ICMP Echo, `10` oversized `>1000 B`, `41` SYNs vs. `1` SYN+ACK), and beacon/TXT counts (`8` TXT queries / `16` query+response frames, `8` `/beacon` GETs).
 - **Tier 2 (Applied Analysis — 35%):**
   - Open ports (`22, 80, 443`) correlated across `SYN, ACK` and silent FIN/Xmas behavior (`RFC 9293 §3.10.7.1`/`§3.10.7.2`).
   - Two-stage ARP proof (`eth.dst == 02:00:66:00:00:66` on Frames 11–13) + decoded `user:pass` (`m06-arp-spoofing.pcap`), flood source separation (`203.0.113.45` vs. `198.51.100.10–49`), and all three channels in `m06-dns-tunneling-beaconing.pcap` (`admin:SuperSecret123`, `*.tunnel.example.net` `8 TXT` + `4 A`, exact `5.000000 s` `/beacon`).

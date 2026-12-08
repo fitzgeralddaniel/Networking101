@@ -1,6 +1,6 @@
 ---
 title: '7.2 Incident Triage, Least-Privilege Containment & Verification'
-description: Structured four-phase PCAP triage methodology, least-privilege Linux nftables and Cisco IOS containment rules, L2 DAI/port-security, and post-remediation verification.
+description: Four-step incident response workflow (Spot, Scope, Contain, Verify), surgical Linux nftables and Cisco IOS containment without breaking healthy traffic, and verification audits.
 sidebar:
   order: 3
 ---
@@ -11,57 +11,76 @@ import KnowledgeCheck from '../../../../components/KnowledgeCheck.astro';
 export const m07Questions = [
   {
     prompt:
-      'You need to capture only TCP Xmas scan packets (FIN+PSH+URG = 0x29) live on an interface using tcpdump. Which command uses valid capture-filter (BPF) syntax?',
+      'When you open an unfamiliar 500-packet incident capture in Wireshark, why should you start with Protocol Hierarchy and Conversations summaries before jumping straight into searching for specific IPs?',
     options: [
-      'tcpdump -i eth0 "tcp.flags == 0x029"',
-      'tcpdump -i eth0 "tcp[tcpflags] == 0x29"',
-      'tcpdump -i eth0 "tcp.flags.fin == 1 && tcp.flags.push == 1 && tcp.flags.urg == 1"',
-      'tcpdump -i eth0 "flags 0x29"',
+      'Because Wireshark refuses to run display filters until you open the Statistics menu.',
+      'Starting macro-to-micro reveals unexpected protocols, top talkers, and suspicious short-lived scan bursts or steady beacons—preventing tunnel vision where you miss a second attacker.',
+      'Because Protocol Hierarchy automatically deletes malicious packets.',
+      'Because Conversations strips out all IPv4 headers.',
     ],
     correctIndex: 1,
     explanation:
-      'tcpdump uses libpcap BPF capture syntax (pcap-filter(7)), where byte-level TCP flag matching uses tcp[tcpflags] == 0x29. Dot-separated names like tcp.flags == 0x029 are Wireshark/tshark display-filter syntax.',
+      'Jumping straight to one IP often misses concurrent threats (for example, spotting a loud port scan while missing a quiet DNS tunnel). A top-down funnel surfaces every anomaly class quickly and maps out healthy traffic you must keep online.',
   },
   {
     prompt:
-      'During live capture on an 802.1Q trunk port, why does `tcpdump -nr trunk.pcap "tcp port 22"` return 0 packets even though port-22 SSH frames are present?',
+      'In an illustrative VLAN 30 incident, workstation eng3 (10.30.30.44) is beaconing to a C2 server, while ops_admin (10.30.50.10) legitimately manages app_srv (10.30.40.20) over SSH port 22. Which containment choice violates least privilege?',
     options: [
-      'TCP port 22 is encrypted so BPF skips it.',
-      'Standard BPF offsets assume an untagged Ethernet header (EtherType 0x0800 at byte 12); the 4-byte 0x8100 VLAN tag shifts IPv4/TCP 4 bytes right unless you prepend "vlan and ...".',
-      'tcpdump drops SSH packets unless -A is passed.',
-      'Port 22 requires udp port 22 on 802.1Q trunks.',
+      'Blocking traffic between eng3 (10.30.30.44) and the C2 IP and moving eng3 to a quarantine VLAN.',
+      'Blocking TCP port 22 globally across every VLAN so no one can scan or use SSH.',
+      'Dropping all traffic from an external scanner IP at the perimeter firewall.',
+      'Shutting down the rogue ARP-spoofing host’s switch port and enabling Dynamic ARP Inspection on VLAN 30.',
     ],
     correctIndex: 1,
     explanation:
-      'In cBPF, `vlan` checks for TPID 0x8100/0x88a8 and advances subsequent header offset calculations by 4 bytes so `tcp port 22` inspects the real TCP port fields.',
+      'Blocking TCP/22 everywhere takes down legitimate Ops SSH management along with the attacker. Least-privilege containment targets only the confirmed rogue hosts, external scanners, and compromised endpoints while keeping healthy business traffic flowing.',
   },
   {
     prompt:
-      'In an illustrative VLAN 30 incident, eng3 (10.30.30.44) is beaconing to 198.51.100.99:8080 and exfiltrating via *.c2.example.org, while ops_admin (10.30.50.10) legitimately SSHs to app_srv (10.30.40.20:22). Which containment action violates least privilege?',
+      'An engineer adds a Linux nftables rule at the bottom of the forward chain to drop traffic to an attacker’s C2 IP, below `ct state established,related accept`, yet the malware keeps talking to the C2 server. Why?',
     options: [
-      'Dropping bidirectional traffic between 10.30.30.44 and 198.51.100.99 and isolating eng3’s switch port.',
-      'Blocking TCP port 22 globally across all VLANs to stop port scanning.',
-      'Dropping all traffic from external scanner 203.0.113.99/32 at the perimeter.',
-      'Shutting down or quarantining rogue host 10.30.30.88 (MAC 02:00:88:00:00:88) and enabling DAI on VLAN 30.',
+      'nftables cannot drop outbound IPv4 packets.',
+      'Because the C2 connection was already open, packets match the `established,related` allow rule higher up and never reach the drop rule below—explicit IoC drops must go ABOVE `established,related` (and active states purged).',
+      'The C2 server automatically bypasses firewalls by using TCP port 8080.',
+      'Linux only reads firewall rules after a full server reboot.',
     ],
     correctIndex: 1,
     explanation:
-      'Blocking TCP/22 globally breaks legitimate Ops SSH (10.30.50.10 -> 10.30.40.20:22). Least-privilege containment blocks specific attacker/compromised endpoints (203.0.113.99, 10.30.30.88, 198.51.100.99, and quarantine of eng3) while preserving healthy business flows.',
+      'Firewalls evaluate rules top-to-bottom (first match wins). Putting explicit IoC drops above `ct state established,related accept`—and purging active entries with `conntrack -D`—cuts off already-open C2 flows immediately.',
   },
   {
     prompt:
-      'After applying containment rules and restoring VLAN 30, which result in a post-remediation verification capture confirms BOTH threat eradication and service continuity?',
+      'After isolating compromised hosts and fixing ARP spoofing on VLAN 30, you take a fresh verification capture. What proves BOTH that the threats are gone AND that the business still works?',
     options: [
-      'Zero frames of any kind appear in the verification capture.',
-      'Zero matches for 10.30.30.88, 203.0.113.99, 198.51.100.99, MAC 02:00:88:00:00:88, or *.c2.example.org, while clean ARP (10.30.30.1 -> 02:00:30:00:00:01), DNS, HTTP, TLS, NTP, and Ops SSH succeed.',
-      'Only ARP frames appear.',
-      'TCP RST counts equal TCP SYN counts.',
+      'The capture file is completely empty (0 packets).',
+      'Zero packets match any attacker IP, rogue MAC, or exfiltration domain, while clean gateway ARP, DNS, HTTP/TLS, NTP, and Admin SSH all complete normally.',
+      'Only ARP packets appear in the trace.',
+      'Every TCP flow ends with a TCP Reset.',
     ],
     correctIndex: 1,
     explanation:
-      'Verification requires proving both negatives (zero residual IoCs from the incident) and positives (clean Gratuitous ARP restoration plus successful baseline DNS, HTTP, TLS, NTP, and Ops SSH).',
+      'Good verification checks both sides of the coin: negative checks prove all known bad indicators are at 0, and positive checks prove real users and admins can still do their jobs.',
   },
 ];
+
+## The Big Picture: Spot, Scope, Contain, Verify
+
+Imagine a fire alarm goes off on the third floor of an office building. You wouldn't lock every door in the whole city or cut the power to the hospital next door. Instead, responders follow a calm, repeatable loop:
+
+1. **Spot:** Confirm what's abnormal compared to normal daily activity.
+2. **Scope:** Figure out which exact rooms, people, and doors are involved—and which hallways must stay open for normal workers.
+3. **Contain:** Block _only_ the dangerous doors and isolate _only_ the compromised rooms (**least privilege**).
+4. **Verify:** Walk the floor again afterward to confirm the danger is gone _and_ normal operations are back up.
+
+Packet incident response works the exact same way.
+
+## Why It Matters ("So What?")
+
+- **Rushing containment causes self-inflicted outages:** Blocking an entire service like `TCP/22` (SSH) or `UDP/53` (DNS) stops an attacker _and_ locks out administrators or breaks every workstation in the building.
+- **Mixed captures hide multiple problems at once:** Real incidents often have loud background scans happening at the exact same time as a quiet ARP hijack or data leak. A structured funnel prevents tunnel vision.
+- **Firewalls care deeply about rule order:** Putting a block rule in the wrong spot—or forgetting to trust a switch uplink when turning on ARP protection—can either leave malware connected or knock healthy users offline.
+
+---
 
 ## 1. The Four-Phase Packet Triage Workflow
 
@@ -182,46 +201,46 @@ export const m07Questions = [
   </svg>
 </div>
 
-Facing an unfamiliar incident PCAP with `grep`-style guessing misses half the story. Follow a deterministic funnel from macro statistics down to single-frame proof:
+Instead of guessing randomly at filters, work from the big picture down to individual packets:
 
-1. **Phase 1 — Protocol Hierarchy (`-z io,phs`):** Spot unexpected protocols (`ICMP` floods, `TXT`-heavy `DNS`, `HTTP` on non-standard ports like `8080`, `ARP` spikes).
-2. **Phase 2 — Conversations & Endpoints (`-z conv,ip` / `-z endpoints,eth`):** Rank talkers by packet count, byte asymmetry, and duration. Scanners show bursts of sub-second 2–3 packet flows (`SYN -> RST, ACK`); beacons show long total duration with tiny byte counts (`~1.4 KB` over `10 s`).
-3. **Phase 3 — Targeted Anomaly Slices (`tshark -Y`):**
-   - L2 MITM: `arp.duplicate-address-detected || arp.duplicate-address-frame`, then verify victim `eth.dst`.
-   - Recon / Scans: `tcp.flags == 0x029`, `tcp.flags == 0x001`, `tcp.flags.syn == 1 && tcp.flags.ack == 0`, `tcp.flags.reset == 1`.
-   - Covert / C2: `dns.qry.type == 16`, `http.authorization`, `http.request.method == "GET"`.
-4. **Phase 4 — Timeline & Impact Correlation:** Map every **Indicator of Compromise (IoC)** to **(a) compromised internal assets**, **(b) external attacker infrastructure**, and **(c) legitimate business flows** that must remain online.
+1. **Phase 1 — Protocol Breakdown (Wireshark _Statistics → Protocol Hierarchy_ or `tshark -z io,phs`):** Look for surprises in the mix—unexpected `ICMP` spikes, lots of `DNS` `TXT` packets, or `HTTP` running on strange ports like `8080`.
+2. **Phase 2 — Top Talkers & Conversations (Wireshark _Statistics → Conversations_ or `tshark -z conv,ip`):** Sort by packet count and duration. Port scanners show short, rapid-fire 2–3 packet bursts; malware beacons show long total durations with tiny recurring payloads.
+3. **Phase 3 — Targeted Anomaly Filters:** Slice each threat family directly:
+   - **L2 Spoofing:** `arp.duplicate-address-detected || arp.duplicate-address-frame`, then check victim `eth.dst`.
+   - **Port Scans:** `tcp.flags == 0x029` (Xmas), `tcp.flags == 0x001` (FIN), `tcp.flags.syn == 1 && tcp.flags.ack == 0`, `tcp.flags.reset == 1`.
+   - **Covert Channels & Leaks:** `dns.qry.type == 16`, `http.authorization`, `http.request.method == "GET"`.
+4. **Phase 4 — Map the Evidence:** Write down three clear lists before touching any firewall: **(a) compromised internal machines**, **(b) external attacker IPs/domains**, and **(c) healthy business flows** you must keep alive.
 
 ---
 
-## 2. Choke-Point & Least-Privilege Containment Design
+## 2. Surgical, Least-Privilege Containment
 
-Effective remediation matches each threat to the **correct enforcement layer** without collateral damage. Below is an **illustrative VLAN 30/40/50 incident** (`eng1` `10.30.30.11`, `eng2` `10.30.30.12`, gateway `10.30.30.1`, `app_srv` `10.30.40.20`, `dns_ntp` `10.30.40.53`, `ops_admin` `10.30.50.10`) showing how the methodology applies before you analyze Lab 7's `10.10.x.0/24` incident yourself:
+Good containment enforces the block **as close to the threat as possible** without disturbing normal traffic. Below is an **illustrative VLAN 30/40/50 example** (`eng1` `10.30.30.11`, `eng2` `10.30.30.12`, gateway `10.30.30.1`, `app_srv` `10.30.40.20`, `dns_ntp` `10.30.40.53`, `ops_admin` `10.30.50.10`) so you can see the pattern before solving Lab 7's `10.10.x.0/24` incident:
 
-| Threat Vector                                                       | Root Mechanism                                                        | Best Enforcement Layer                                                         | Least-Privilege Control                                                                                                                                                                                             |
-| :------------------------------------------------------------------ | :-------------------------------------------------------------------- | :----------------------------------------------------------------------------- | :------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| **Rogue internal ARP spoofer** (`10.30.30.88`, `02:00:88:00:00:88`) | Unauthenticated L2 ARP replies + internal SYN scan                    | **Access Switch (L2) + VLAN 30/40 Boundary**                                   | Shutdown/quarantine rogue switch port, enable **DHCP Snooping + Dynamic ARP Inspection (DAI)** on VLAN 30, send authoritative Gratuitous ARP for `10.30.30.1`.                                                      |
-| **External scanner** (`203.0.113.99`)                               | Xmas (`0x029`) + SYN scan from outside                                | **Perimeter Router / Edge Firewall (L3)**                                      | Drop `203.0.113.99/32` at WAN ingress (`deny ip host 203.0.113.99 any`) before packets reach `app_srv`.                                                                                                             |
-| **Compromised workstation `eng3`** (`10.30.30.44`)                  | DNS `TXT` exfil (`*.c2.example.org`) + HTTP C2 (`198.51.100.99:8080`) | **Egress Firewall + Internal DNS Resolver + Host Incident Response (Host IR)** | Block bidirectional traffic with `198.51.100.99/32`, sinkhole via **Response Policy Zone (RPZ)** for `c2.example.org` on DNS (`10.30.40.53`), and isolate `10.30.30.44` to a remediation VLAN for forensic imaging. |
+| Threat Vector                                                       | What Happened                                                         | Best Enforcement Layer                       | Surgical Least-Privilege Fix                                                                                                                                   |
+| :------------------------------------------------------------------ | :-------------------------------------------------------------------- | :------------------------------------------- | :------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Rogue internal ARP spoofer** (`10.30.30.88`, `02:00:88:00:00:88`) | Fake ARP replies + internal SYN scan                                  | **Access Switch (L2) + VLAN boundary**       | Shut down the rogue switch port, turn on **DHCP Snooping + Dynamic ARP Inspection (DAI)** on VLAN 30, and send a clean Gratuitous ARP for `10.30.30.1`.        |
+| **External scanner** (`203.0.113.99`)                               | Xmas (`0x029`) + SYN scan from outside                                | **Perimeter Router / Edge Firewall (L3)**    | Drop `203.0.113.99/32` at WAN ingress before probes ever reach `app_srv`.                                                                                      |
+| **Compromised workstation `eng3`** (`10.30.30.44`)                  | DNS `TXT` exfil (`*.c2.example.org`) + HTTP C2 (`198.51.100.99:8080`) | **Egress Firewall + Internal DNS + Host IR** | Drop traffic to/from `198.51.100.99/32`, sinkhole `c2.example.org` on the DNS server (`10.30.40.53`), and move `10.30.30.44` to a quarantine VLAN for cleanup. |
 
 ---
 
 ## 3. Multi-Platform Containment Implementations
 
-Compare how the exact same least-privilege policy is authored on Linux (`nftables` + `iproute2`/bridge) and Cisco IOS-style infrastructure for our illustrative VLAN 30/40/50 incident:
+Compare how the exact same least-privilege policy looks in plain policy terms, Linux `nftables`, and Cisco IOS-style configuration:
 
 <Tabs>
   <TabItem label="Vendor-Neutral Policy">
     - **Perimeter / Forward Policy (First-Match / Default-Deny):**
       1. **Drop** all traffic to/from external scanner `203.0.113.99/32` and C2 server `198.51.100.99/32`.
-      2. **Quarantine** compromised `eng3` (`10.30.30.44/32`) and rogue host `10.30.30.88/32` bidirectionally (`saddr` and `daddr` — allow zero lateral or external forwarding).
-         *Ordering note:* Explicit IoC `drop` / quarantine rules **must precede** `Allow established/related`; otherwise an already-open C2 TCP flow keeps passing through the stateful `established` fast-path!
-      3. **Allow** `established/related` sessions for clean hosts.
-      4. **Permit** legitimate baseline flows:
+      2. **Quarantine** compromised `eng3` (`10.30.30.44/32`) and rogue host `10.30.30.88/32` in both directions.
+         *Important ordering rule:* Place explicit bad-IP `drop` rules **above** `Allow established/related`; otherwise an already-open malware TCP session keeps sneaking through!
+      3. **Allow** `established/related` return traffic for clean hosts.
+      4. **Permit** healthy baseline flows:
          - `10.30.30.11`, `10.30.30.12` -> `10.30.40.53` (`UDP/53` DNS, `UDP/123` NTP)
          - `10.30.30.11`, `10.30.30.12` -> `10.30.40.20` (`TCP/80, 443` HTTP/HTTPS)
          - `10.30.50.10` (`ops_admin`) -> `10.30.40.20` (`TCP/22` SSH)
-    - **L2 Remediation:** Disable rogue switch port (`02:00:88:00:00:88`), enable DAI + Port Security on VLAN 30 (with trusted uplink trunks and static ARP entries for non-DHCP hosts), and flush/refresh victim ARP caches.
+    - **L2 Remediation:** Disable rogue switch port (`02:00:88:00:00:88`), enable DAI + Port Security on VLAN 30 (marking router/DHCP uplinks trusted and adding static ARP rules for non-DHCP servers), and refresh victim ARP caches.
   </TabItem>
   <TabItem label="Linux (nftables + iproute2)">
     ```bash
@@ -301,7 +320,7 @@ Compare how the exact same least-privilege policy is authored on Linux (`nftable
      80 deny   ip any any log
     ```
 
-    *Notes:* (1) Ops SSH (`10.30.50.10 -> 10.30.40.20:22`) enters on `Gi0/0.50`, completely unaffected by `VLAN30_CONTAIN_IN`. (2) Because standard IOS extended ACLs are **stateless**, `WAN_IN` above only permits inbound web traffic to `10.30.40.20`; if internal hosts initiate outbound WAN connections, return packets (`established`) require an explicit `permit tcp any any established` (or stateful Zone-Based Firewall inspection) on `WAN_IN`.
+    *Notes:* (1) Ops SSH (`10.30.50.10 -> 10.30.40.20:22`) enters on `Gi0/0.50`, completely unaffected by `VLAN30_CONTAIN_IN`. (2) Because standard IOS extended ACLs are **stateless**, `WAN_IN` above only permits inbound web traffic to `10.30.40.20`; outbound-initiated return traffic requires an explicit `permit tcp any any established` rule or stateful firewall inspection.
 
   </TabItem>
 </Tabs>
@@ -310,24 +329,35 @@ Compare how the exact same least-privilege policy is authored on Linux (`nftable
 
 ## 4. Post-Remediation Verification Protocol
 
-Never declare an incident closed without a **verification PCAP** proving both halves of the contract (shown below for our illustrative VLAN 30/40/50 incident):
+Never declare an incident closed without capturing a fresh **verification PCAP** that proves both halves of the fix:
 
-1. **Negative Checks (IoCs == 0):**
-   - `ip.addr == 10.30.30.88 || ip.addr == 203.0.113.99 || ip.addr == 198.51.100.99` -> `0`
-   - `eth.addr == 02:00:88:00:00:88` -> `0`
-   - `dns.qry.name contains "c2.example.org"` -> `0`
-2. **Positive Checks (Business Continuity > 0):**
+1. **Negative Checks (All bad indicators = `0`):**
+   - `ip.addr == 10.30.30.88 || ip.addr == 203.0.113.99 || ip.addr == 198.51.100.99` → `0`
+   - `eth.addr == 02:00:88:00:00:88` → `0`
+   - `dns.qry.name contains "c2.example.org"` → `0`
+2. **Positive Checks (Healthy business traffic > `0`):**
    - Clean Gratuitous ARP restoring `10.30.30.1 -> 02:00:30:00:00:01`
-   - Healthy `dns`, `http`, `tls`, `ntp`, and `ops_admin` `ssh` sessions completing cleanly with zero `RST` floods or hijacked MACs.
+   - Healthy `dns`, `http`, `tls`, `ntp`, and `ops_admin` `ssh` sessions completing cleanly.
 
 ---
 
-## 5. Knowledge Check
+## Practical Networking 101 Takeaways
+
+- **Follow the funnel every time:** Overview (`Statistics`) -> Top Talkers -> Anomaly Slices -> Baseline Map.
+- **Order matters in stateful firewalls:** Explicit bad-IP `drop` rules must sit _above_ `ct state established,related accept`, and live state entries should be cleared (`conntrack -D`).
+- **Verify both negatives and positives:** Zero attacker packets means nothing if you accidentally broke DNS or Admin SSH too.
+
+---
+
+## Knowledge Check
 
 <KnowledgeCheck title="Module 7 Engineering Check" questions={m07Questions} />
 
-## 6. Authoritative References
+<details class="n101-rfc-ref">
+<summary>Standards & RFC Reference (Optional)</summary>
 
 - **NIST SP 800-61 Rev. 3 (2025):** _Incident Response Recommendations and Considerations for Cybersecurity Risk Management: A CSF 2.0 Community Profile_.
-- **`nft(8)` & `conntrack(8)`:** _Administration tools for packet filtering and connection-tracking state in Linux nftables_.
+- **`nft(8)` & `conntrack(8)`:** Administration tools for packet filtering and connection-tracking state in Linux `nftables`.
 - **RFC 826 / Switch DAI:** Dynamic ARP Inspection binding verification against DHCP snooping tables and trusted trunk ports.
+
+</details>

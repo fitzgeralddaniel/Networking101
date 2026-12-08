@@ -1,41 +1,44 @@
 ---
 title: 'Module 6: Abnormal & Malicious Traffic'
-description: Wire-level signatures of reconnaissance scans, ARP spoofing, ICMP/SYN floods, cleartext credentials, high-entropy DNS tunneling, and periodic/jittered C2 beaconing.
+description: How reconnaissance port scans, ARP spoofing, ICMP/SYN floods, cleartext passwords, DNS tunneling, and C2 beacons break normal network patterns on the wire.
 sidebar:
   order: 1
 ---
 
 import { Aside, Card, CardGrid } from '@astrojs/starlight/components';
 
-In Module 4 you established a quantitative baseline for healthy LAN traffic: symmetric handshakes, low `RST` ratios, predictable DNS `A`/`AAAA` lookups, and non-periodic human cadence. **Malicious and abnormal traffic breaks those invariants in measurable, mathematically distinct ways.**
+In Module 4, you learned what a **healthy, boring office network** looks like: normal handshakes complete cleanly, devices rarely reset connections, DNS lookups ask for readable domains like `example.com`, and web traffic happens in bursty human clicks.
 
-Rather than treating attacks as vague labels ("hacker traffic"), this module derives each attack's exact **wire-level packet signature** directly from protocol specifications (`RFC 9293`, `RFC 826`, `RFC 792`, `RFC 4987`, `RFC 1035`) and lets you test filters interactively in the browser before inspecting four deterministic `.pcap` captures.
+**Attackers and broken software leave unmistakable fingerprints because they break those normal patterns.** Just as a security guard notices someone rattling every doorknob down a hallway at 2:00 AM, packet analysts spot suspicious traffic by looking for behavior that no normal user or app would ever produce.
+
+In this module, you will learn how to recognize six major classes of abnormal and malicious traffic—both visually in Wireshark and interactively right in your browser.
 
 ## Module Learning Objectives
 
 By the end of this module, you will be able to:
 
-1. **Differentiate TCP/UDP reconnaissance scans** (SYN half-open, FIN, Xmas, and UDP sweeps) from the target's state-machine replies (`SYN, ACK` vs. `RST, ACK` vs. silent drop vs. `ICMP Type 3 Code 3`).
-2. **Detect Layer 2 ARP cache poisoning** by correlating conflicting `(IP -> MAC)` bindings (`arp.opcode == 2`) with downstream victim frames (`eth.dst` hijacked to the attacker's MAC).
-3. **Quantify volumetric and state-exhaustion floods** via `SYN : SYN+ACK` asymmetry, spoofed-source distributions, and oversized ICMP payload distributions (`frame.len > 1000`).
-4. **Uncover covert channels and cleartext leaks** including Base64 HTTP `Authorization: Basic` headers, high-entropy DNS `TXT`/`A` tunneling labels, and periodic vs. jittered HTTP C2 beaconing cadence.
+1. **Tell port scans apart from normal connections** by recognizing half-open `SYN` scans, odd-flag `FIN`/`Xmas` probes, and `UDP` sweeps with `ICMP Port Unreachable` replies.
+2. **Catch ARP spoofing (Layer 2 impersonation)** in two steps: spotting conflicting MAC claims for the gateway IP, then proving victim traffic was redirected to the attacker's MAC address.
+3. **Recognize network floods** by comparing normal two-way traffic against one-way `ICMP` blasts and half-open `TCP SYN` storms that never finish a handshake.
+4. **Uncover hidden channels and leaked credentials** by spotting Base64-encoded cleartext HTTP logins, strange scrambled DNS `TXT` lookups (DNS tunneling), and clockwork-regular malware check-ins (C2 beaconing).
 
 ## Module Map
 
 <CardGrid>
   <Card title="6.1 Recon Scans & L2 Attacks" icon="warning">
-    SYN/FIN/Xmas/UDP port scan FSM responses, ARP spoofing mechanics, and an interactive
-    `FilterSandbox`. [Read Lecture 6.1
+    Why attackers rattle ports with SYN, FIN, and Xmas probes, how ARP spoofing hijacks local LAN
+    traffic, plus an interactive `FilterSandbox`. [Read Lecture 6.1
     →](/modules/06-abnormal-and-malicious-traffic/recon-and-l2-attacks/)
   </Card>
   <Card title="6.2 Floods, DNS Tunneling & Beaconing" icon="magnifier">
-    SYN/ICMP flood asymmetry, Base64 cleartext auth, Shannon entropy in DNS labels, and C2 Δt
-    analysis. [Read Lecture 6.2
+    How floods overwhelm links or server memory, why Base64 isn't encryption, and how to spot DNS
+    tunnels and malware beacons. [Read Lecture 6.2
     →](/modules/06-abnormal-and-malicious-traffic/floods-dns-tunneling-beaconing/)
   </Card>
   <Card title="Module 6 Lab (3 Tiers)" icon="document">
-    Analyze all four Module 6 captures (`port-scans`, `arp-spoofing`, `icmp-syn-floods`,
-    `dns-tunneling-beaconing`). [Open Lab 6 →](/modules/06-abnormal-and-malicious-traffic/lab/)
+    Inspect all four Module 6 captures directly in the built-in Wireshark viewer (`port-scans`,
+    `arp-spoofing`, `icmp-syn-floods`, `dns-tunneling-beaconing`). [Open Lab 6
+    →](/modules/06-abnormal-and-malicious-traffic/lab/)
   </Card>
   <Card title="Instructor Guide" icon="open-book">
     Teaching notes, tough Q&A, and complete Tier 1–3 solutions across all four M06 PCAPs. [Open M06
@@ -43,9 +46,7 @@ By the end of this module, you will be able to:
   </Card>
 </CardGrid>
 
-<Aside type="caution" title="Wireshark / TShark 4.x Flag Syntax Reminder">
-  In Wireshark / TShark 4.x, the TCP Reset flag field is **`tcp.flags.reset`** (not
-  `tcp.flags.rst`), whereas `tcpdump` BPF uses bitmask names such as **`tcp[tcpflags] & tcp-rst !=
-  0`**. Always keep capture-filter (BPF) syntax and display-filter (`tshark -Y`) syntax strictly
-  separated.
+<Aside type="tip" title="Wireshark Display Filter Tip: Reset Flag Syntax">
+  In Wireshark and `tshark` 4.x, the filter field for a TCP Reset packet is **`tcp.flags.reset ==
+  1`** (not `tcp.flags.rst`). Keep that in mind as you hunt for closed-port replies in this module!
 </Aside>

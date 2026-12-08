@@ -10,8 +10,8 @@ import { Aside, Tabs, TabItem } from '@astrojs/starlight/components';
 ## Teaching Notes & Pacing
 
 - **Target Capture:** `public/pcaps/m05-routers-switches/m05-vlan-trunk-intervlan.pcap` (`49` frames)
-- **Suggested Pacing:** 60 min lecture (`5.1` + `5.2` + `KnowledgeCheck`), 60 min lab (Tier 1–2 in class, Tier 3 debrief).
-- **Key Pedagogical Objective:** Break the #1 CS misconception that MAC addresses stay constant end-to-end or that routers modify IP addresses. In this capture, students watch **every single inter-VLAN packet** cross the 802.1Q trunk twice—first ingressing on `vlan.id == 10` (`TTL=64`) and `0.5 ms` later egressing on `vlan.id == 20` (`TTL=63`) with completely rewritten `eth.src`/`eth.dst` MACs.
+- **Suggested Pacing:** 60 min lecture (`5.1` + `5.2` + `KnowledgeCheck`), 60 min lab (Tier 1–2 in the built-in `<WiresharkViewer />` or Wireshark Desktop in class, Tier 3 CLI + ACL debrief).
+- **Key Pedagogical Objective:** Break the #1 CS misconception that MAC addresses stay constant end-to-end or that routers modify IP addresses. In this capture, students watch **every single inter-VLAN packet** cross the 802.1Q trunk twice—first ingressing on `vlan.id == 10` (`TTL=64`) and `0.5 ms` later egressing on `vlan.id == 20` (`TTL=63`) with completely rewritten `eth.src`/`eth.dst` MACs. Make sure students click Frames `5` and `6` in the built-in viewer (or Wireshark Desktop) to inspect the Ethernet II, 802.1Q, and IPv4 layers side by side before jumping into Tier 3 CLI work.
 
 ## Anticipated Student Questions (Tough Q&A)
 

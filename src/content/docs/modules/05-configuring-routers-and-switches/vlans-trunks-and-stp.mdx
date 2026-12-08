@@ -1,6 +1,6 @@
 ---
 title: '5.1 VLANs, Trunks & Spanning Tree (STP / RSTP)'
-description: L2 CAM table mechanics, IEEE 802.1Q 4-byte VLAN tagging, native VLAN mismatches, and IEEE 802.1D/802.1w loop prevention across Linux and Cisco IOS-style CLI.
+description: Plain-English guide to Layer 2 switching, VLAN isolation, 802.1Q trunk tags, native VLAN hazards, and Spanning Tree loop prevention.
 sidebar:
   order: 2
 ---
@@ -11,65 +11,97 @@ import KnowledgeCheck from '../../../../components/KnowledgeCheck.astro';
 export const m05VlanQuestions = [
   {
     prompt:
-      'Three switches form a redundant triangle: SW-A (priority 32768, MAC 00:00:00:00:00:0a), SW-B (priority 4096, MAC 00:00:00:00:00:ff), and SW-C (priority 32768, MAC 00:00:00:00:00:01). Which switch is elected STP/RSTP Root Bridge?',
+      'A small company plugs Engineering, Finance, and Guest Wi-Fi devices into the same physical switch without configuring VLANs. Why does placing them into separate VLANs immediately improve both security and performance?',
     options: [
-      'SW-C because it has the lowest factory MAC address.',
-      'SW-A because 00:00:00:00:00:0a precedes 00:00:00:00:00:ff.',
-      'SW-B because Bridge ID comparison evaluates priority first (4096 < 32768), and MAC address is only a tie-breaker.',
-      'All three act as Root Bridges on a per-port basis.',
-    ],
-    correctIndex: 2,
-    explanation:
-      'STP/RSTP compares the 8-byte Bridge ID (Priority + Extended System ID + MAC) as an unsigned integer from most-significant bits downward. Priority is the top field, so SW-B (4096) beats both 32768 switches regardless of MAC.',
-  },
-  {
-    prompt:
-      'Why does RSTP (IEEE 802.1w) recover from a direct link failure in tens of milliseconds rather than the ~50 seconds required by classic STP (IEEE 802.1D)?',
-    options: [
-      'RSTP disables BPDU exchanges on trunk links.',
-      'RSTP replaces passive Max Age + Listening + Learning timers with an active Proposal/Agreement handshake on point-to-point links and collapses states into Discarding, Learning, and Forwarding.',
-      'RSTP adds an 8-bit TTL field to Ethernet II headers.',
-      'RSTP runs only on access ports and ignores trunks.',
+      'VLANs convert all Ethernet traffic into encrypted TLS packets.',
+      'Each VLAN creates an isolated Layer 2 broadcast domain, so ARP broadcasts and unknown traffic stay inside each group and devices can only cross groups through a router/firewall.',
+      'VLANs remove MAC addresses from Ethernet headers.',
+      'VLANs double the physical gigabit speed of every switch port.',
     ],
     correctIndex: 1,
     explanation:
-      'Classic 802.1D waits passively through Max Age (20 s), Listening (15 s), and Learning (15 s). RSTP (802.1w) uses explicit neighbor Proposal/Agreement synchronization on point-to-point links to transition non-edge ports to Forwarding almost immediately.',
+      'One VLAN equals one Layer 2 broadcast domain. Separating Engineering, Finance, and Guests into distinct VLANs stops L2 broadcasts from flooding across groups and forces inter-VLAN traffic through a router where ACLs can inspect it.',
   },
   {
     prompt:
       'Switch A configures an 802.1Q trunk with native VLAN 10, while Switch B configures the opposite end of that same trunk cable with native VLAN 99. What happens to frames sent from VLAN 10 on Switch A across the trunk?',
     options: [
-      'Switch A inserts an 802.1Q tag with VID=10 so Switch B places them in VLAN 10.',
-      'Switch A transmits VLAN 10 frames untagged (because 10 is its native VLAN), and Switch B classifies incoming untagged frames into VLAN 99—bridging the two broadcast domains without an L3 router or ACL.',
-      'Both switches drop all tagged frames on the trunk.',
-      'The trunk automatically negotiates VLAN 1 as the fallback.',
+      'Switch A adds a VLAN 10 tag so Switch B puts them in VLAN 10.',
+      'Switch A sends VLAN 10 frames untagged (because 10 is its native VLAN), and Switch B drops incoming untagged frames into VLAN 99—leaking traffic across networks without a router ever inspecting it.',
+      'Both switches automatically agree to drop all trunk traffic.',
+      'The cable turns into a Layer 3 routed link.',
     ],
     correctIndex: 1,
     explanation:
-      'Native VLAN frames cross an 802.1Q trunk untagged. A mismatch causes Switch B to map untagged frames arriving from Switch A’s native VLAN 10 directly into Switch B’s native VLAN 99, bypassing L3 routing and ACLs.',
+      'Native VLAN frames cross an 802.1Q trunk without a 4-byte VLAN tag. A mismatch on the two ends causes Switch B to classify Switch A’s VLAN 10 frames into VLAN 99, bypassing L3 routing and ACLs.',
+  },
+  {
+    prompt:
+      'Two switches are connected by two redundant cables to survive a link failure, and someone accidentally disables Spanning Tree (STP/RSTP). Why does the network collapse within seconds?',
+    options: [
+      'Switches refuse to forward IPv4 packets over two cables.',
+      'Ethernet frames have no TTL field to expire, so broadcasts circulate endlessly around the loop, multiplying into a broadcast storm and thrashing the MAC address tables.',
+      'The DHCP server deletes all IP leases immediately.',
+      'Both cables automatically bond into an encrypted SSH tunnel.',
+    ],
+    correctIndex: 1,
+    explanation:
+      'Unlike IP packets (which carry TTL), Ethernet frames have no hop limit. Any broadcast or unknown-unicast frame loops infinitely across redundant L2 links, saturating CPU and bandwidth while overwriting MAC table entries.',
+  },
+  {
+    prompt:
+      'Why do network engineers enable Edge / PortFast AND BPDU Guard on normal desktop access ports?',
+    options: [
+      'To turn every desktop port into an 802.1Q trunk.',
+      'PortFast lets laptops get an IP via DHCP immediately without waiting for switch-to-switch timers, while BPDU Guard shuts down the port if someone plugs in an unauthorized switch or creates a loop.',
+      'To disable MAC learning on desktop ports.',
+      'To force desktop ports to elect the Root Bridge.',
+    ],
+    correctIndex: 1,
+    explanation:
+      'Host ports only face end devices, so PortFast skips listening/learning delays (preventing DHCP timeouts). Pairing it with BPDU Guard protects the network by disabling the port if a switch BPDU ever appears there.',
   },
 ];
 
-## 1. Layer 2 Forwarding: CAM Tables, Learning & Flooding
+## The Big Picture: Mailrooms, Color-Coded Passes & Preventing Echo Loops
 
-A Layer 2 switch is an Ethernet frame forwarder operating on 48-bit MAC addresses (`IEEE 802.3` / `IEEE 802.1Q`). Unlike a legacy repeater hub (which shares a single collision domain and blindly repeats bits out every port), a switch treats **each port as an independent collision domain** and maintains a **Content Addressable Memory (CAM) table**—also called a **Forwarding Database (FDB)**—mapping `(VLAN ID, MAC address) -> ingress port` with an aging timer (commonly `300 s`).
+Imagine running a busy office building's internal mailroom:
 
-For every arriving frame on port `p` in VLAN `v`, the switch executes three deterministic steps:
-
-1. **Source Learning:** Record or refresh `(v, frame.src_mac) -> p` in the FDB.
-2. **Destination Lookup:** Search the FDB for `(v, frame.dst_mac)`:
-   - **Known Unicast Hit** (entry found on port `q ≠ p`): Forward the frame _only_ out port `q`.
-   - **Filtered** (entry found on port `q = p`): Drop silently (sender and receiver are on the same local segment).
-   - **Unknown Unicast / Broadcast (`ff:ff:ff:ff:ff:ff`) / Multicast:** **Flood** the frame out _all_ active ports in VLAN `v` except ingress port `p`.
-3. **Aging:** Evict entries not refreshed within the aging interval so moved hosts do not stay pinned to stale ports.
-
-Notice the scaling boundary: **a VLAN is a single Layer 2 broadcast domain**. Every ARP request (`ff:ff:ff:ff:ff:ff`), DHCP Discover, or unknown-unicast frame floods to every port in that VLAN. Dividing a switch into VLANs partitions one physical switch into multiple isolated broadcast domains.
+- **Layer 2 Switch (Smart Mail Sorter):** Instead of shouting every memo down every hallway, the sorter watches _where_ envelopes come from (`Source MAC`), writes down which desk sits down which hallway, and delivers future mail straight to that one door.
+- **VLANs (Separate Department Floors):** Even on one physical switch, you can put Users, Servers, and Admin desks on isolated virtual floors so hallway announcements (`ARP`, `DHCP` broadcasts) stay contained inside each department.
+- **802.1Q Trunk (The Shared Elevator Shaft):** Rather than running three separate cables between switches or to a router, one **trunk cable** carries all VLANs together by slipping a tiny **4-byte color-coded pass (`VLAN ID`)** onto each frame.
+- **Spanning Tree / RSTP (Emergency Loop Gate):** Adding backup cables between switches prevents outages—but because Ethernet frames never expire (no `TTL`), a triangle of switches creates an infinite echo chamber. Spanning Tree keeps one backup gate **logically closed** until a main cable actually breaks.
 
 ---
 
-## 2. IEEE 802.1Q VLAN Tagging & Trunks
+## Why It Matters ("So What?")
 
-Without VLANs, separating User, Server, and Management subnets requires three separate physical switches and three uplinks to a router. **IEEE 802.1Q** solves this by inserting a **4-byte VLAN tag** between the Ethernet `Source MAC` and the original `EtherType` on **trunk links** (switch-to-switch or switch-to-router), while **access ports** carry untagged frames for a single VLAN.
+- **Containment & Security:** VLANs stop noisy broadcast traffic from flooding unrelated devices and force cross-department traffic through a router or firewall where policies apply.
+- **One Bad Patch Cable Can Down a Building:** Plugging both ends of a cable into the same switch (or creating a triangle without STP/RSTP) triggers a broadcast storm that freezes the entire LAN in seconds.
+- **Mismatched Trunks Cause Silent Leaks:** A "native VLAN mismatch" on a trunk silently bridges two isolated networks together without any router or ACL noticing.
+
+---
+
+## 1. How a Layer 2 Switch Forwards Frames
+
+Every switch maintains a **MAC table** (also called a **CAM table** or **FDB**) recording `(VLAN ID, MAC address) -> switch port`, expiring idle entries after a few minutes (commonly `300 s`) so moved laptops don't stay stuck on old ports.
+
+For every frame arriving on a port in VLAN `v`, the switch does three things:
+
+1. **Learn the Sender:** Record `(v, Source MAC) -> ingress port`.
+2. **Look Up the Destination:**
+   - **Known Unicast:** Send the frame _only_ out that one destination port. (If the destination sits on the _same_ port it came in on, drop it—no need to bounce it back.)
+   - **Unknown Unicast, Broadcast (`ff:ff:ff:ff:ff:ff`), or Multicast:** **Flood** it out every _other_ active port belonging to that same VLAN `v`.
+3. **Stay Inside the VLAN:** A VLAN is a single **Layer 2 broadcast domain**—broadcasts never cross into another VLAN unless a Layer 3 router moves them.
+
+---
+
+## 2. VLANs & 802.1Q Trunks
+
+Switch ports operate in one of two roles:
+
+- **Access Port (Devices like laptops & servers):** Connects to a single endpoint in one VLAN. Frames enter and leave **untagged**—the laptop has no idea it is on VLAN 10.
+- **Trunk Port (Switch-to-switch or switch-to-router):** Carries multiple VLANs across one cable by inserting a **4-byte IEEE 802.1Q tag** (`TPID 0x8100` + VLAN ID `1–4094`) right after the Source MAC address.
 
 <div
   class="n101-diagram"
@@ -318,23 +350,23 @@ Without VLANs, separating User, Server, and Management subnets requires three se
   </svg>
 </div>
 
-### Key 802.1Q Engineering Details
-
-- **TPID (`0x8100`):** Tells the receiver's NIC/switch parser that the next 2 bytes are a **Tag Control Information (TCI)** header rather than the inner Layer 3 EtherType. (Service-provider **Q-in-Q** stacking per **IEEE 802.1ad** uses outer TPID `0x88a8`.)
-- **PCP (3 bits) & DEI (1 bit):** `PCP` encodes 8 Class-of-Service priorities (`0–7`, IEEE 802.1p); `DEI` (formerly `CFI`) marks frames eligible to be dropped first under congestion.
-- **VID (12 bits):** `2^12 = 4096` values. `0` means priority-tagged only (no VLAN ID), and `4095` (`0xfff`) is reserved by IEEE 802.1Q—leaving **4,094 usable VLANs (`1–4094`)**.
-- **Native / Untagged VLAN & Mismatch Hazard:** On an 802.1Q trunk, one VLAN may be designated as **native (untagged)**. If Switch A sets native VLAN 10 and Switch B sets native VLAN 99 on the same trunk cable, untagged frames from VLAN 10 leak directly into VLAN 99 without an L3 router or ACL ever inspecting them (**VLAN hopping / cross-VLAN leakage**). Best practice is to set an unused dedicated native VLAN or tag all frames (`tag-native` / no `untagged` VID on trunks).
+<Aside type="caution" title="Watch Out for Native VLAN Mismatches">
+  On a trunk link, one VLAN can be set as the **native VLAN** (sent untagged). If Switch A puts VLAN
+  10 untagged on the wire and Switch B expects VLAN 99 untagged on the other end, frames cross
+  directly from VLAN 10 into VLAN 99—completely bypassing your router and firewall! Always match
+  native VLANs on both ends (ideally an unused VLAN) or tag every VLAN on trunks.
+</Aside>
 
 ---
 
 ## 3. Loop Prevention: Spanning Tree Protocol (STP & RSTP)
 
-Redundant switch uplinks are mandatory for availability, yet a physical triangle of L2 switches creates a **catastrophic failure mode**:
+Redundant cables keep a network online when one link fails—but without protection, a physical loop of switches causes two immediate disasters:
 
-1. **Broadcast Storms:** Because Ethernet headers have **no TTL field**, a single broadcast frame (`ff:ff:ff:ff:ff:ff`) circulates around the loop indefinitely, multiplying at every switch until 100% of link bandwidth and CPU is exhausted.
-2. **MAC/CAM Thrashing:** A frame from Host A arrives on two different trunk ports from opposite directions, causing the switch FDB to continuously overwrite `(VLAN, MAC_A)` between ports.
+1. **Broadcast Storms:** Ethernet frames have **no TTL** to count down and expire. One ARP broadcast loops around the triangle forever, multiplying at every switch until all links and CPUs hit 100%.
+2. **MAC Table Thrashing:** Switches see the same device's MAC arriving from opposite directions and frantically overwrite its port back and forth.
 
-**IEEE 802.1D (STP)** and its faster successor **IEEE 802.1w (RSTP)** solve this by electing a loop-free spanning tree overlaid on the physical topology, logically **blocking** redundant links while keeping them ready for failover.
+**Spanning Tree (STP `802.1D` and Rapid STP `802.1w`)** prevents loops automatically by keeping redundant links on standby:
 
 <div
   class="n101-diagram"
@@ -563,36 +595,34 @@ Redundant switch uplinks are mandatory for availability, yet a physical triangle
   </svg>
 </div>
 
-### How STP/RSTP Converges
+### How STP / RSTP Keeps the Network Loop-Free
 
-1. **Root Bridge Election:** Switches exchange **BPDUs** (Bridge Protocol Data Units) containing an 8-byte **Bridge ID (BID)**: `[4-bit Priority (multiple of 4096) | 12-bit Extended System ID (VLAN) | 48-bit MAC]`. The switch with the **lowest BID** becomes the Root Bridge. _Operational rule:_ Never leave Root election to default priority `32768`, or the oldest switch with the lowest factory MAC becomes Root!
-2. **Root Port (RP) Selection:** Every non-root switch picks **one** Root Port with the lowest cumulative **Root Path Cost** back to the Root Bridge (using **IEEE 802.1w/802.1t** 32-bit costs: `10 Gbps = 2,000`, `1 Gbps = 20,000`, `100 Mbps = 200,000`). Ties break by: (1) lowest upstream sender BID, (2) lowest upstream port priority/ID, (3) lowest local port ID.
-3. **Designated Port (DP) & Blocked (Alternate) Ports:** On each shared link segment, the switch advertising the lowest Root Path Cost (or lowest BID on tie) becomes the **Designated Port (Forwarding)**; the other end transitions to **Alternate / Discarding** (RSTP 802.1w) so no loop closes.
-4. **Why RSTP (`802.1w`) Replaced Classic STP (`802.1D`):** Classic 802.1D waited through passive timers (`Max Age 20s + Listening 15s + Learning 15s = 50s` outage). RSTP collapses states to **Discarding, Learning, Forwarding** and uses an active **Proposal/Agreement** handshake on point-to-point links to converge in **sub-second (~tens of ms)** timescales.
-5. **Edge Ports (`PortFast`) + BPDU Guard:** Host access ports should never participate in switch-to-switch elections. Marking them as **edge (`PortFast`)** skips the delay so DHCP doesn't time out; enabling **BPDU Guard** immediately err-disables the port if someone plugs a rogue switch or loops a patch cable.
+1. **Elect a Center Switch (Root Bridge):** Switches swap small hello messages (**BPDUs**). The switch with the **lowest priority** (and lowest MAC as a tie-breaker) becomes the Root Bridge. _Best practice:_ Always set a lower priority (like `4096`) on your core switch so an old edge switch never accidentally wins!
+2. **Pick Best Paths & Block the Extra Link:** Every other switch chooses its fastest link to the Root (**Root Port**) and logically **blocks** any redundant loop link (**Alternate / Discarding**). If a main link drops, RSTP flips the backup link on in fractions of a second (unlike classic 802.1D STP, which waited ~50 seconds).
+3. **Protect User Ports (`Edge / PortFast` + `BPDU Guard`):** Normal host ports don't connect to other switches. Marking them **Edge (`PortFast`)** lets laptops start DHCP immediately, and **BPDU Guard** disables the port if someone plugs in a rogue switch or loops a wall jack.
 
 ---
 
 ## 4. Multi-Platform CLI: VLANs, Trunks & STP
 
-Compare how the same L2 data-plane model maps onto vendor-neutral primitives, Linux `iproute2` VLAN-aware bridges, and Cisco IOS-style switches:
+See how the same concepts map onto vendor-neutral design, Linux `iproute2` bridges, and Cisco IOS-style commands:
 
 <Tabs>
   <TabItem label="Vendor-Neutral Concept">
-    - Create VLAN objects (`10`, `20`, `99`) in the switch database so frames tagged with those VIDs are accepted rather than silently dropped.
-    - Configure **access ports** to accept untagged ingress frames, classify them into a single **Port VLAN ID (PVID)** (e.g., `10`), and strip the 802.1Q tag on egress.
-    - Configure **trunk ports** with an explicit **allowed VLAN list** (`10,20,99`) to preserve 4-byte `0x8100` tags in both directions.
-    - Enable **RSTP (`802.1w`)** on all inter-switch trunks, set explicit Root Bridge priority (`4096`) on the core/distribution switch, and enable **Edge + BPDU Guard** on host ports.
+    - Define VLANs (`10`, `20`, `99`) in the switch database so frames for those VLANs are accepted.
+    - Set **access ports** to accept untagged frames into one VLAN (e.g., `10`) and strip tags on the way out to the host.
+    - Set **trunk ports** with an explicit allowed VLAN list (`10,20,99`) to keep `0x8100` tags intact across switches and routers.
+    - Run **RSTP (`802.1w`)** on trunks, set explicit Root priority (`4096`) on the core switch, and turn on **Edge + BPDU Guard** on host ports.
   </TabItem>
   <TabItem label="Linux (iproute2 bridge)">
-    Modern Linux kernels (via `iproute2`) implement a native **VLAN-aware Layer 2 bridge** without needing separate legacy bridges per VLAN:
+    Modern Linux kernels (via `iproute2`) implement a native **VLAN-aware Layer 2 bridge**:
 
     ```bash
-    # 1. Create a VLAN-aware L2 bridge (default_pvid 0 prevents accidental native VLAN 1 leaks)
+    # 1. Create a VLAN-aware L2 bridge (default_pvid 0 avoids accidental native VLAN 1 leaks)
     sudo ip link add name br0 type bridge vlan_filtering 1 vlan_default_pvid 0 stp_state 1
     sudo ip link set br0 up
 
-    # 2. Attach host access port eth1 to VLAN 10 (PVID = untagged ingress, untagged egress)
+    # 2. Attach host access port eth1 to VLAN 10 (untagged ingress & egress)
     sudo ip link set eth1 master br0 up
     sudo bridge vlan add dev eth1 vid 10 pvid untagged
 
@@ -602,19 +632,19 @@ Compare how the same L2 data-plane model maps onto vendor-neutral primitives, Li
     sudo bridge vlan add dev eth0 vid 20
     sudo bridge vlan add dev eth0 vid 99
 
-    # 4. Inspect the bridge VLAN table and FDB (CAM table)
+    # 4. Inspect the bridge VLAN table and MAC (FDB) table
     bridge vlan show
     bridge fdb show br br0
     ```
 
-    *Kernel note:* Linux `stp_state 1` runs classic `802.1D` STP in-kernel; production Linux switches (Cumulus/SONiC/`mstpd`) run userspace `mstpd` for `802.1w` RSTP / **Multiple Spanning Tree Protocol (MSTP, IEEE 802.1s)**.
+    *Kernel note:* Linux `stp_state 1` runs classic `802.1D` STP in-kernel; Linux switches (Cumulus/SONiC/`mstpd`) run userspace `mstpd` for `802.1w` RSTP.
 
   </TabItem>
   <TabItem label="Cisco IOS-style (Illustrative)">
-    *Platform caveat:* Older Catalyst platforms (e.g., 3560/3750) support Cisco's legacy **Inter-Switch Link (ISL)** encapsulation and require `switchport trunk encapsulation dot1q` before `switchport mode trunk`. Newer Catalyst 2960/9200/9300 platforms support only 802.1Q and reject or omit that command.
+    *Platform caveat:* Older Catalyst switches (3560/3750) require `switchport trunk encapsulation dot1q` before `switchport mode trunk`; newer 2960/9200/9300 models only support 802.1Q.
 
     ```text
-    ! 1. Define VLANs and set Rapid Per-VLAN Spanning Tree Plus (Rapid-PVST+) root priority for VLANs 10,20,99
+    ! 1. Define VLANs and set Rapid-PVST+ root priority for VLANs 10,20,99
     vlan 10
      name USER_LAN
     vlan 20
@@ -633,7 +663,6 @@ Compare how the same L2 data-plane model maps onto vendor-neutral primitives, Li
 
     ! 3. 802.1Q trunk to router / peer switch (explicit allowed VLANs, unused native VLAN)
     interface GigabitEthernet1/0/24
-     ! switchport trunk encapsulation dot1q   ! Required only on legacy ISL-capable switches
      switchport mode trunk
      switchport trunk native vlan 999
      switchport trunk allowed vlan 10,20,99
@@ -644,12 +673,22 @@ Compare how the same L2 data-plane model maps onto vendor-neutral primitives, Li
 
 ---
 
-## 5. Knowledge Check
+## Practical Networking 101 Takeaways
+
+- **One VLAN = one broadcast domain.** VLANs isolate ARP and broadcast noise and force cross-group traffic through a router.
+- **Access ports are untagged; trunks carry 4-byte VLAN tags.** Never mismatch native VLANs on opposite ends of a trunk cable.
+- **Spanning Tree saves you from accidental loops.** Because Ethernet has no `TTL`, redundant switch links need STP/RSTP—plus **PortFast + BPDU Guard** on user jacks.
+- **Set your Root Bridge priority intentionally** (`4096`) instead of letting the oldest switch with the lowest MAC address run your network core.
+
+---
 
 <KnowledgeCheck title="VLANs, Trunks & STP Engineering Check" questions={m05VlanQuestions} />
 
-## 6. Authoritative References
+<details class="n101-rfc-ref">
+<summary>Standards & RFC Reference (Optional)</summary>
 
-- **IEEE 802.1Q-2022:** _Bridges and Bridged Networks_ (4-byte VLAN tag format, TPID `0x8100`, VID `1–4094`, ingress filtering).
-- **IEEE 802.1D-2004 / IEEE 802.1w:** _Media Access Control (MAC) Bridges_ & _Rapid Reconfiguration of Spanning Tree_ (BPDU election, 32-bit path costs, Discarding/Learning/Forwarding).
-- **Linux `bridge(8)` and `ip-link(8)`:** `iproute2` VLAN-aware bridge configuration (`vlan_filtering`, `pvid`, `untagged`).
+- **IEEE 802.1Q-2022:** _Bridges and Bridged Networks_ — 4-byte VLAN shim inserted after Src MAC (`TPID 0x8100` for 802.1Q, `0x88a8` for 802.1ad Q-in-Q; 3-bit `PCP` 802.1p priority, 1-bit `DEI`, 12-bit `VID` `1–4094` with `0` and `4095` reserved; max frame `1518 B -> 1522 B`).
+- **IEEE 802.1D-2004 / IEEE 802.1w (RSTP):** 8-byte Bridge ID `[4-bit Priority (multiples of 4096, default 32768) | 12-bit Extended System ID | 48-bit MAC]`; 32-bit path costs (`10 Gbps = 2,000`, `1 Gbps = 20,000`, `100 Mbps = 200,000`); classic 802.1D ~50 s timers (`20s Max Age + 15s Listening + 15s Learning`) vs. RSTP `Discarding/Learning/Forwarding` active Proposal/Agreement sub-second convergence.
+- **Linux `bridge(8)` / `ip-link(8)`:** `iproute2` VLAN-aware bridge (`vlan_filtering 1`, `pvid`, `untagged`).
+
+</details>

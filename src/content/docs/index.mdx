@@ -1,9 +1,9 @@
 ---
 title: Networking101 — Fundamentals Course
-description: Engineering-first networking curriculum with interactive browser widgets, instructor guides, and deterministic Scapy + tshark packet labs.
+description: Beginner-friendly networking curriculum with plain-English explanations, interactive browser widgets, instructor guides, and hands-on packet labs.
 template: splash
 hero:
-  tagline: An engineering-first course on packets, protocols, routing, baselines, anomaly detection, and remediation—powered by interactive browser tools and real PCAP labs.
+  tagline: A beginner-friendly course on how packets, IP addresses, protocols, routers, and traffic defense actually work—powered by interactive browser tools and real packet captures.
   actions:
     - text: Setup & Getting Started
       link: /getting-started/setup/
@@ -20,16 +20,16 @@ import { Card, CardGrid } from '@astrojs/starlight/components';
 
 ## Curriculum Overview
 
-Designed for learners with a technical or STEM background who have not taken a dedicated networking course, Networking101 treats the network stack as concrete byte layouts, state machines, and routing tables rather than hand-wavy analogies. Every module pairs rigorous theory with **three-tier hands-on `.pcap` labs** (Foundations, Applied, and Stretch) plus full **Instructor Guides**.
+Designed for newcomers and STEM learners who want to truly understand how data moves across a network—without getting buried in dry jargon on day one—Networking101 pairs intuitive plain-English explanations and everyday analogies with interactive browser widgets. Every module builds practical skills through **three-tier hands-on `.pcap` labs** (Foundations in the built-in Wireshark viewer, Applied analysis, and Stretch CLI challenges) plus full **Instructor Guides**.
 
 <CardGrid>
   <Card title="1. What Is a Packet & Framing" icon="document">
-    Encapsulation, Ethernet II headers, MAC addressing, 802.1Q tags, and IPv4 MTU fragmentation.
-    [Start Module 1 →](/modules/01-packets-and-framing/)
+    How data gets wrapped into frames and packets, MAC addresses, VLAN tags, and packet size limits
+    (MTU). [Start Module 1 →](/modules/01-packets-and-framing/)
   </Card>
   <Card title="2. IP, TCP, and UDP" icon="setting">
-    IPv4/IPv6 headers, CIDR bitmasking, `/31` & VLSM, TCP 3-way handshakes, `SEQ`/`ACK` tracking,
-    and UDP. [Start Module 2 →](/modules/02-ip-tcp-and-udp/)
+    IPv4 and IPv6 addresses, subnet neighborhoods and gateways, reliable TCP connections, and fast
+    UDP datagrams. [Start Module 2 →](/modules/02-ip-tcp-and-udp/)
   </Card>
   <Card title="3. Common Network Protocols" icon="random">
     Wire-level exchanges for ARP, DHCP, DNS, ICMP, HTTP, TLS, SSH, and NTP. [Start Module 3

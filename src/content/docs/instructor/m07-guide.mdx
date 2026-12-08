@@ -28,6 +28,8 @@ import { Aside, Tabs, TabItem } from '@astrojs/starlight/components';
 
 ## Tier 1 — Core Foundations (Answer Key)
 
+_Note on Browser Viewer vs. Wireshark Desktop / CLI:_ Lab 7 leads with the embedded `WiresharkViewer` (and Wireshark Desktop _Statistics → Protocol Hierarchy_ / _Conversations_), while optional CLI `<details>` blocks verify `tshark` and `tcpdump` counts. In the browser viewer, `dns.qry.type == 16` shows `10` frames (`5` TXT queries + `5` TXT responses), and `http.request.method == "GET"` shows `4` frames (`1` baseline `/status` + `3` `/checkin` beacons).
+
 1. **Macro statistics (`m07-incident-triage-mixed.pcap`, `109` frames):**
    - `tshark -r ... -q -z io,phs` shows `eth (109) -> arp (4), ip (105) -> udp (16: dns 14, ntp 2), tcp (89: http 8, tls 3, ssh 2)`.
    - `tshark -r ... -q -z conv,ip` lists `10` conversations:
@@ -39,11 +41,11 @@ import { Aside, Tabs, TabItem } from '@astrojs/starlight/components';
        - `10.10.10.11 <-> 192.0.2.50` (`2` frames, `0 -> 108 B` — hijacked outbound SYNs)
      - **Healthy Baseline:** `10.10.10.12 <-> 10.10.20.20` (`13` TLS), `10.10.10.11 <-> 10.10.20.20` (`11` HTTP), `10.10.99.10 <-> 10.10.20.20` (`11` Admin SSH), `10.10.10.11 <-> 10.10.20.53` (`4` DNS+NTP), `10.10.10.12 <-> 10.10.20.53` (`2` DNS).
 
-2. **Verified `tshark` & `tcpdump` counts (`m07-incident-triage-mixed.pcap`):**
-   - `arp.duplicate-address-detected || arp.duplicate-address-frame` -> **`2`** (`44|02:00:66:00:00:66|10.10.10.1`, `45|02:00:66:00:00:66|10.10.10.1`)
+2. **Verified `WiresharkViewer` / `tshark` / `tcpdump` counts (`m07-incident-triage-mixed.pcap`):**
+   - `arp.duplicate-address-detected` in browser viewer -> **`1`** (Frame 45; `tshark` `arp.duplicate-address-detected || arp.duplicate-address-frame` -> **`2`**: `44|02:00:66:00:00:66|10.10.10.1`, `45|02:00:66:00:00:66|10.10.10.1`)
    - `tcp.flags == 0x029` -> **`4`** (`tcp[tcpflags] == 0x29` -> **`4`**)
-   - `dns.qry.name contains "exfil.example.net"` -> **`10`**
-   - `ip.dst == 198.51.100.77` -> **`12`**
+   - `dns.qry.type == 16` / `dns.qry.name contains "exfil.example.net"` -> **`10`** (`5` TXT queries + `5` responses)
+   - `ip.dst == 198.51.100.77` -> **`12`** (`http.request.method == "GET"` -> **`4`** total: Frame `8` normal `/status` plus Frames `95`, `101`, `107` `/checkin` C2 callbacks)
    - `tcpdump` bidirectional host counts: `host 10.10.10.66` -> **`17`**, `host 203.0.113.45` -> **`17`**, `host 198.51.100.77` -> **`18`**.
 
 3. **Post-remediation negative checks (`m07-post-remediation-verify.pcap`, `39` frames):**
@@ -179,8 +181,8 @@ import { Aside, Tabs, TabItem } from '@astrojs/starlight/components';
 ## Grading Checklist
 
 - **Tier 1 (Foundations — 50%):**
-  - Complete `io,phs` and `conv,ip` triage summary classifying all `10` conversations in `m07-incident-triage-mixed.pcap` (`109` frames).
-  - Exact `tshark -Y` (`2` ARP dup, `4` Xmas, `10` DNS exfil, `12` C2 dst) and `tcpdump` BPF (`4` Xmas, `17` `host 10.10.10.66`, `17` `host 203.0.113.45`, `18` `host 198.51.100.77`) counts, plus `0` negative IoC counts on `m07-post-remediation-verify.pcap`.
+  - Complete protocol and conversation triage classifying all `10` conversations in `m07-incident-triage-mixed.pcap` (`109` frames) via Wireshark / browser viewer (or `tshark -z io,phs` and `conv,ip`).
+  - Exact display-filter (`1`–`2` ARP dup, `4` Xmas, `10` DNS exfil, `12` C2 dst / `3` `/checkin` GETs) and optional `tcpdump` BPF (`4` Xmas, `17` `host 10.10.10.66`, `17` `host 203.0.113.45`, `18` `host 198.51.100.77`) counts, plus `0` negative IoC counts on `m07-post-remediation-verify.pcap`.
 - **Tier 2 (Applied Analysis — 35%):**
   - Full inventory of healthy baseline Flows (Frames 1–43: ARP, DNS, HTTP, TLS, NTP, Admin SSH).
   - Accurate multi-frame profiling of all 3 concurrent threats: (a) `10.10.10.66` / `02:00:66:00:00:66` ARP spoof + Frames 46–47 hijack + internal SYN scan, (b) `203.0.113.45` Xmas + SYN scan, and (c) `10.10.10.13` DNS `TXT` exfil (`*.exfil.example.net`) + exact `5.000 s` `GET /checkin` C2 beacon (`198.51.100.77:8080`).

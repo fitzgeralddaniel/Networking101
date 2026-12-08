@@ -1,6 +1,6 @@
 ---
 title: '1.2 Ethernet II, MAC Addressing, 802.1Q & MTU'
-description: IEEE 802.3 Ethernet II framing, OUI and locally administered MAC bits, EtherType demultiplexing, IEEE 802.1Q VLAN tagging, and RFC 791/1191 IPv4 fragmentation math.
+description: How local Ethernet frames, MAC addresses, VLAN tags, and 1500-byte MTU size limits work in everyday networks.
 sidebar:
   order: 3
 ---
@@ -9,13 +9,31 @@ import { Aside } from '@astrojs/starlight/components';
 import PacketExplorer from '../../../../components/widgets/PacketExplorer.astro';
 import KnowledgeCheck from '../../../../components/KnowledgeCheck.astro';
 
-Layer 2 delivers frames across a **single broadcast domain** (a shared Ethernet segment or switched VLAN). Unlike Layer 3 IP addresses, Layer 2 MAC addresses are rewritten at every router hop—the source MAC becomes the egress router interface MAC and the destination MAC becomes the next-hop gateway or final host MAC.
+## The Big Picture: Local Couriers, Stickers & Truck Size Limits
+
+Think of sending a package across the country. Your **IP address** is like the final street address on the box—it stays the same from start to finish. Your **MAC address** is like the local delivery driver handing the box to the next sorting hub: **it only works on your current local network** (like your home Wi-Fi or office switch) and gets swapped out at every router along the way.
+
+Three more everyday rules govern Layer 2 Ethernet:
+
+- **EtherType ("What's inside?"):** A short 2-byte tag telling the receiver whether the frame carries IPv4, IPv6, or ARP.
+- **VLAN tags (802.1Q):** Like colored stickers placed on boxes so one trunk cable between switches can keep "Staff" and "Guest" traffic separate.
+- **MTU (`1500` bytes):** Like a delivery truck's max box size—anything bigger has to be split into smaller chunks or sized down before sending.
 
 ---
 
-## 1. IEEE 802.3 Ethernet II (DIX) Frame Format
+## Why It Matters ("So What?")
 
-Modern IP networks use **Ethernet II (DIX — DEC–Intel–Xerox)** framing (standardized alongside IEEE 802.3 and specified for IPv4 in **RFC 894**):
+- **MACs don't cross routers:** If you look at a packet capture on your home network, the Destination MAC is your _home router's_ MAC—not Google's! Knowing this prevents confusion when troubleshooting local vs. remote connectivity.
+- **MTU mismatches break "some" websites:** When you connect to a VPN, the extra VPN envelope shrinks the available truck space below `1500` bytes. If a firewall blocks the "shrink your packet!" signal, small pings work fine while large web pages mysteriously hang.
+- **VLAN tags explain mystery `0x8100` frames:** When inspecting traffic on a switch trunk, an extra `4`-byte VLAN tag shifts everything inside the frame slightly, which explains why `1500`-byte packets grow to `1518` bytes on trunks.
+
+---
+
+## Visual Walkthrough: Ethernet II, VLAN Tags & MTU Splitting
+
+### 1. The Ethernet II Frame
+
+Almost all wired and Wi-Fi IP traffic uses **Ethernet II** framing:
 
 <div
   class="n101-diagram"
@@ -155,31 +173,14 @@ Modern IP networks use **Ethernet II (DIX — DEC–Intel–Xerox)** framing (st
   </svg>
 </div>
 
-- **Minimum Ethernet frame size:** `64 B` on the wire (including `4 B` FCS), meaning the payload must be at least `46 B` (`60 B` in a libpcap capture without FCS). Shorter payloads (such as `28 B` ARP messages) are zero-padded to `46 B` by the NIC/PHY before transmission, though synthetic Scapy/virtual captures may record `42 B` (`14 + 28`) prior to NIC padding.
-- **EtherType (`>= 0x0600`):** Values ≥ `1536` (`0x0600`) identify the encapsulated protocol, distinguishing Ethernet II from IEEE 802.3 length fields (`<= 1500` / `<= 0x05DC`; values `1501–1535` are undefined):
-  - `0x0800`: IPv4 (RFC 894)
-  - `0x0806`: ARP (RFC 826)
-  - `0x86DD`: IPv6 (RFC 2464)
-  - `0x8100`: IEEE 802.1Q VLAN Tag (Customer VLAN Tag / C-TAG)
+- **MAC Addresses:** Written as six hex pairs like `02:00:10:00:00:11`. Usually the first 3 pairs identify the hardware maker (OUI), though virtual machines and modern phones often use software-generated or randomized privacy MACs. The special all-`f` address `ff:ff:ff:ff:ff:ff` is a **broadcast** ("everyone on this local switch, please listen!").
+- **Common EtherTypes:** `0x0800` = **IPv4**, `0x0806` = **ARP** (asks "who owns this IP?"), `0x86DD` = **IPv6**, and `0x8100` = **802.1Q VLAN Tag**.
 
 ---
 
-## 2. 48-Bit MAC Addressing: Bit 0 (I/G) and Bit 1 (U/L)
+### 2. Adding a 4-Byte VLAN Sticker (IEEE 802.1Q)
 
-A 48-bit MAC address is written as six colon-separated octets (e.g., `02:00:10:00:00:11`). The **two least-significant bits of the first octet** carry hardware semantics (transmitted first on the wire in IEEE 802.3 LSB-first bit order):
-
-- **Bit 0 (`0x01` mask) — I/G (Individual / Group):**
-  - `0`: **Unicast** frame (single target NIC)
-  - `1`: **Multicast / Broadcast** frame (`ff:ff:ff:ff:ff:ff` broadcast; `01:00:5e:xx:xx:xx` IPv4 multicast; `33:33:xx:xx:xx:xx` IPv6 multicast)
-- **Bit 1 (`0x02` mask) — U/L (Universal / Local):**
-  - `0`: **Universally Administered Address (UAA)** burned in by a vendor using an IEEE-assigned 24-bit **OUI (Organizationally Unique Identifier)** (bytes `0..2`)
-  - `1`: **Locally Administered Address (LAA)** overridden in software (e.g., hypervisors, containers, privacy MAC randomization, and our lab host `02:00:10:00:00:11` where `0x02 = 0000 0010b`)
-
----
-
-## 3. IEEE 802.1Q VLAN Tagging Overhead
-
-On switch-to-switch or router-on-a-stick trunk links, **IEEE 802.1Q** inserts a **4-byte tag** immediately after the Source MAC, shifting the original EtherType 4 bytes rightward and expanding the L2 header from `14 B` to **`18 B`**:
+On cables shared between switches (called **trunk links**), **IEEE 802.1Q** slips a `4`-byte sticker right after the Source MAC, growing the Ethernet header from `14 B` to **`18 B`**:
 
 <div
   class="n101-diagram"
@@ -315,121 +316,305 @@ On switch-to-switch or router-on-a-stick trunk links, **IEEE 802.1Q** inserts a 
   </svg>
 </div>
 
-- **TPID (`0x8100`):** Tag Protocol Identifier; signals to the NIC/switch that a 4-byte 802.1Q tag follows.
-- **TCI (16 bits):**
-  - **PCP (3 bits):** Priority Code Point (802.1p **QoS — Quality of Service** class `0..7`).
-  - **DEI (1 bit):** Drop Eligible Indicator.
-  - **VID (12 bits):** VLAN Identifier (`1..4094`; `0` = priority-tagged only, `4095` = reserved).
-- **Inner EtherType (`2 B`):** Identifies the encapsulated L3 payload (e.g., `0x0800` for IPv4).
-- **Wire impact:** A full `1500 B` IP packet inside an 802.1Q frame produces `1518 B` captured (`1522 B` with FCS), so switch ports must accept baby-giant `1522 B` frames to avoid silently dropping VLAN-tagged MTU traffic.
+Notice how the tag works: `0x8100` announces _"Wait—a VLAN label is next!"_, the next `2` bytes carry the **VLAN ID** (between `1` and `4094`, such as `VLAN 10`) plus optional traffic priority, and then the real **Inner EtherType** (`0x0800` for IPv4) follows right behind.
+
+Try clicking the fields inside **Packet Explorer** below to see an `802.1Q` VLAN-tagged frame up close:
 
 <PacketExplorer initialProtocol="ethernet_8021q" />
 
 ---
 
-## 4. Ethernet MTU (1500 B), MSS, and IPv4 Fragmentation
+### 3. MTU (`1500 B`) & Splitting Oversized Packets
 
-Standard Ethernet II enforces a **Maximum Transmission Unit (MTU)** of **`1500 B`** for the Layer 3 IP packet (not counting the `14 B` Ethernet header or `4 B` FCS).
+Standard Ethernet sets a **Maximum Transmission Unit (MTU)** of **`1500` bytes** for the Layer 3 IP packet (not counting the `14 B` Ethernet header). Because IPv4 uses `20 B` and TCP uses `20 B`, the largest chunk of app data that fits cleanly inside one standard TCP packet (**MSS**, Maximum Segment Size) is `1500 - 20 - 20 = 1460` bytes (`1440 B` over IPv6).
 
-- **TCP MSS (Maximum Segment Size):** For standard IPv4 (`20 B`) + TCP (`20 B`) without options, `MSS = 1500 - 20 - 20 = 1460 B`. Over IPv6 (`40 B` header), `MSS = 1500 - 40 - 20 = 1440 B`.
-- **Path MTU Discovery (PMTUD, RFC 1191):** Hosts normally set **`DF = 1` (Don't Fragment)** in IPv4. If a downstream link has a smaller MTU (e.g., `1400 B` over a GRE/WireGuard tunnel), the router drops the packet and returns **ICMP Type 3 Code 4 (Fragmentation Needed and DF Set)** with its next-hop MTU so the sender lowers its TCP MSS/packet size.
+What happens if someone tries to send a huge `2408`-byte IPv4 payload (like a giant `ping`) over a `1500`-byte Ethernet link?
 
-### IPv4 Fragmentation Math (RFC 791)
-
-When **`DF = 0`** and an IPv4 packet exceeds the egress link's `1500 B` MTU, the router splits the **IP payload** (everything after the `20 B` IPv4 header) into chunks aligned to **8-byte (64-bit) boundaries**, because the IPv4 `Fragment Offset` field is 13 bits wide and counts in **8-byte units** (2<sup>13</sup> × 8 = `65,536 B` max):
-
-```text
-Max IP payload per 1500 B MTU fragment = floor((1500 - 20) / 8) * 8 = 1480 B
-ip.frag_offset = (Byte Offset in Original IP Payload) / 8
-```
-
-### Worked Example: 2400-Byte ICMP Payload (`ip.id = 0x4d10`)
-
-Suppose a host sends an ICMP Echo Request carrying `2400 B` of data (`8 B` ICMP header + `2400 B` data = `2408 B` IP payload; unfragmented IP packet would be `2428 B` > `1500 B` MTU):
+- **Modern path (PMTUD / "Don't Fragment"):** Almost all modern apps set **`DF = 1` (Don't Fragment)**. If a router along the path has a smaller link MTU (say, `1400 B` on a VPN), it drops the oversized packet and sends back an **ICMP "Fragmentation Needed"** message telling the sender the smaller limit so the sender adjusts its packet size automatically.
+- **Classic IPv4 Fragmentation (`DF = 0`):** If `DF = 0`, an IPv4 packet larger than `1500 B` gets sliced into two or more fragments, each marked with the same **IP ID** (`0x4d10` below) so the receiver can glue them back together:
 
 <div class="n101-diagram" aria-label="2408-Byte IPv4 Payload Split Across Two 1500B MTU Fragments">
   <svg viewBox="0 0 820 185" role="img" aria-labelledby="m01-frag-title">
-    <title id="m01-frag-title">IPv4 Fragmentation of 2408-Byte IP Payload Across 1500B Ethernet MTU</title>
-    <rect x="16" y="16" width="788" height="36" rx="6" fill="var(--n101-surface-alt)" stroke="var(--n101-border)" stroke-width="1.5" />
-    <text x="410" y="39" text-anchor="middle" fill="var(--n101-text)" font-size="12" font-family="var(--sl-font-mono)">Original IPv4 Payload = 8B ICMP Header + 2400B Data = 2408B (ip.id = 0x4d10, DF = 0)</text>
-
-    <rect x="16" y="72" width="120" height="44" rx="4" fill="var(--n101-surface-alt)" stroke="var(--n101-border)" stroke-width="1.5" />
-    <text x="76" y="92" text-anchor="middle" fill="var(--n101-accent-high)" font-size="11.5" font-weight="700">Eth II (14B)</text>
-    <text x="76" y="108" text-anchor="middle" fill="var(--n101-muted)" font-size="10.5" font-family="var(--sl-font-mono)">Fragment 1</text>
-
-    <rect x="140" y="72" width="140" height="44" rx="4" fill="var(--n101-surface-alt)" stroke="var(--n101-border)" stroke-width="1.5" />
-    <text x="210" y="92" text-anchor="middle" fill="var(--n101-accent-high)" font-size="11.5" font-weight="700">IPv4 Hdr (20B)</text>
-    <text x="210" y="108" text-anchor="middle" fill="var(--n101-muted)" font-size="10.5" font-family="var(--sl-font-mono)">MF=1, off=0 (0x2000)</text>
-
-    <rect x="284" y="72" width="520" height="44" rx="4" fill="var(--n101-accent-low)" stroke="var(--n101-accent)" stroke-width="1.5" />
-    <text x="544" y="92" text-anchor="middle" fill="var(--n101-accent-high)" font-size="11.5" font-weight="700">Fragment 1 Payload: 1480B (8B ICMP hdr + 1472B data)</text>
-    <text x="544" y="108" text-anchor="middle" fill="var(--n101-text)" font-size="10.5" font-family="var(--sl-font-mono)">ip.len = 1500B | frame.len = 1514B | bytes [0..1479]</text>
-
-    <rect x="16" y="128" width="120" height="44" rx="4" fill="var(--n101-surface-alt)" stroke="var(--n101-border)" stroke-width="1.5" />
-    <text x="76" y="148" text-anchor="middle" fill="var(--n101-accent-high)" font-size="11.5" font-weight="700">Eth II (14B)</text>
-    <text x="76" y="164" text-anchor="middle" fill="var(--n101-muted)" font-size="10.5" font-family="var(--sl-font-mono)">Fragment 2</text>
-
-    <rect x="140" y="128" width="140" height="44" rx="4" fill="var(--n101-surface-alt)" stroke="var(--n101-border)" stroke-width="1.5" />
-    <text x="210" y="148" text-anchor="middle" fill="var(--n101-accent-high)" font-size="11.5" font-weight="700">IPv4 Hdr (20B)</text>
-    <text x="210" y="164" text-anchor="middle" fill="var(--n101-muted)" font-size="10.5" font-family="var(--sl-font-mono)">MF=0, off=185 (0x00b9)</text>
-
-    <rect x="284" y="128" width="320" height="44" rx="4" fill="var(--n101-ok-bg)" stroke="var(--n101-ok)" stroke-width="1.5" />
-    <text x="444" y="148" text-anchor="middle" fill="var(--n101-ok)" font-size="11.5" font-weight="700">Fragment 2 Payload: 928B</text>
-    <text x="444" y="164" text-anchor="middle" fill="var(--n101-text)" font-size="10.5" font-family="var(--sl-font-mono)">ip.len = 948B | frame.len = 962B</text>
-
+    <title id="m01-frag-title">
+      {'IPv4 Fragmentation of 2408-Byte IP Payload Across 1500B Ethernet MTU'}
+    </title>
+    <rect
+      x="16"
+      y="16"
+      width="788"
+      height="36"
+      rx="6"
+      fill="var(--n101-surface-alt)"
+      stroke="var(--n101-border)"
+      stroke-width="1.5"
+    />
+    <text
+      x="410"
+      y="39"
+      text-anchor="middle"
+      fill="var(--n101-text)"
+      font-size="12"
+      font-family="var(--sl-font-mono)"
+    >
+      {'Original IPv4 Payload = 8B ICMP Header + 2400B Data = 2408B (ip.id = 0x4d10, DF = 0)'}
+    </text>
+    <rect
+      x="16"
+      y="72"
+      width="120"
+      height="44"
+      rx="4"
+      fill="var(--n101-surface-alt)"
+      stroke="var(--n101-border)"
+      stroke-width="1.5"
+    />
+    <text
+      x="76"
+      y="92"
+      text-anchor="middle"
+      fill="var(--n101-accent-high)"
+      font-size="11.5"
+      font-weight="700"
+    >
+      {'Eth II (14B)'}
+    </text>
+    <text
+      x="76"
+      y="108"
+      text-anchor="middle"
+      fill="var(--n101-muted)"
+      font-size="10.5"
+      font-family="var(--sl-font-mono)"
+    >
+      {'Fragment 1'}
+    </text>
+    <rect
+      x="140"
+      y="72"
+      width="140"
+      height="44"
+      rx="4"
+      fill="var(--n101-surface-alt)"
+      stroke="var(--n101-border)"
+      stroke-width="1.5"
+    />
+    <text
+      x="210"
+      y="92"
+      text-anchor="middle"
+      fill="var(--n101-accent-high)"
+      font-size="11.5"
+      font-weight="700"
+    >
+      {'IPv4 Hdr (20B)'}
+    </text>
+    <text
+      x="210"
+      y="108"
+      text-anchor="middle"
+      fill="var(--n101-muted)"
+      font-size="10.5"
+      font-family="var(--sl-font-mono)"
+    >
+      {'MF=1, off=0 (0x2000)'}
+    </text>
+    <rect
+      x="284"
+      y="72"
+      width="520"
+      height="44"
+      rx="4"
+      fill="var(--n101-accent-low)"
+      stroke="var(--n101-accent)"
+      stroke-width="1.5"
+    />
+    <text
+      x="544"
+      y="92"
+      text-anchor="middle"
+      fill="var(--n101-accent-high)"
+      font-size="11.5"
+      font-weight="700"
+    >
+      {'Fragment 1 Payload: 1480B (8B ICMP hdr + 1472B data)'}
+    </text>
+    <text
+      x="544"
+      y="108"
+      text-anchor="middle"
+      fill="var(--n101-text)"
+      font-size="10.5"
+      font-family="var(--sl-font-mono)"
+    >
+      {'ip.len = 1500B | frame.len = 1514B | bytes [0..1479]'}
+    </text>
+    <rect
+      x="16"
+      y="128"
+      width="120"
+      height="44"
+      rx="4"
+      fill="var(--n101-surface-alt)"
+      stroke="var(--n101-border)"
+      stroke-width="1.5"
+    />
+    <text
+      x="76"
+      y="148"
+      text-anchor="middle"
+      fill="var(--n101-accent-high)"
+      font-size="11.5"
+      font-weight="700"
+    >
+      {'Eth II (14B)'}
+    </text>
+    <text
+      x="76"
+      y="164"
+      text-anchor="middle"
+      fill="var(--n101-muted)"
+      font-size="10.5"
+      font-family="var(--sl-font-mono)"
+    >
+      {'Fragment 2'}
+    </text>
+    <rect
+      x="140"
+      y="128"
+      width="140"
+      height="44"
+      rx="4"
+      fill="var(--n101-surface-alt)"
+      stroke="var(--n101-border)"
+      stroke-width="1.5"
+    />
+    <text
+      x="210"
+      y="148"
+      text-anchor="middle"
+      fill="var(--n101-accent-high)"
+      font-size="11.5"
+      font-weight="700"
+    >
+      {'IPv4 Hdr (20B)'}
+    </text>
+    <text
+      x="210"
+      y="164"
+      text-anchor="middle"
+      fill="var(--n101-muted)"
+      font-size="10.5"
+      font-family="var(--sl-font-mono)"
+    >
+      {'MF=0, off=185 (0x00b9)'}
+    </text>
+    <rect
+      x="284"
+      y="128"
+      width="320"
+      height="44"
+      rx="4"
+      fill="var(--n101-ok-bg)"
+      stroke="var(--n101-ok)"
+      stroke-width="1.5"
+    />
+    <text
+      x="444"
+      y="148"
+      text-anchor="middle"
+      fill="var(--n101-ok)"
+      font-size="11.5"
+      font-weight="700"
+    >
+      {'Fragment 2 Payload: 928B'}
+    </text>
+    <text
+      x="444"
+      y="164"
+      text-anchor="middle"
+      fill="var(--n101-text)"
+      font-size="10.5"
+      font-family="var(--sl-font-mono)"
+    >
+      {'ip.len = 948B | frame.len = 962B'}
+    </text>
   </svg>
 </div>
 
-Notice two operational consequences visible in packet captures:
+---
 
-1. Only **Fragment 1** contains the Layer 4 (ICMP/UDP/TCP) header. Non-initial fragments (`ip.frag_offset > 0`) carry raw upper-layer payload bytes starting at byte `1480`.
-2. Both fragments share the same `ip.id` (`0x4d10`), `src`, `dst`, and `proto`. In Fragment 2, the 16-bit Flags+Offset word is `0x00b9` (`000` flags + `185 = 0x00b9`), while Fragment 1 is `0x2000` (`001` MF=1 + `0`).
+## Practical Networking 101 Takeaways
 
-<Aside type="caution" title="IPv6 Removes In-Flight Fragmentation">
-  In **IPv6 (RFC 8200)**, routers **never** fragment packets in transit. If a packet exceeds the
-  path MTU, the router drops it and returns **ICMPv6 Packet Too Big (Type 2)** with the link MTU.
-  Any necessary fragmentation is performed exclusively by the originating source using a **Fragment
-  Extension Header (Next Header = 44)**.
-</Aside>
+1. **Fragment 1 carries the Layer 4 header; later fragments don't:** In a fragmented packet, only the first piece contains the TCP, UDP, or ICMP header. Follow-up fragments just carry raw continuation bytes (`ip.frag_offset > 0`) glued back together using `ip.id` and the **More Fragments (`MF`)** flag.
+2. **IPv6 bans mid-path router fragmentation:** IPv6 routers never chop up packets on the fly. If an IPv6 packet is too big, the router drops it and returns **ICMPv6 Packet Too Big (Type 2)** so the sender shrinks future packets.
+3. **1500 B MTU + 802.1Q = 1518 B captured:** When you see `1514` bytes in Wireshark, that's a full `1500 B` IP packet inside a `14 B` Ethernet header. With a `4 B` VLAN tag added on a trunk link, it becomes `1518` bytes.
+
+<details class="n101-rfc-ref">
+<summary>Standards & RFC Reference (Optional)</summary>
+
+- **IEEE 802.3 & RFC 894:** Minimum Ethernet frame size is `64 B` on the wire (`60 B` in libpcap without `4 B` FCS; short payloads like `28 B` ARP are zero-padded to `46 B` on hardware NICs). Values ≥ `1536` (`0x0600`) in bytes `12..13` are EtherTypes (`0x0800` IPv4 RFC 894, `0x0806` ARP RFC 826, `0x86DD` IPv6 RFC 2464, `0x8100` 802.1Q C-TAG); values `<= 1500` denote legacy IEEE 802.3 length fields.
+- **48-bit MAC Address Semantics (IEEE 802.3 LSB-First):** In byte `0`, bit `0` (`0x01`) is **I/G** (`0` = unicast, `1` = multicast/broadcast like `ff:ff:ff:ff:ff:ff`), and bit `1` (`0x02`) is **U/L** (`0` = factory OUI-assigned UAA, `1` = locally administered LAA like `02:00:10:00:00:11`).
+- **IEEE 802.1Q TCI Fields:** The 16-bit Tag Control Information after `0x8100` holds `3`-bit **PCP** (QoS class `0..7`), `1`-bit **DEI**, and `12`-bit **VID** (`1..4094`). Switch ports must allow `1522 B` baby-giant frames (`1518 B` + `4 B` FCS).
+- **IPv4 Fragmentation Offset Math (RFC 791 & PMTUD RFC 1191 / RFC 8201):** `Fragment Offset` is a 13-bit field counting in **8-byte units** (`2^13 × 8 = 65,536 B`). On a `1500 B` MTU link (`1480 B` IP payload max), Fragment 1 carries bytes `0..1479` (`MF = 1`, `ip.frag_offset = 0`, Flags+Offset word `0x2000`), and Fragment 2 starts at byte `1480`, giving `ip.frag_offset = 1480 / 8 = 185` (`0x00b9`).
+
+</details>
 
 ---
 
 <KnowledgeCheck
-  title="Check Your Understanding: Ethernet II, 802.1Q & Fragmentation"
+  title="Check Your Understanding: Ethernet, MACs, VLANs & MTU"
   questions={[
     {
       prompt:
-        'Inspecting the first octet of MAC address 02:00:10:00:00:11, what do bit 0 (I/G) and bit 1 (U/L) indicate?',
+        'Your laptop sends a packet through 3 home/ISP routers to reach a web server. What happens to the Source and Destination MAC addresses vs. the IP addresses at each router hop?',
       options: [
-        'Multicast / Universally Administered',
-        'Unicast / Locally Administered',
-        'Broadcast / Universally Administered',
-        'Multicast / Locally Administered',
+        'Both MAC addresses and IP addresses stay identical from laptop to server',
+        'MAC addresses are rewritten at every router hop for the next local link, while Source and Destination IP addresses normally stay intact end-to-end',
+        'IP addresses are rewritten at every switch, while MAC addresses never change',
+        'Both MAC and IP addresses are stripped off at the first router',
       ],
       correctIndex: 1,
       explanation:
-        '0x02 in binary is 0000 0010. Bit 0 (I/G) is 0 (unicast), and bit 1 (U/L) is 1 (locally administered).',
+        'MAC addresses have local link scope and are swapped at each Layer 3 router hop, whereas IP addresses guide the packet end-to-end (ignoring NAT at network edges).',
     },
     {
       prompt:
-        'An unfragmented 1500-byte IPv4 packet is encapsulated with an IEEE 802.1Q VLAN tag on an Ethernet trunk. What are the outer EtherType (TPID) and total captured frame length (excluding FCS)?',
+        'A company wants both "Corporate" and "Guest" Wi-Fi traffic to share a single cable between two switches without mixing devices together. Which Layer 2 feature solves this?',
       options: [
-        '0x0800 and 1514 bytes',
-        '0x8100 and 1518 bytes',
-        '0x8100 and 1522 bytes',
-        '0x86DD and 1518 bytes',
+        'Increasing Ethernet MTU to 9000 bytes',
+        'IEEE 802.1Q VLAN tagging (adding a 4-byte tag with a VLAN ID)',
+        'Changing every device MAC address to ff:ff:ff:ff:ff:ff',
+        'Disabling Ethernet FCS checksums',
       ],
       correctIndex: 1,
       explanation:
-        '802.1Q places TPID 0x8100 at bytes 12–13 and adds 4 bytes to the 14-byte Ethernet II header (18 bytes L2 + 1500 bytes IPv4 = 1518 bytes captured; 1522 bytes on wire with 4-byte FCS).',
+        'IEEE 802.1Q inserts a 4-byte VLAN tag (TPID 0x8100 + VLAN ID) so one physical trunk cable can safely carry multiple isolated virtual LANs.',
     },
     {
       prompt:
-        'A 3000-byte IP payload (DF=0) is fragmented across a 1500-byte Ethernet MTU (20-byte IPv4 header). What is tshark ip.frag_offset for the THIRD fragment?',
-      options: ['185', '370', '2960', '1480'],
-      correctIndex: 1,
+        'A remote worker connects over a VPN (which lowers the path MTU to 1400 bytes), and large web pages hang indefinitely while tiny pings succeed. What most likely broke?',
+      options: [
+        'Packets have Don’t Fragment (DF = 1) set, and something is blocking the ICMP "Fragmentation Needed" messages needed for Path MTU Discovery',
+        'Ethernet switches cannot forward packets smaller than 1500 bytes',
+        'The VPN changed the EtherType from IPv4 to ARP',
+        'MAC addresses exceeded 48 bits',
+      ],
+      correctIndex: 0,
       explanation:
-        'Fragment 1 carries bytes 0..1479 (offset 0), Fragment 2 carries bytes 1480..2959 (offset 1480/8 = 185), and Fragment 3 carries bytes 2960..2999 (offset 2960/8 = 370).',
+        'When DF=1 is set and Path MTU Discovery ICMP replies are blocked (a "PMTUD black hole"), the sender never learns to shrink its packets below 1400 bytes, so large responses keep getting dropped.',
+    },
+    {
+      prompt:
+        'What does a switch do when it receives an Ethernet frame whose Destination MAC address is ff:ff:ff:ff:ff:ff?',
+      options: [
+        'Drops the frame immediately because it is invalid',
+        'Sends it straight across the Internet to a DNS server',
+        'Floods (broadcasts) the frame to all other ports in that same local network/VLAN',
+        'Converts the frame into an IPv6 packet',
+      ],
+      correctIndex: 2,
+      explanation:
+        'ff:ff:ff:ff:ff:ff is the Ethernet broadcast address, used by protocols like ARP and DHCP to reach every device on the local broadcast domain.',
     },
   ]}
 />

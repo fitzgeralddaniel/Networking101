@@ -1,9 +1,9 @@
 ---
 title: Networking Glossary
-description: Concise, engineering-grade alphabetical reference of core L2–L7, TCP/IP, routing, switching, and packet-forensics terms for STEM newcomers.
+description: Clear, alphabetical reference of core networking, TCP/IP, routing, switching, and packet-analysis terms for learners.
 ---
 
-A concise, alphabetically organized reference for protocol fields, state machines, addressing math, and packet-forensics terminology used across Networking101. For bitmasks and CLI syntax, pair this page with the [Networking Cheatsheet](/reference/cheatsheet/).
+A clear, alphabetically organized reference for protocol concepts, addressing, and packet-analysis terms used across Networking101. For quick filter syntax and address tables, pair this page with the [Networking Cheatsheet](/reference/cheatsheet/).
 
 ---
 
@@ -62,7 +62,7 @@ A small, bounded, backward-jump-free kernel bytecode virtual machine compiled by
 
 ### CIDR (Classless Inter-Domain Routing — RFC 4632)
 
-IP addressing notation written as `address/prefix_length` (e.g., `10.10.20.0/24`), replacing legacy fixed Class A/B/C boundaries. The prefix length `N` specifies the `N` leading network bits; the remaining `32 - N` bits (IPv4) or `128 - N` bits (IPv6) identify hosts within the block.
+IP addressing notation written as `address/prefix_length` (e.g., `10.10.20.0/24`) that replaced legacy fixed network classes. The prefix length `N` specifies how many leading bits identify the **network neighborhood** (for example, `/24` means the first 24 bits / 3 octets); the remaining `32 - N` bits (IPv4) or `128 - N` bits (IPv6) identify individual hosts inside that network.
 
 ### Congestion Window (`cwnd`)
 
@@ -107,7 +107,7 @@ A covert exfiltration or C2 transport channel that encodes arbitrary data (e.g.,
 
 ### Encapsulation
 
-The process of wrapping an upper-layer Protocol Data Unit (PDU) inside a lower-layer header (and optional trailer) as data descends the stack: Application **Data** → TCP **Segment** / UDP **Datagram** → IP **Packet** → Ethernet **Frame** → physical **Bits**. Each layer treats the encapsulated payload as opaque bytes.
+The process of wrapping data inside nested headers—like putting a letter inside an envelope, then inside a shipping box—as it moves down the network stack: Application **Data** → TCP **Segment** / UDP **Datagram** → IP **Packet** → Ethernet **Frame** → physical **Bits**. Each layer only reads its own label and passes the inner contents up or down untouched.
 
 ### EtherType
 
@@ -155,7 +155,7 @@ The Layer 3 forwarding algorithm used by routers to select the winning route for
 
 ### MAC Address (Media Access Control Address)
 
-A 48-bit (6-byte) Layer 2 hardware identifier formatted as six hex octets (e.g., `02:00:10:00:00:11`). The first 3 bytes form the Organizationally Unique Identifier (OUI); bit 1 of the first byte indicates a locally administered address (`02:...`), and bit 0 indicates unicast (`0`) vs. multicast/broadcast (`1`). MAC addresses have **link-local scope** and are rewritten at every L3 router hop.
+A 48-bit (6-byte) Layer 2 hardware identifier written as six hex pairs (e.g., `02:00:10:00:00:11`). The first 3 bytes usually identify the hardware manufacturer (OUI), while some operating systems and virtual machines assign software/randomized MACs. Unlike IP addresses, MAC addresses only work on your **local network segment** and are rewritten at every Layer 3 router hop. (Under the hood, bit 0 of the first byte marks unicast vs. multicast/broadcast, and bit 1 marks factory-assigned vs. locally administered.)
 
 ### MSL (Maximum Segment Lifetime — RFC 9293)
 
@@ -206,6 +206,10 @@ Core DNS header/question fields inspected during protocol forensics (`m03-arp-dh
 ---
 
 ## R
+
+### RFC (Request for Comments)
+
+The open technical specification documents published by the **IETF (Internet Engineering Task Force)** and Internet pioneers that define how Internet protocols work—such as IPv4 (RFC 791), UDP (RFC 768), and TCP (RFC 9293). Because everyone follows the same public RFC blueprints, laptops, phones, and routers made by completely different companies can communicate seamlessly. Despite the humble name ("Request for Comments"), finalized RFCs act as the official rulebooks of the Internet.
 
 ### RIB / FIB (Routing Information Base / Forwarding Information Base)
 
@@ -268,7 +272,7 @@ All 11 lifecycle states tracked per TCP socket in the TCB:
 
 ### Three-Way Handshake
 
-TCP's connection establishment exchange (`SYN`, `SYN+ACK`, `ACK`) synchronizing initial sequence numbers (`ISN`) and negotiating options (MSS, Window Scale, SACK). Both `SYN` and `FIN` consume **1 logical sequence number** despite carrying zero payload bytes.
+TCP's three-step greeting (`SYN`, `SYN+ACK`, `ACK`) before sending application data. Both sides confirm they can hear each other, agree on starting sequence numbers (`ISN`), and negotiate options like max segment size (`MSS`). Both `SYN` and `FIN` consume **1 sequence number** even though they carry zero data bytes, so the peer's `ACK` can prove the greeting or goodbye arrived.
 
 ### TLS Handshake (Transport Layer Security — RFC 8446)
 

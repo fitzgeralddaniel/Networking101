@@ -1,15 +1,31 @@
 ---
 title: 'Module 4 Lab: Baseline Characterization & Thresholds'
-description: Three-tier packet analysis lab computing protocol hierarchy, TCP flow symmetry, DNS/ARP/DHCP/NTP cadence, and TTL invariants on m04-baseline-normal-lan.pcap.
+description: Wireshark-first three-tier packet analysis lab characterizing protocol mix, TCP flow symmetry, DNS/ARP/DHCP/NTP cadence, and TTL invariants on m04-baseline-normal-lan.pcap.
 sidebar:
   order: 3
 ---
 
 import { Aside, Steps } from '@astrojs/starlight/components';
+import WiresharkViewer from '../../../../components/widgets/WiresharkViewer.astro';
 
 ## Lab Capture & Objective
 
-Download or open the deterministic Module 4 capture:
+Inspect the healthy enterprise LAN baseline capture directly in the built-in Wireshark packet viewer below, or click **Download .pcap** to open it in Wireshark Desktop:
+
+<WiresharkViewer
+  captureId="m04-baseline-normal-lan"
+  title="Module 4 Capture — Healthy Enterprise LAN Baseline (72 Frames)"
+  quickFilters={[
+    { label: 'DNS & Errors', expr: 'dns' },
+    { label: 'NXDOMAIN only', expr: 'dns.flags.rcode == 3' },
+    { label: 'TCP SYN Starts', expr: 'tcp.flags.syn == 1 && tcp.flags.ack == 0' },
+    { label: 'TCP Resets (RST)', expr: 'tcp.flags.reset == 1' },
+    { label: 'ARP', expr: 'arp' },
+    { label: 'DHCP', expr: 'dhcp' },
+    { label: 'NTP', expr: 'ntp' },
+    { label: 'External (TTL < 60)', expr: 'ip.ttl < 60' },
+  ]}
+/>
 
 - **PCAP Download:** [`m04-baseline-normal-lan.pcap`](/pcaps/m04-baseline/m04-baseline-normal-lan.pcap) (`72` frames, `52.54 s`)
 - **Local CLI Path:** `public/pcaps/m04-baseline/m04-baseline-normal-lan.pcap`
@@ -22,55 +38,78 @@ Download or open the deterministic Module 4 capture:
 
 ## Tier 1 — Core Foundations (Guided)
 
+Use the built-in Wireshark viewer above (or Wireshark Desktop) to inspect the baseline visually first. Expand **Prefer the terminal? CLI equivalents** below if you want the `tshark` commands.
+
 <Steps>
 
-1. **Generate the Protocol Hierarchy & Endpoint Inventory:**
+1.  **Measure the Capture Size, Protocol Mix & Top Talker:**
 
-   ```bash
-   tshark -r public/pcaps/m04-baseline/m04-baseline-normal-lan.pcap -q -z io,phs
-   tshark -r public/pcaps/m04-baseline/m04-baseline-normal-lan.pcap -q -z endpoints,ip
-   ```
+    Look at the packet count badge (**`72 packets`**) and scroll through the color-coded packet rows to see the overall mix of traffic (`TCP`, `DNS`, `NTP`, `ARP`, `DHCP`, `ICMP`, `SSH`). Notice which internal servers appear most often (`10.10.20.20` web/SSH server and `10.10.20.53` DNS/NTP/DHCP server).
+    - _(Wireshark Desktop tip: open **Statistics → Protocol Hierarchy** and **Statistics → Endpoints** to see exact percentages and `10.10.20.20` as the top IPv4 talker.)_
 
-   Record the total frame count (`72`), total bytes (`5,485`), TCP vs. UDP frame counts, and top IPv4 talker (`10.10.20.20`).
+2.  **Audit TCP Connection Symmetry (`SYN`, `SYN+ACK`, `RST`):**
 
-2. **Audit TCP Connection Symmetry (`SYN`, `SYN+ACK`, `RST`):**
+    - Click **`TCP SYN Starts`** (`tcp.flags.syn == 1 && tcp.flags.ack == 0`) to see how many new TCP connections opened: confirm **`4` `SYN` frames** (Frames `7`, `22`, `43`, `58` on ports `80`, `443`, `443`, `22`).
+    - Type `tcp.flags.syn == 1 && tcp.flags.ack == 1` into the Display Filter box to confirm **`4` `SYN, ACK` replies**.
+    - Click **`TCP Resets (RST)`** (`tcp.flags.reset == 1`) to verify **`0` `RST` frames**. Every conversation starts and finishes cleanly!
 
-   ```bash
-   tshark -r public/pcaps/m04-baseline/m04-baseline-normal-lan.pcap -q -z conv,tcp
-   tshark -r public/pcaps/m04-baseline/m04-baseline-normal-lan.pcap -Y "tcp.flags.syn == 1 && tcp.flags.ack == 0" -T fields -e frame.number -e ip.src -e ip.dst -e tcp.dstport
-   tshark -r public/pcaps/m04-baseline/m04-baseline-normal-lan.pcap -Y "tcp.flags.reset == 1"
-   ```
+3.  **Audit All DNS Queries & Spot the Normal Typo:**
 
-   Verify `4` `SYN` frames, `4` `SYN+ACK` frames, and `0` `RST` frames across ports `80`, `443`, and `22`.
-
-3. **Audit All DNS Queries & Responses:**
-
-   ```bash
-   tshark -r public/pcaps/m04-baseline/m04-baseline-normal-lan.pcap \
-     -Y "dns" -T fields -E header=y \
-     -e frame.number -e ip.src -e dns.qry.name -e dns.flags.response -e dns.flags.rcode
-   ```
-
-   Confirm `10` DNS frames (`5` queries, `5` responses) and identify the single `NXDOMAIN` (`rcode = 3`).
+    - Click **`DNS & Errors`** (`dns`) and verify **`10` DNS frames** (`5` questions paired with `5` answers).
+    - Click **`NXDOMAIN only`** (`dns.flags.rcode == 3`) to isolate the single `No such name` response in Frame **`19`** (`cdm.example.net`).
 
 </Steps>
+
+<details>
+<summary>Prefer the terminal? Tier 1 CLI equivalents (Optional)</summary>
+
+**Step 1 — Protocol hierarchy & IP endpoints:**
+
+```bash
+tshark -r public/pcaps/m04-baseline/m04-baseline-normal-lan.pcap -q -z io,phs
+tshark -r public/pcaps/m04-baseline/m04-baseline-normal-lan.pcap -q -z endpoints,ip
+```
+
+**Step 2 — TCP connection symmetry (`4` SYNs, `4` SYN+ACKs, `0` RSTs):**
+
+```bash
+tshark -r public/pcaps/m04-baseline/m04-baseline-normal-lan.pcap -q -z conv,tcp
+tshark -r public/pcaps/m04-baseline/m04-baseline-normal-lan.pcap -Y "tcp.flags.syn == 1 && tcp.flags.ack == 0" -T fields -e frame.number -e ip.src -e ip.dst -e tcp.dstport
+tshark -r public/pcaps/m04-baseline/m04-baseline-normal-lan.pcap -Y "tcp.flags.reset == 1"
+```
+
+**Step 3 — DNS queries & single `NXDOMAIN` (`rcode = 3`):**
+
+```bash
+tshark -r public/pcaps/m04-baseline/m04-baseline-normal-lan.pcap \
+  -Y "dns" -T fields -E header=y \
+  -e frame.number -e ip.src -e dns.qry.name -e dns.flags.response -e dns.flags.rcode
+```
+
+</details>
 
 ---
 
 ## Tier 2 — Applied Analysis (Independent)
 
+Answer each question below by filtering and expanding layers in the built-in Wireshark viewer (or Wireshark Desktop).
+
 1. **DNS → TLS SNI Correlation:**
-   Correlate the DNS `NXDOMAIN` typo in Frame `18–19` with the immediately following DNS resolution and TLS `ClientHello` (`tls.handshake.extensions_server_name`). Which workstation resolved `cdn.example.net` and `docs.example.com`, and which destination IPs did each connect to on TCP `443`?
+   Clear the filter and scroll to Frames **`18–25`**, then also inspect Frames **`41–46`** (or filter `tls` and click each **`Client Hello`**):
+   - Which workstation mistyped `cdm.example.net` in Frames `18–19`, then corrected it to `cdn.example.net`?
+   - Which destination IPs did the workstations connect to on TCP `443` for `cdn.example.net` and `docs.example.com`?
+
 2. **Unicast ARP Refresh & Unicast DHCP Renewal:**
-   - Filter for `arp` and compare Frame `1` vs. Frame `37` (`eth.dst`, `arp.opcode`, `frame.time_relative`). Why is Frame `37` unicast?
-   - Filter for `dhcp` and explain why Frames `35–36` use unicast IP addresses instead of `255.255.255.255`.
+   - Click **`ARP`** (`arp`) and compare Frame **`1`** vs. Frame **`37`**. Expand the **Ethernet II** layer of both frames: why is Frame `1` sent to `ff:ff:ff:ff:ff:ff` while Frame `37` goes directly to `02:00:10:00:00:01`?
+   - Click **`DHCP`** (`dhcp`) and inspect Frames **`35–36`**. Why do both packets use unicast IP addresses (`10.10.10.12 <-> 10.10.20.53`) instead of `255.255.255.255` broadcast?
+
 3. **NTP Cadence & Stratum Inventory:**
-   Filter for `ntp` and list all `6` frames with their timestamps, client/server IPs, `ntp.flags.mode`, and `ntp.stratum`. Why do `10.10.10.11` and `10.10.10.13` see `stratum = 2` while `10.10.10.12` sees `stratum = 1`?
+   Click **`NTP`** (`ntp`) to list all `6` frames (`3–4`, `39–40`, `71–72`) with their timestamps and client/server IPs. _(Open the `.pcap` in Wireshark Desktop or run the CLI hint below to inspect `ntp.flags.mode` and `ntp.stratum`: why do `10.10.10.11` and `10.10.10.13` see `stratum = 2` while `10.10.10.12` sees `stratum = 1`?)_
 
 <details>
-<summary>Hint 1 (Tier 2 — SNI, ARP, DHCP Fields)</summary>
+<summary>Hint 1 (Tier 2 — SNI, ARP, DHCP Inspection / CLI)</summary>
 
-Run `tshark` with `-Y "tls.handshake.extensions_server_name" -T fields -e frame.number -e ip.src -e ip.dst -e tls.handshake.extensions_server_name`, `-Y "arp" -T fields -e frame.number -e frame.time_relative -e eth.dst -e arp.opcode`, and `-Y "dhcp" -T fields -e frame.number -e ip.src -e ip.dst -e dhcp.option.dhcp`.
+In the built-in viewer, filter `tls` and click Frames `25` and `46` (`Client Hello`) to read **Server Name (SNI)** and **Source/Destination IP**. For CLI verification: run `tshark` with `-Y "tls.handshake.extensions_server_name" -T fields -e frame.number -e ip.src -e ip.dst -e tls.handshake.extensions_server_name`, `-Y "arp" -T fields -e frame.number -e frame.time_relative -e eth.dst -e arp.opcode`, and `-Y "dhcp" -T fields -e frame.number -e ip.src -e ip.dst -e dhcp.option.dhcp`.
 
 </details>
 
@@ -85,8 +124,10 @@ Run `tshark -r public/pcaps/m04-baseline/m04-baseline-normal-lan.pcap -Y "ntp" -
 
 ## Tier 3 — Advanced / Deep-Dive Stretch
 
+Use `tshark`, `tcpdump`, and the `ip.ttl < 60` quick filter for these deep-dive tasks:
+
 1. **Separating Internal vs. External Flows by TTL:**
-   Write a `tshark` display filter isolating frames whose `ip.ttl` indicates multiple external router hops (below `60`) on `m04-baseline-normal-lan.pcap`. How many frames match, which two source IPs do they come from, and how many router hops away are those external servers assuming initial `TTL = 64`?
+   Filter for **`External (TTL < 60)`** (`ip.ttl < 60`) in the viewer or `tshark` on `m04-baseline-normal-lan.pcap`. How many frames match, which two source IPs do they come from, and how many router hops away are those external servers assuming initial `TTL = 64`?
 2. **BPF Equivalence Verification (`tcpdump`):**
    Write two `tcpdump` BPF filters against `m04-baseline-normal-lan.pcap` and report each exact match count:
    - One matching all ARP and NTP frames.

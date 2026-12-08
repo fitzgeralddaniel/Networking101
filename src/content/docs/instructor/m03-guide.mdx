@@ -10,8 +10,8 @@ sidebar:
 - **Target Captures (`public/pcaps/m03-protocols/`):**
   1. `m03-arp-dhcp-dns-icmp.pcap` (`16` frames)
   2. `m03-http-tls-ssh-ntp.pcap` (`37` frames)
-- **Suggested Pacing:** 70 min lecture (`3.1` ARP/DHCP/DNS/ICMP 30 min + `3.2` HTTP/TLS/SSH/NTP 30 min + `KnowledgeCheck` 10 min), 65 min lab (Tier 1–2 in class, Tier 3 debrief).
-- **Live Demo Cues:** Open **`TcpHandshakeWalkthrough`** (`initialTab="reference"`) in Lesson 3.2 to compare the eight Module 3 protocols' transport ports and plaintext vs. encrypted phases side by side, then run `tshark -q -z follow,tcp,ascii,0` vs. `follow,tcp,ascii,1` live in the terminal so students see the exact HTTP plaintext vs. opaque TLS Application Data boundary.
+- **Suggested Pacing:** 70 min lecture (`3.1` ARP/DHCP/DNS/ICMP 30 min + `3.2` HTTP/TLS/SSH/NTP 30 min + `KnowledgeCheck` 10 min), 65 min lab (Tier 1–2 in the built-in `<WiresharkViewer />` or Wireshark Desktop in class, Tier 3 CLI debrief).
+- **Live Demo Cues:** Open **`TcpHandshakeWalkthrough`** (`initialTab="reference"`) in Lesson 3.2 to compare the eight Module 3 protocols' transport ports and plaintext vs. encrypted phases side by side, then walk students through Tier 1 using the built-in Wireshark packet viewer (`dhcp`, `dns`, `dns.flags.rcode == 3`, `http`, `tls`) before showing `tshark -q -z follow,tcp,ascii,0` vs. `follow,tcp,ascii,1` live in the terminal so they see the exact HTTP plaintext vs. opaque TLS Application Data boundary.
 - **Bootstrap & `refid` Pedagogy:** Walk students through `m03-arp-dhcp-dns-icmp.pcap` chronologically (ARP → DHCP DORA → DNS `A`/`AAAA`/`NXDOMAIN` → ICMP), and have them convert `c000027b` (`192.0.2.123`) by hand to connect hex packet fields back to IPv4 dotted-quad addresses.
 
 ---

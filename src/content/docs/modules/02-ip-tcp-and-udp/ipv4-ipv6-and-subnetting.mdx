@@ -1,6 +1,6 @@
 ---
 title: '2.1 IPv4, IPv6, CIDR & VLSM Subnetting'
-description: Structural comparison of IPv4 (RFC 791) and IPv6 (RFC 8200), 32-bit CIDR bitmasking (RFC 4632), Cisco wildcard masks, RFC 3021 /31 links, and VLSM design.
+description: What IP addresses, subnet masks (/24 neighborhoods), default gateways, and IPv6 are for, plus practical CIDR & VLSM subnet sizing.
 sidebar:
   order: 2
 ---
@@ -9,169 +9,280 @@ import { Aside } from '@astrojs/starlight/components';
 import SubnetCalculator from '../../../../components/widgets/SubnetCalculator.astro';
 import KnowledgeCheck from '../../../../components/KnowledgeCheck.astro';
 
-Layer 3 provides globally structured, routable addressing independent of underlying Layer 2 hardware. Understanding Layer 3 requires fluency in two areas: the binary packet headers processed by routers on every hop, and the bitmask arithmetic routers use to evaluate longest-prefix matches (`LPM`).
+## The Big Picture: Street Addresses, Neighborhoods & Exit Ramps
+
+Think of an **IP address** like a mailing address made of two parts: a **neighborhood** (the **network** part) and a **house number** (the **host** part).
+
+- **IP Address (`192.168.1.10`):** Your device's full address on the network.
+- **Subnet Mask / Prefix (`/24` or `255.255.255.0`):** Draws the neighborhood fence. A `/24` says _"the first 24 bits (`192.168.1`) are the neighborhood; the last 8 bits (`.10`) are the specific house."_
+- **Default Gateway (`192.168.1.1`):** The neighborhood's **exit ramp** (your router). If you want to talk to someone _inside_ your neighborhood (`192.168.1.50`), your device sends directly over the local Wi-Fi or switch. If you want to reach someone _outside_ (`142.250.190.78` or `10.10.20.20`), your device hands the packet to the Default Gateway to route onward.
+- **IPv6 (`2001:db8:10::11`):** Because IPv4 only has about 4.3 billion addresses (not enough for every phone, sensor, and cloud server on Earth), **IPv6** expands addresses to 128 bits—essentially unlimited space—with a cleaner, fixed-size header.
 
 ---
 
-## 1. IPv4 (RFC 791) vs. IPv6 (RFC 8200) Header Architecture
+## Why It Matters ("So What?")
 
-**IPv4** uses a variable-length header (`20 B` when `IHL = 5`, up to `60 B` with options). **IPv6** replaces that with a **fixed `40 B` header** and moves optional features into chained **Extension Headers** (`Next Header` linked list):
-
-```text
-IPv6 Fixed Header (40 bytes, RFC 8200)
- 0                   1                   2                   3
- 0 1 2 3 4 5 6 7 8 9 0 1 2 3 4 5 6 7 8 9 0 1 2 3 4 5 6 7 8 9 0 1
-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+
-|Version| Traffic Class |           Flow Label                  |
-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+
-|         Payload Length        |  Next Header  |   Hop Limit   |
-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+
-|                                                               |
-+                                                               +
-|                                                               |
-+                         Source Address                        +
-|                           (128 bits)                          |
-+                                                               +
-|                                                               |
-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+
-|                                                               |
-+                                                               +
-|                                                               |
-+                      Destination Address                      +
-|                           (128 bits)                          |
-+                                                               +
-|                                                               |
-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+
-```
-
-| Design Aspect                | IPv4 (RFC 791)                                   | IPv6 (RFC 8200)                                                       |
-| :--------------------------- | :----------------------------------------------- | :-------------------------------------------------------------------- |
-| **Address Width**            | `32` bits (`4 B`)                                | `128` bits (`16 B`)                                                   |
-| **Base Header Size**         | `20 B` (`IHL = 5`, variable up to `60 B`)        | Fixed `40 B` (Extension Headers via `Next Header`)                    |
-| **Length Semantics**         | `Total Length` = header + payload                | `Payload Length` = payload + extension headers (excludes `40 B` base) |
-| **Hop Counter**              | `TTL` (Time to Live, decremented by `1` per hop) | `Hop Limit` (decremented by `1` per hop)                              |
-| **L3 Header Checksum**       | Mandatory `16`-bit one's complement              | **Removed** (relies on L2 FCS + mandatory L4 checksum)                |
-| **In-Transit Fragmentation** | Allowed by routers if `DF = 0`                   | **Forbidden** for routers; source-only Fragment Header (`44`) + PMTUD |
+- **Wrong subnet mask or gateway = silent black hole:** If your laptop has the wrong subnet mask, it may think a remote server is "local" (and ARP forever with no answer) or send local traffic to the gateway by mistake.
+- **Private vs. Public IPs:** Your home Wi-Fi uses private addresses like `192.168.x.x` or `10.x.x.x` behind a router doing **NAT (Network Address Translation)**, which lets millions of homes reuse the same private numbers without colliding on the public Internet.
+- **Right-sizing networks in the cloud and office:** Splitting one big block into right-sized subnets (like giving `60` engineers a `/26` instead of burning a whole `/24`) keeps departments isolated and prevents running out of IPs later.
 
 ---
 
-## 2. CIDR Bitmask Algebra (RFC 4632)
+## Visual Walkthrough: IPv4 vs. IPv6 & Interactive Subnetting
 
-Classless Inter-Domain Routing (**RFC 4632**) partitions any 32-bit IPv4 integer `A` using a prefix length `p` in `[0, 32]`:
+### 1. Comparing IPv4 and IPv6 at a Glance
 
-- **Subnet Mask (`M`):** `p` leading `1` bits followed by `32 - p` trailing `0` bits: `M = (0xffffffff << (32 - p)) >>> 0` (for `p > 0`; `0` for `p = 0`).
-- **Wildcard Mask (`W`):** Bitwise complement used by Cisco IOS **ACLs (Access Control Lists)** and **OSPF (Open Shortest Path First)** network statements: `W = ~M >>> 0`.
-- **Network Address (`N`):** `N = (A & M) >>> 0` (all host bits forced to `0`).
-- **Directed Broadcast Address (`B`):** `B = (N | W) >>> 0` (all host bits forced to `1`).
-- **Total Addresses:** 2<sup>(32 - p)</sup>. For standard prefixes `p <= 30`, **usable host count** is 2<sup>(32 - p)</sup> - 2 (excluding `N` and `B`).
+<div
+  class="n101-diagram"
+  role="img"
+  aria-label="Beginner-friendly side-by-side comparison of IPv4 and IPv6 addresses and headers"
+>
+  <svg viewBox="0 0 820 205" xmlns="http://www.w3.org/2000/svg" font-family="var(--sl-font-mono)">
+    <text
+      x="410"
+      y="22"
+      text-anchor="middle"
+      fill="var(--n101-text)"
+      font-size="13"
+      font-weight="700"
+    >
+      {'IPv4 vs. IPv6: Why Both Exist'}
+    </text>
+    <rect
+      x="20"
+      y="38"
+      width="375"
+      height="148"
+      rx="8"
+      fill="var(--n101-surface-alt)"
+      stroke="var(--n101-border)"
+      stroke-width="1.5"
+    />
+    <text
+      x="207"
+      y="62"
+      text-anchor="middle"
+      fill="var(--n101-accent-high)"
+      font-size="13"
+      font-weight="700"
+    >
+      {'IPv4 (Classic — 32 Bits)'}
+    </text>
+    <text
+      x="207"
+      y="86"
+      text-anchor="middle"
+      fill="var(--n101-text)"
+      font-size="12"
+      font-weight="700"
+    >
+      {'10.10.10.11'}
+    </text>
+    <text x="207" y="108" text-anchor="middle" fill="var(--n101-muted)" font-size="11">
+      {'~4.3 billion total addresses'}
+    </text>
+    <text x="207" y="128" text-anchor="middle" fill="var(--n101-muted)" font-size="11">
+      {'20–60 B variable header + L3 checksum'}
+    </text>
+    <text x="207" y="148" text-anchor="middle" fill="var(--n101-muted)" font-size="11">
+      {'Hop limit field: TTL (Time to Live)'}
+    </text>
+    <text x="207" y="168" text-anchor="middle" fill="var(--n101-muted)" font-size="11">
+      {'Routers may fragment if DF = 0'}
+    </text>
+    <rect
+      x="425"
+      y="38"
+      width="375"
+      height="148"
+      rx="8"
+      fill="var(--n101-accent-low)"
+      stroke="var(--n101-accent)"
+      stroke-width="1.5"
+    />
+    <text
+      x="612"
+      y="62"
+      text-anchor="middle"
+      fill="var(--n101-accent-high)"
+      font-size="13"
+      font-weight="700"
+    >
+      {'IPv6 (Modern — 128 Bits)'}
+    </text>
+    <text
+      x="612"
+      y="86"
+      text-anchor="middle"
+      fill="var(--n101-text)"
+      font-size="12"
+      font-weight="700"
+    >
+      {'2001:db8:10::11'}
+    </text>
+    <text x="612" y="108" text-anchor="middle" fill="var(--n101-text)" font-size="11">
+      {'~3.4 × 10^38 addresses (practically endless)'}
+    </text>
+    <text x="612" y="128" text-anchor="middle" fill="var(--n101-text)" font-size="11">
+      {'Fixed 40 B header (no L3 header checksum)'}
+    </text>
+    <text x="612" y="148" text-anchor="middle" fill="var(--n101-text)" font-size="11">
+      {'Hop limit field: Hop Limit'}
+    </text>
+    <text x="612" y="168" text-anchor="middle" fill="var(--n101-text)" font-size="11">
+      {'No in-transit router fragmentation'}
+    </text>
+  </svg>
+</div>
 
-### Worked Example 1: Single-Octet Boundary (`192.168.10.145/26`)
-
-- Prefix `/26` leaves `32 - 26 = 6` host bits → block size 2<sup>6</sup> = `64`.
-- Subnet mask: `255.255.255.192` (`11111111.11111111.11111111.11000000`).
-- Wildcard mask: `0.0.0.63` (`00000000.00000000.00000000.00111111`).
-- Last octet `145` = `10010001b`. Masking with `192` (`11000000b`) yields `10000000b = 128`.
-- **Network:** `192.168.10.128/26` | **Broadcast:** `192.168.10.191` | **Usable (`62`):** `192.168.10.129 – 192.168.10.190`.
-
-### Worked Example 2: Cross-Octet Boundary (`172.16.45.200/20`)
-
-- Prefix `/20` places the boundary inside the **third octet** (`16` network bits + `4` bits in octet 3).
-- Subnet mask: `255.255.240.0`; wildcard mask: `0.0.15.255`.
-- Block size in octet 3 is 2<sup>(24 - 20)</sup> = `16`. Multiples of `16`: `0, 16, 32, 48, ...`
-- Since `45` falls in `[32, 47]`, **Network:** `172.16.32.0/20`, **Broadcast:** `172.16.47.255`.
-- **Total / Usable:** 2<sup>12</sup> = `4096` total / `4094` usable (`172.16.32.1 – 172.16.47.254`).
+| What You'll Spot in Wireshark | IPv4                                             | IPv6                                                     |
+| :---------------------------- | :----------------------------------------------- | :------------------------------------------------------- |
+| **Address Style**             | Four decimal numbers (`10.10.10.11`)             | Eight hex groups, `::` shrinks zeros (`2001:db8:10::11`) |
+| **Header Size**               | Usually `20 B` (can grow to `60 B` with options) | Always `40 B` fixed base header                          |
+| **Loop Stopper**              | `TTL` (ticks down by `1` at every router)        | `Hop Limit` (same job, ticks down by `1` per router)     |
+| **Length Field**              | `Total Length` (header + payload)                | `Payload Length` (payload only)                          |
 
 ---
 
-## 3. Reserved Ranges & RFC 3021 `/31` Edge Cases
+### 2. Practical Subnet Sizing (CIDR & Neighborhood Boundaries)
 
-| CIDR Range                                          | Standard     | Operational Purpose                                                                              |
-| :-------------------------------------------------- | :----------- | :----------------------------------------------------------------------------------------------- |
-| `10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16`     | **RFC 1918** | Private enterprise addressing (non-routable on public Internet)                                  |
-| `100.64.0.0/10`                                     | **RFC 6598** | Shared Address Space for Carrier-Grade **NAT (Network Address Translation)** (CGNAT)             |
-| `169.254.0.0/16`                                    | **RFC 3927** | IPv4 Link-Local (**APIPA — Automatic Private IP Addressing** / cloud metadata `169.254.169.254`) |
-| `192.0.2.0/24`, `198.51.100.0/24`, `203.0.113.0/24` | **RFC 5737** | `TEST-NET-1`, `TEST-NET-2`, `TEST-NET-3` documentation prefixes                                  |
-| `127.0.0.0/8`                                       | **RFC 1122** | Host loopback                                                                                    |
+Every `/prefix` tells you how many bits belong to the **neighborhood** (`p`) and how many remain for **devices** (`32 - p`). Each step up or down doubles or halves the neighborhood size:
 
-<Aside type="note" title="RFC 3021 /31 Point-to-Point Links & /32 Host Routes">
-  Under classical `2^h - 2` rules, a `/31` has 2<sup>1</sup> - 2 = `0` usable hosts, forcing
-  point-to-point router links to waste half of a `/30` (`4` IPs for `2` interfaces). **RFC 3021**
-  eliminates the network and broadcast addresses on `/31` point-to-point links, making **both
-  addresses usable** (e.g., `10.10.99.2/31` uses `10.10.99.2` and `10.10.99.3` directly). A
-  **`/32`** (`255.255.255.255`) denotes a single-host route (`1` usable IP) used for router
-  loopbacks (`lo0`) and host-specific routing entries.
+- **`/24` (`255.255.255.0`):** `256` total addresses (`254` usable devices after reserving the first **Network ID** `.0` and last **Broadcast** `.255`).
+- **`/25` (`255.255.255.128`):** Splits a `/24` in half → `128` total (`126` usable).
+- **`/26` (`255.255.255.192`):** Splits into quarters → `64` total (`62` usable).
+- **`/27` (`255.255.255.224`):** `32` total (`30` usable).
+- **`/28` (`255.255.255.240`):** `16` total (`14` usable).
+
+#### Worked Example 1: Finding the Neighborhood for `192.168.10.145/26`
+
+- A `/26` cuts the 4th octet into blocks of **`64`**: `0..63`, `64..127`, `128..191`, `192..255`.
+- Where does `.145` land? Inside **`128..191`**!
+- **Network Address:** `192.168.10.128/26` | **Broadcast:** `192.168.10.191` | **Usable IPs (`62`):** `.129 – .190`.
+
+#### Worked Example 2: Cross-Octet Block (`172.16.45.200/20`)
+
+- A `/20` sits halfway through the **3rd octet** (`16` network bits + `4` bits into octet 3), giving blocks of **`16`** in the 3rd octet: `0, 16, 32, 48, ...`
+- Since `45` lands in `[32, 47]`, the neighborhood is **`172.16.32.0/20`**, spanning `172.16.32.0` through `172.16.47.255` (`4094` usable hosts).
+
+---
+
+### 3. Special IPv4 Ranges & `/31` Router Links
+
+| IPv4 Range                                          | Purpose                                                                                       |
+| :-------------------------------------------------- | :-------------------------------------------------------------------------------------------- |
+| `10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16`     | **Private networks** (home, office, cloud VPCs — not routed on the public Internet)           |
+| `100.64.0.0/10`                                     | **Carrier-Grade NAT (CGNAT)** shared ISP space                                                |
+| `169.254.0.0/16`                                    | **Link-Local / APIPA** (self-assigned when DHCP fails; also cloud metadata `169.254.169.254`) |
+| `192.0.2.0/24`, `198.51.100.0/24`, `203.0.113.0/24` | **Documentation & lab examples** (`TEST-NET-1/2/3`)                                           |
+| `127.0.0.0/8`                                       | **Loopback** (`127.0.0.1` = "this exact machine")                                             |
+
+<Aside type="note" title="/31 Point-to-Point Links & /32 Single Hosts">
+  A direct cable between two routers only needs **2 IPs**. Under normal rules, a `/30` burns `4` IPs
+  (2 usable + network + broadcast). **RFC 3021** lets router links use a **`/31`**
+  (`255.255.255.254`) with **no wasted network/broadcast addresses**, so both IPs (e.g.,
+  `10.10.99.2` and `10.10.99.3`) are usable! A **`/32`** (`255.255.255.255`) identifies one single
+  host IP.
 </Aside>
 
 ---
 
-## 4. Variable-Length Subnet Masking (VLSM)
+### 4. Right-Sizing with VLSM (Largest Block First!)
 
-VLSM eliminates fixed-mask waste by allocating each subnet the smallest power-of-two block that satisfies its host requirement, **sorted largest-block-first** so every subnet lands on a natural binary alignment boundary (`cursor % blockSize === 0`).
+**Variable-Length Subnet Masking (VLSM)** lets you carve one network block into different-sized subnets so small teams don't waste hundreds of IPs. The golden rule: **always assign the largest subnets first** so every block lands cleanly on its natural power-of-2 boundary without gaps or overlaps.
 
-### Worked VLSM Plan: `10.20.0.0/24` (RFC 3021 Enabled)
+Suppose you are carving **`10.20.0.0/24`** for four segments (`Engineering` `60`, `App-Servers` `25`, `Ops-Mgmt` `10`, `P2P-Uplink` `2`):
 
-Requirements: `Engineering` (`60` hosts), `App-Servers` (`25` hosts), `Ops-Mgmt` (`10` hosts), `P2P-Uplink` (`2` hosts):
+| Subnet Name   | Needed | Smallest Fit        | Block Size | Assigned CIDR    | Usable Host Range           | Subnet Mask / Wildcard         |
+| :------------ | :----: | :------------------ | :--------: | :--------------- | :-------------------------- | :----------------------------- |
+| `Engineering` |  `60`  | `/26` (`62` usable) |    `64`    | `10.20.0.0/26`   | `10.20.0.1 – 10.20.0.62`    | `255.255.255.192` / `0.0.0.63` |
+| `App-Servers` |  `25`  | `/27` (`30` usable) |    `32`    | `10.20.0.64/27`  | `10.20.0.65 – 10.20.0.94`   | `255.255.255.224` / `0.0.0.31` |
+| `Ops-Mgmt`    |  `10`  | `/28` (`14` usable) |    `16`    | `10.20.0.96/28`  | `10.20.0.97 – 10.20.0.110`  | `255.255.255.240` / `0.0.0.15` |
+| `P2P-Uplink`  |  `2`   | `/31` (`2` usable)  |    `2`     | `10.20.0.112/31` | `10.20.0.112 – 10.20.0.113` | `255.255.255.254` / `0.0.0.1`  |
 
-| Subnet Name   | Req Hosts |   Smallest Prefix   | Block Size | Allocated CIDR   | Usable Range                | Mask / Wildcard                |
-| :------------ | :-------: | :-----------------: | :--------: | :--------------- | :-------------------------- | :----------------------------- |
-| `Engineering` |   `60`    | `/26` (`62` usable) |    `64`    | `10.20.0.0/26`   | `10.20.0.1 – 10.20.0.62`    | `255.255.255.192` / `0.0.0.63` |
-| `App-Servers` |   `25`    | `/27` (`30` usable) |    `32`    | `10.20.0.64/27`  | `10.20.0.65 – 10.20.0.94`   | `255.255.255.224` / `0.0.0.31` |
-| `Ops-Mgmt`    |   `10`    | `/28` (`14` usable) |    `16`    | `10.20.0.96/28`  | `10.20.0.97 – 10.20.0.110`  | `255.255.255.240` / `0.0.0.15` |
-| `P2P-Uplink`  |    `2`    |  `/31` (RFC 3021)   |    `2`     | `10.20.0.112/31` | `10.20.0.112 – 10.20.0.113` | `255.255.255.254` / `0.0.0.1`  |
-
-Total allocated: `114 / 256` addresses (`44.53%` utilization, `142` addresses left contiguous at `10.20.0.114..255`).
+_(Notice the **Wildcard Mask** in the last column—some router ACL rules write masks upside down by subtracting each octet from `255`, so `255.255.255.192` becomes `0.0.0.63`.)_
 
 ---
 
-## 5. Interactive CIDR, VLSM & Graded Subnet Practice
+### 5. Interactive CIDR, VLSM & Graded Subnet Practice
 
-Test cross-octet bit boundaries, build VLSM tables, and verify your speed in **Graded Practice** mode:
+Experiment with cross-octet neighborhoods, build VLSM plans, and test yourself in **Graded Practice** mode below:
 
 <SubnetCalculator initialCidr="172.16.45.200/20" initialTab="analyzer" />
 
 ---
 
+## Practical Networking 101 Takeaways
+
+1. **Subnet masks answer one yes/no question:** _"Is that destination IP in my local neighborhood, or should I send it to my Default Gateway?"_
+2. **Always subtract 2 for standard subnets (except `/31` and `/32`):** The very first address is the **Network ID** and the very last is the **Broadcast Address**, leaving `2^(host bits) - 2` usable device IPs.
+3. **Pack VLSM biggest-to-smallest:** A `/26` (`64` IPs) can only start at `.0`, `.64`, `.128`, or `.192`. Putting smaller subnets first misaligns the grid.
+
+<details class="n101-rfc-ref">
+<summary>Standards & RFC Reference (Optional)</summary>
+
+- **IPv4 & IPv6 Base Specs:** **RFC 791** (IPv4 header, variable `20–60 B` via `IHL`) and **RFC 8200** (IPv6 fixed `40 B` header, `Next Header` chaining for Extension Headers, mandatory source-only Fragment Header `44`).
+- **CIDR Bitwise Algebra (RFC 4632):** Given 32-bit address `A` and prefix `p`: Subnet Mask `M = (0xffffffff << (32 - p)) >>> 0`; Cisco ACL/OSPF Wildcard Mask `W = ~M >>> 0`; Network `N = (A & M) >>> 0`; Broadcast `B = (N | W) >>> 0`.
+- **Reserved Address RFCs:** **RFC 1918** (Private IPv4), **RFC 6598** (`100.64.0.0/10` CGNAT), **RFC 3927** (`169.254.0.0/16` Link-Local), **RFC 5737** (Documentation `TEST-NET-1/2/3`), **RFC 1122** (`127.0.0.0/8` Loopback), and **RFC 3021** (`/31` point-to-point prefixes).
+
+</details>
+
+---
+
 <KnowledgeCheck
-  title="Check Your Understanding: IP Headers, CIDR & VLSM"
+  title="Check Your Understanding: IP Addresses, Gateways & Subnetting"
   questions={[
     {
       prompt:
-        'What are the network address, broadcast address, and Cisco ACL wildcard mask for 172.16.45.200/20?',
+        'Your computer is configured as 192.168.10.15/24 with Default Gateway 192.168.10.1. When you connect to 192.168.20.50, where does your computer send the packet first?',
       options: [
-        '172.16.32.0, 172.16.47.255, 0.0.15.255',
-        '172.16.40.0, 172.16.47.255, 0.0.7.255',
-        '172.16.32.0, 172.16.63.255, 0.0.31.255',
-        '172.16.45.0, 172.16.45.255, 0.0.0.255',
-      ],
-      correctIndex: 0,
-      explanation:
-        '/20 has block size 16 in the 3rd octet (mask 255.255.240.0, wildcard 0.0.15.255). 45 falls in [32, 47], giving 172.16.32.0 – 172.16.47.255.',
-    },
-    {
-      prompt:
-        'Why must VLSM allocations be sorted from largest host requirement to smallest before assigning sequential ranges?',
-      options: [
-        'Routers always forward traffic to larger subnets first',
-        'Every /p subnet must start on an integer multiple of its block size 2^(32-p); allocating smaller blocks first causes alignment gaps and overlaps',
-        'IPv4 requires broadcast addresses to be odd numbers',
-        'RFC 4632 forbids /28 blocks after /26 blocks',
+        'Directly to 192.168.20.50 using ARP for its MAC address',
+        'To the Default Gateway (192.168.10.1), because 192.168.20.50 is outside the local 192.168.10.0/24 neighborhood',
+        'To 127.0.0.1 loopback',
+        'It broadcasts the packet to 255.255.255.255',
       ],
       correctIndex: 1,
       explanation:
-        'A /26 (size 64) can only start at offsets 0, 64, 128, 192. Allocating a /28 (size 16) at .0 first would misalign any subsequent /26 unless 48 IP addresses are skipped.',
+        'With a /24 mask, your local neighborhood is 192.168.10.0–255. Since 192.168.20.50 is in a different subnet, your host forwards the packet to its Default Gateway (192.168.10.1).',
     },
     {
       prompt:
-        'According to RFC 3021, how many usable interface addresses does 10.10.99.2/31 provide on a point-to-point router link?',
+        'You need a subnet for 50 office servers. Which CIDR prefix fits all 50 servers while wasting the fewest addresses?',
       options: [
-        '0 usable hosts',
-        '1 usable host',
-        '2 usable hosts (10.10.99.2 and 10.10.99.3)',
-        '4 usable hosts',
+        '/27 (32 total, 30 usable)',
+        '/26 (64 total, 62 usable)',
+        '/25 (128 total, 126 usable)',
+        '/24 (256 total, 254 usable)',
       ],
-      correctIndex: 2,
+      correctIndex: 1,
       explanation:
-        'RFC 3021 suppresses the network and broadcast addresses on /31 point-to-point links, yielding 2 usable addresses.',
+        'A /27 only holds 30 usable hosts (too small), whereas a /26 provides 64 total addresses (62 usable after reserving Network and Broadcast), fitting 50 servers with minimal waste.',
+    },
+    {
+      prompt:
+        'When designing a VLSM subnet plan, why should you always allocate the largest subnet requirements before the smaller ones?',
+      options: [
+        'Routers always drop traffic from smaller subnets first',
+        'Every subnet must start on a multiple of its block size (e.g., 64 or 128); placing small subnets first creates awkward alignment gaps or overlaps',
+        'IPv4 requires the largest subnet to have the lowest VLAN ID',
+        'Smaller subnets cannot use a Default Gateway',
+      ],
+      correctIndex: 1,
+      explanation:
+        'Subnets align on power-of-2 boundaries (for example, a /26 of size 64 can only start at .0, .64, .128, or .192). Allocating largest-first packs blocks cleanly without wasting space.',
+    },
+    {
+      prompt:
+        'Why was IPv6 created with 128-bit addresses instead of keeping IPv4’s 32-bit addresses?',
+      options: [
+        'To make Ethernet cables run at 10 Gbps',
+        'Because IPv4 only supports ~4.3 billion addresses, which ran out as billions of phones, servers, and IoT devices came online',
+        'Because IPv4 cannot carry TCP traffic',
+        'To eliminate the need for DNS',
+      ],
+      correctIndex: 1,
+      explanation:
+        'IPv4’s 32-bit space (~4.3 billion addresses) was exhausted. IPv6 expands addresses to 128 bits (~3.4 × 10^38) and streamlines the fixed 40-byte header.',
     },
   ]}
 />

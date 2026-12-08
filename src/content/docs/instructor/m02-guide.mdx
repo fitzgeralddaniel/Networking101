@@ -10,11 +10,11 @@ sidebar:
 - **Target Captures (`public/pcaps/m02-ip-tcp-udp/`):**
   1. `m02-tcp-handshake-teardown.pcap` (`13` frames)
   2. `m02-udp-vs-tcp-ttl.pcap` (`13` frames)
-- **Suggested Pacing:** 75 min lecture (`2.1` CIDR/VLSM 30 min + `2.2` TCP FSM & `SEQ`/`ACK` 25 min + `2.3` UDP/TTL 10 min + `KnowledgeCheck` 10 min), 75 min lab (Part A CIDR/VLSM 25 min, Part B PCAP Tiers 1–2 35 min, Tier 3 debrief 15 min).
+- **Suggested Pacing:** 75 min lecture (`2.1` IP, Gateways & Subnetting 30 min + `2.2` TCP Handshake & SEQ/ACK 25 min + `2.3` UDP & TTL 10 min + `KnowledgeCheck` 10 min), 75 min lab (Part A CIDR/VLSM 25 min, Part B Tiers 1–2 in the built-in `WiresharkViewer` / Wireshark Desktop 35 min, CLI & Tier 3 debrief 15 min).
 - **Live Demo Cues:**
-  - Open **`SubnetCalculator`** (`initialCidr="172.16.45.200/20"`, `initialTab="analyzer"`) in Lesson 2.1 to highlight the red/blue bit boundary inside octet 3, then switch to the **VLSM Planner** tab to show largest-first alignment and **Graded Practice** for live class drills.
-  - Open **`TcpHandshakeWalkthrough`** (`initialScenario="handshake-data-teardown"`, `initialTab="fsm"`) in Lesson 2.2 and step through `SYN`, `SYN+ACK`, `PSH+ACK`, and 4-way `FIN` teardown while watching `clientNextSeq` and `serverNextSeq` update live; switch to `rst-refusal` to show `SEQ=0, ACK=ISN_C+1`.
-- **Pedagogical Emphasis:** Have students derive `network = ip & mask`, `wildcard = ~mask >>> 0`, and `broadcast = network | wildcard` directly as bit operations, and always pass `-o tcp.relative_sequence_numbers:false` when demonstrating RFC 9293 sequence math in `tshark`.
+  - Open **`SubnetCalculator`** (`initialCidr="172.16.45.200/20"`, `initialTab="analyzer"`) in Lesson 2.1 to show the neighborhood/host split inside octet 3, then switch to the **VLSM Planner** tab to show largest-first alignment and **Graded Practice** for live class drills.
+  - Open **`TcpHandshakeWalkthrough`** (`initialScenario="handshake-data-teardown"`, `initialTab="fsm"`) in Lesson 2.2 and step through `SYN`, `SYN+ACK`, `PSH+ACK`, and 4-way `FIN` teardown while watching `clientNextSeq` and `serverNextSeq` update live; switch to `rst-refusal` to show an immediate closed-port refusal.
+- **Pedagogical Emphasis:** Ground CIDR in the "neighborhood vs. house number + default gateway" intuition first before introducing bitmasks and wildcard inversion. Note that the built-in `WiresharkViewer` displays **relative** TCP sequence numbers (`Seq=0, 1, 65`) just like Wireshark Desktop's default, while the CLI `<details>` blocks show how `-o tcp.relative_sequence_numbers:false` reveals raw wire ISNs (`100000`, `500000`).
 
 ---
 
@@ -65,7 +65,9 @@ sidebar:
 
 #### Tier 1 — Core Foundations (`m02-tcp-handshake-teardown.pcap`)
 
-1. **Raw `SEQ` / `ACK` trace (`-o tcp.relative_sequence_numbers:false`):**
+_(Note: Built-in `WiresharkViewer` shows relative `Seq`/`Ack` values; `tshark -o tcp.relative_sequence_numbers:false` in the CLI `<details>` shows raw wire values.)_
+
+1. **TCP `SEQ` / `ACK` trace (`WiresharkViewer` relative vs. `tshark` raw):**
 
    ```bash
    tshark -r public/pcaps/m02-ip-tcp-udp/m02-tcp-handshake-teardown.pcap \
@@ -74,18 +76,18 @@ sidebar:
      -e frame.number -e tcp.srcport -e tcp.dstport -e tcp.flags.str -e tcp.seq -e tcp.ack -e tcp.len
    ```
 
-   - `Frame 1` (`51000 -> 80`, `SYN`): `SEQ=100000`, `ACK=0`, `LEN=0`
-   - `Frame 2` (`80 -> 51000`, `SYN+ACK`): `SEQ=500000`, `ACK=100001`, `LEN=0`
-   - `Frame 3` (`51000 -> 80`, `ACK`): `SEQ=100001`, `ACK=500001`, `LEN=0`
-   - `Frame 4` (`51000 -> 80`, `PSH+ACK`): `SEQ=100001`, `ACK=500001`, `LEN=64`
-   - `Frame 5` (`80 -> 51000`, `ACK`): `SEQ=500001`, `ACK=100065`, `LEN=0`
+   - `Frame 1` (`51000 -> 80`, `SYN`): relative `Seq=0` (raw `SEQ=100000`, `ACK=0`, `LEN=0`)
+   - `Frame 2` (`80 -> 51000`, `SYN+ACK`): relative `Seq=0, Ack=1` (raw `SEQ=500000`, `ACK=100001`, `LEN=0`)
+   - `Frame 3` (`51000 -> 80`, `ACK`): relative `Seq=1, Ack=1` (raw `SEQ=100001`, `ACK=500001`, `LEN=0`)
+   - `Frame 4` (`51000 -> 80`, `PSH+ACK`): relative `Seq=1, Ack=1` (raw `SEQ=100001`, `ACK=500001`, `LEN=64`)
+   - `Frame 5` (`80 -> 51000`, `ACK`): relative `Seq=1, Ack=65` (raw `SEQ=500001`, `ACK=100065`, `LEN=0`)
 
 2. **Handshake `SYN` and `SYN+ACK` filters:**
    - `tcp.flags.syn == 1 && tcp.flags.ack == 0`: matches **`2`** frames (`1|51000|80` and `12|51001|8443`).
    - `tcp.flags == 0x12`: matches **`1`** frame (`2|80|51000`).
 
 3. **Closed-port `RST+ACK` (`tcp.flags.reset == 1`):**
-   - Matches **`1`** frame: `13|8443|51001|0|200001`.
+   - Matches **`1`** frame: `13|8443|51001` (relative `Seq=1, Ack=1` in viewer; raw wire `SEQ=0, ACK=200001`).
 
 #### Tier 2 — Applied Analysis
 
@@ -98,11 +100,11 @@ sidebar:
    ```
 
    - Matches **`2`** frames:
-     - `8|51000|80|100065|500129` (Client `FIN+ACK`; Frame `9` ACKs `100066`).
-     - `10|80|51000|500129|100066` (Server `FIN+ACK`; Frame `11` ACKs `500130`).
-   - Because `LEN=0` on both `FIN` segments, incrementing `ACK` by `+1` (`100065 -> 100066`, `500129 -> 500130`) proves each `FIN` consumed `1` phantom sequence number.
+     - `8|51000|80`: relative `Seq=65, Ack=129` / raw `100065|500129` (Client `FIN+ACK`; Frame `9` ACKs `66` / raw `100066`).
+     - `10|80|51000`: relative `Seq=129, Ack=66` / raw `500129|100066` (Server `FIN+ACK`; Frame `11` ACKs `130` / raw `500130`).
+   - Because `LEN=0` on both `FIN` segments, incrementing `ACK` by `+1` proves each `FIN` consumed `1` sequence number.
 
-2. **Data payload segments (`tcp.flags == 0x18 && tcp.len > 0`):**
+2. **Data payload segments (`http` in `WiresharkViewer` / `tcp.flags == 0x18 && tcp.len > 0` in `tshark`):**
 
    ```bash
    tshark -r public/pcaps/m02-ip-tcp-udp/m02-tcp-handshake-teardown.pcap \
@@ -111,9 +113,9 @@ sidebar:
    ```
 
    - Matches **`2`** frames:
-     - `4|51000|80|100001|500001|64` (`GET /status HTTP/1.1`)
-     - `6|80|51000|500001|100065|128` (`HTTP/1.1 200 OK`, `128 B` payload)
-   - In `Frame 7`, client returns `tcp.ack = 500001 + 128 = 500129`.
+     - `4|51000|80`: relative `Seq=1, Ack=1` / raw `100001|500001|64` (`GET /status HTTP/1.1`)
+     - `6|80|51000`: relative `Seq=1, Ack=65` / raw `500001|100065|128` (`HTTP/1.1 200 OK`, `128 B` payload)
+   - In `Frame 7`, client returns `Ack=129` (raw `500001 + 128 = 500129`), proving `128` payload bytes were received.
 
 3. **UDP vs. TCP state & TTL expiry (`m02-udp-vs-tcp-ttl.pcap`):**
    - Frames `1–2`: connectionless UDP/mDNS (`10.10.10.11:52000 <-> 10.10.20.53:5353`) completes in **`2` frames** with zero setup/teardown.
@@ -147,6 +149,6 @@ sidebar:
 ## Grading Checklist
 
 - [ ] **Part A — Tier 1 & Tier 2 (CIDR/VLSM):** Correct cross-octet `/23` bounds (`10.30.0.0 – 10.30.1.255`, wildcard `0.0.1.255`, `510` usable), RFC 3021 `/31` (`2` IPs), and contiguous largest-first VLSM allocations (`/25`, `/26`, `/27`, `/28`, `/31`, `/31`, `244/512` used).
-- [ ] **Part B — Tier 1:** Disables relative sequence numbers (`-o tcp.relative_sequence_numbers:false`), traces `100000 -> 100001 -> 100065`, and verifies `tcp.flags.reset == 1` on Frame `13` (`SEQ=0, ACK=200001`).
+- [ ] **Part B — Tier 1:** Traces `Seq`/`Ack` across Frames `1–5` (`Seq=0/1 -> Ack=65` relative, or `100000 -> 100001 -> 100065` raw via `-o tcp.relative_sequence_numbers:false`), filters `SYN`/`SYN+ACK`, and verifies `tcp.flags.reset == 1` on Frame `13`.
 - [ ] **Part B — Tier 2:** Accounts for `+1` phantom sequence consumption on both `FIN` segments (`100065 -> 100066`, `500129 -> 500130`), confirms `128 B` payload on Frame `6`, and identifies `10.10.10.1` dropping Frame `12` (`TTL=1 -> 192.0.2.50:33434`).
 - [ ] **Part B — Tier 3:** Writes valid BPF bitmask `tcp[tcpflags] & (tcp-syn|tcp-rst) != 0` (`4` frames), `udp port 33434` (`1` vs `4` in `tshark`), and `ip[8] == 1` (`1` vs `2` in `tshark`) with accurate outer-vs-quoted ICMP explanation.

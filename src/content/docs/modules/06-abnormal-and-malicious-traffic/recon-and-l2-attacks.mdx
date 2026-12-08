@@ -1,6 +1,6 @@
 ---
 title: '6.1 Reconnaissance Scans & Layer 2 Attacks'
-description: TCP SYN, FIN, Xmas, and UDP port scan state-machine behavior alongside ARP cache spoofing mechanics and interactive FilterSandbox practice.
+description: How SYN, FIN, Xmas, and UDP port scans behave on the wire, how ARP cache spoofing hijacks local traffic, and how to spot both interactively.
 sidebar:
   order: 2
 ---
@@ -12,59 +12,73 @@ import KnowledgeCheck from '../../../../components/KnowledgeCheck.astro';
 export const m06ReconQuestions = [
   {
     prompt:
-      'During an incident triage, tshark flags arp.duplicate-address-detected for gateway IP 10.30.30.1. What second check proves the ARP spoofing actually hijacked victim traffic on the data plane?',
+      'You see an alert that two different MAC addresses are claiming to own the default gateway IP (10.10.10.1) on your local network. What follow-up check proves the attacker actually succeeded in hijacking a victim workstation’s traffic?',
     options: [
-      'Checking whether DNS queries switched from UDP/53 to TCP/53.',
-      'Checking whether off-subnet packets from the victim shifted their Layer 2 eth.dst from the real gateway MAC to the attacker’s MAC.',
-      'Verifying that ip.ttl incremented from 64 to 65.',
-      'Confirming that arp.opcode == 1 broadcasts stopped completely.',
+      'Checking whether the victim’s DNS queries switched from UDP port 53 to TCP port 53.',
+      'Checking whether outbound packets from the victim to external IPs now have their Layer 2 destination MAC (eth.dst) set to the attacker’s MAC instead of the real gateway’s MAC.',
+      'Checking whether the victim’s IP Time-To-Live (ip.ttl) increased by 1.',
+      'Confirming that all normal ARP broadcast requests stopped.',
     ],
     correctIndex: 1,
     explanation:
-      'Two-stage ARP verification correlates the control-plane conflict (two distinct arp.src.hw_mac values claiming the same IP in arp.opcode == 2) with data-plane impact: victim traffic to off-subnet IPs now carries eth.dst == attacker_MAC instead of the true gateway MAC.',
+      'Spotting conflicting ARP replies only shows an attempt. Checking outbound frames from the victim proves impact: if eth.dst shifted from the real router’s MAC to the attacker’s MAC, the victim is actively sending its traffic through the attacker.',
   },
   {
     prompt:
-      'When deploying Dynamic ARP Inspection (DAI) alongside DHCP Snooping on an enterprise access switch, why must trunk/uplink ports to routers and DHCP servers be explicitly configured as trusted, and how are static-IP hosts handled?',
+      'An administrator turns on Dynamic ARP Inspection (DAI) on a switch to stop ARP spoofing, and suddenly nobody on that VLAN can reach the internet anymore. What common setup mistake most likely caused this?',
     options: [
-      'Trusted ports disable STP/RSTP BPDUs so DHCP runs faster; static hosts need no configuration.',
-      'Without marking uplinks as ip dhcp snooping trust and ip arp inspection trust, the switch drops legitimate DHCP offers and gateway ARP replies; static-IP hosts without DHCP leases require static ARP access-lists (arp access-list) bound to DAI.',
-      'DAI only inspects TCP packets on trusted ports.',
-      'Trusted ports rewrite every MAC address to ff:ff:ff:ff:ff:ff.',
+      'DAI automatically blocks all TCP port 443 HTTPS traffic.',
+      'The uplink port connected to the legitimate router/DHCP server was left untrusted, so the switch dropped legitimate gateway ARP replies and DHCP offers.',
+      'DAI requires every workstation to use IPv6 instead of IPv4.',
+      'DAI rewrites every device’s MAC address to ff:ff:ff:ff:ff:ff.',
     ],
     correctIndex: 1,
     explanation:
-      'DAI validates every ARP packet on untrusted access ports against the DHCP Snooping binding table. Leaving router trunks untrusted drops gateway ARP replies, and static-IP servers/gateways that never perform DHCP require explicit static ARP ACL mappings.',
+      'DAI checks ARP packets against a table built from DHCP Snooping. If you forget to mark the router/DHCP uplink port as trusted (and add static ARP entries for servers or gateways with static IPs), the switch drops the real gateway’s ARP replies.',
   },
   {
     prompt:
-      'Why do FIN (0x001) and Xmas (0x029) scans reliably distinguish open from closed ports on RFC 9293-compliant BSD/Linux stacks yet fail to stay stealthy or accurate against Windows or stateful firewalls?',
+      'On a Linux server, why does an attacker’s Xmas scan (FIN+PSH+URG flags) get a RST, ACK back from closed ports, yet get complete silence from open ports?',
     options: [
-      'Windows and stateful firewalls ignore TCP checksums on FIN packets.',
-      'RFC 9293 §3.10.7.2 silently drops non-SYN/RST/ACK probes on LISTEN ports while §3.10.7.1 sends RST, ACK on CLOSED ports; non-RFC stacks (e.g., Windows) send RST, ACK even for open ports, and stateful firewalls drop unsolicited FIN/Xmas segments regardless of backend port state.',
-      'FIN and Xmas scans require IPv6 extension headers.',
-      'Stateful firewalls respond with SYN, ACK to every Xmas probe.',
+      'Linux firewalls automatically encrypt responses on open ports.',
+      'Under TCP’s standard rules, closed ports reject unexpected probes with RST, ACK, while listening (open) ports silently ignore weird non-SYN packets—though Windows and stateful firewalls break this trick.',
+      'Open ports only respond to UDP packets, never TCP.',
+      'Switches drop packets with multiple TCP flags before they reach open ports.',
     ],
     correctIndex: 1,
     explanation:
-      'FIN/Xmas inference relies on RFC 9293 LISTEN silent-drop vs. CLOSED RST, ACK behavior. Non-compliant OS stacks return RST, ACK on both open and closed ports (making open ports look closed), whereas stateful firewalls drop both (making closed ports look open|filtered).',
+      'On standard Unix/Linux TCP stacks, a closed port answers unsolicited FIN/Xmas probes with RST, ACK, while an open listening port silently drops them. Windows returns RST, ACK for open ports too, and stateful firewalls drop unsolicited weird flags regardless—making these scans noisy and unreliable against modern networks.',
   },
 ];
 
-## 1. Port Scanning Through the Lens of `RFC 9293`
+## The Big Picture: Rattling Doorknobs & Fake IDs
 
-Port scanners exploit the deterministic error-handling branches of the TCP and UDP specifications (`RFC 9293` §3.10.7 and `RFC 792`) to infer whether a port is **open (listening)**, **closed (no socket)**, or **filtered (firewall drop)**:
+Before breaking into a building, a burglar walks down the hallway testing doorknobs to see which rooms are unlocked. On a network, that is a **port scan**: sending quick probe packets to dozens of TCP or UDP ports on a server just to see which services answer.
 
-| Scan Type         | Probe Flags / Proto     | Open Port Reply (RFC 9293 / POSIX)                                      | Closed Port Reply                       | `tshark -Y` Display Filter                 | `tcpdump` BPF Filter                          |
-| :---------------- | :---------------------- | :---------------------------------------------------------------------- | :-------------------------------------- | :----------------------------------------- | :-------------------------------------------- |
-| **SYN Half-Open** | `SYN` (`0x002`)         | `SYN, ACK` (`0x012`), scanner replies `RST` (`0x004`)                   | `RST, ACK` (`0x014`)                    | `tcp.flags.syn == 1 && tcp.flags.ack == 0` | `tcp[tcpflags] == tcp-syn`                    |
-| **FIN Scan**      | `FIN` (`0x001`)         | **Silent drop** (per RFC 9293: non-SYN without ACK on `LISTEN` ignored) | `RST, ACK` (`0x014`)                    | `tcp.flags == 0x001`                       | `tcp[tcpflags] == tcp-fin`                    |
-| **Xmas Scan**     | `FIN+PSH+URG` (`0x029`) | **Silent drop** (RFC-compliant stacks ignore invalid flags on `LISTEN`) | `RST, ACK` (`0x014`)                    | `tcp.flags == 0x029`                       | `tcp[tcpflags] == 0x29`                       |
-| **UDP Sweep**     | UDP datagram            | App reply or **silent**                                                 | `ICMP Type 3 Code 3` (Port Unreachable) | `icmp.type == 3 && icmp.code == 3`         | `icmp[icmptype] == 3 and icmp[icmpcode] == 3` |
+Now imagine someone standing in your office lobby shouting, _"Hey everyone, I'm the mailroom—hand all outgoing packages to me!"_ Because Ethernet's address-lookup protocol (**ARP**) runs on pure trust with no password or ID check, any rogue device on the same local network can lie about being the router. That trick is **ARP spoofing**, and it lets an attacker silently intercept traffic passing between coworkers and the internet.
 
-### Why Xmas (`0x029`) and FIN (`0x001`) Scans Exist—and Their Blind Spot
+## Why It Matters ("So What?")
 
-Look at the TCP flags byte (bits `7..0` = `CWR | ECE | URG | ACK | PSH | RST | SYN | FIN`):
+- **Reconnaissance comes before intrusion:** Almost every targeted attack starts with port scanning to map out exposed services (`SSH`, `HTTP`, `RDP`, databases) before launching exploits.
+- **Unusual scan flags stick out immediately:** Normal browsers and apps always start TCP connections with a clean `SYN` packet. Seeing lone `FIN` or `FIN+PSH+URG` packets out of nowhere is a dead giveaway of scanning activity.
+- **Layer 2 attacks bypass IP firewalls:** ARP spoofing happens inside the local Ethernet segment _before_ traffic ever reaches a router or perimeter firewall—meaning plaintext logins and unencrypted internal traffic can be stolen right on the LAN.
+
+---
+
+## 1. Port Scanning: Knocking on Every Door
+
+Normal applications follow the TCP three-way handshake (`SYN -> SYN, ACK -> ACK`) and exchange data. Port scanners take shortcuts—or send deliberately weird flag combinations—because operating systems respond predictably depending on whether a port is **open** (a program is listening), **closed** (nothing is listening), or **filtered** (a firewall silently dropped the probe).
+
+| Scan Type         | What the Scanner Sends      | Open Port Reply                                        | Closed Port Reply                        | Wireshark Display Filter                   |
+| :---------------- | :-------------------------- | :----------------------------------------------------- | :--------------------------------------- | :----------------------------------------- |
+| **SYN Half-Open** | `SYN` only (`0x002`)        | `SYN, ACK` (then scanner sends `RST` instead of `ACK`) | `RST, ACK`                               | `tcp.flags.syn == 1 && tcp.flags.ack == 0` |
+| **FIN Scan**      | `FIN` only (`0x001`)        | **Silent drop** on Linux/BSD                           | `RST, ACK`                               | `tcp.flags == 0x001`                       |
+| **Xmas Scan**     | `FIN + PSH + URG` (`0x029`) | **Silent drop** on Linux/BSD                           | `RST, ACK`                               | `tcp.flags == 0x029`                       |
+| **UDP Sweep**     | Empty or tiny UDP packet    | App reply or **silent**                                | `ICMP Port Unreachable` (Type 3, Code 3) | `icmp.type == 3 && icmp.code == 3`         |
+
+### Why Attackers Try "Stealth" Scans (and Why Defenders Still Catch Them)
+
+Back in the 1990s, scanners invented **SYN half-open scans** (hanging up with `RST` before completing the handshake) and **FIN / Xmas scans** (named because `FIN + PSH + URG` lights up the flags field "like a Christmas tree") hoping to sneak past simple application logs.
 
 <div
   class="n101-diagram"
@@ -201,20 +215,26 @@ Look at the TCP flags byte (bits `7..0` = `CWR | ECE | URG | ACK | PSH | RST | S
   </svg>
 </div>
 
-Under **RFC 9293 §3.10.7.1**, if a non-`RST` segment arrives at a **`CLOSED`** port with **`ACK == 0`** (such as a `SYN`, `FIN`, or Xmas probe), the stack _must_ send **`RST, ACK`** (`SEQ=0, ACK=SEG.SEQ+SEG.LEN`; for a zero-payload `SYN`/`FIN` control segment `SEG.LEN = 1`, so `ACK = SEG.SEQ + 1`). By contrast, a probe with **`ACK == 1`** (such as a TCP `ACK` scan) draws a bare **`RST`** with `SEQ=SEG.ACK`. Under **RFC 9293 §3.10.7.2**, if a segment arrives at a **`LISTEN`** port without `SYN`, `RST`, or `ACK` (such as a `FIN` or Xmas probe), an RFC-compliant stack silently discards it. Thus, **no response** on a FIN/Xmas probe suggests `open|filtered`—though stateful firewalls and non-RFC OS stacks (such as Windows sending `RST, ACK` even for open ports on FIN/Xmas) break that inference.
+On modern networks, **FIN and Xmas scans are neither invisible nor universally accurate**:
 
-<Aside type="caution" title="Embedded IP Headers Inside ICMP Port Unreachable">
-  Per **RFC 792**, an `ICMP Type 3 Code 3` (Port Unreachable) message embeds the offending packet's
-  **IPv4 header + first 8 bytes of transport payload** inside the ICMP body. Consequently, CLI
-  Wireshark/`tshark` dissects **both** the outer IP header and the inner quoted IP header—so
-  filtering `ip.src == 10.10.10.66` in CLI `tshark` matches `18` frames (`12` probes plus `6` ICMP
-  replies carrying the quoted inner `ip.src`), whereas the browser `FilterSandbox` below evaluates
-  only outer packet headers and matches `12` frames.
+- On **Linux/BSD**, an open listening port silently ignores a lone `FIN` or `Xmas` packet, while a closed port replies `RST, ACK`—letting the scanner guess which ports are open.
+- On **Windows**, the TCP stack replies `RST, ACK` even for open ports, making every port look closed.
+- Behind a **stateful firewall**, unsolicited `FIN` or `Xmas` packets are dropped at the perimeter before reaching the server, making every port look silent (`open|filtered`).
+- Meanwhile, to any network sensor or Wireshark capture, sending `FIN` or `FIN+PSH+URG` without ever opening a connection stands out like a neon sign!
+
+<Aside type="caution" title="Gotcha: ICMP Port Unreachable Carries a Copy of the Probe!">
+  When a UDP probe hits a closed port, the target sends back an `ICMP Type 3 Code 3` (**Port
+  Unreachable**) error. Inside that ICMP error packet, the target copies the original **IPv4 header
+  and first 8 bytes** of the triggering packet so the sender knows which UDP port failed. Because
+  Wireshark and `tshark` read *both* the outer IP header and the quoted inner IP header, filtering
+  `ip.src == 10.10.10.66` in desktop Wireshark/`tshark` matches `18` frames (`12` probes + `6` ICMP
+  errors quoting `10.10.10.66`), whereas the simplified browser `FilterSandbox` below inspects outer
+  headers only and matches `12` frames.
 </Aside>
 
-### Interactive Filter Sandbox: Port Scans
+### Interactive Walkthrough: Port Scans
 
-Test your display-filter intuition on the Module 6 port-scan dataset directly in the browser:
+Test your display-filter intuition on the Module 6 port-scan dataset directly in the browser. Try `tcp.flags == 0x029`, `tcp.flags == 0x001`, `tcp.flags.syn == 1 && tcp.flags.ack == 1`, and `icmp.type == 3 && icmp.code == 3`:
 
 <FilterSandbox defaultDataset="port-scans" title="Interactive Filter Sandbox — Port Scans" />
 
@@ -222,7 +242,7 @@ Test your display-filter intuition on the Module 6 port-scan dataset directly in
 
 ## 2. Layer 2 Attack: ARP Cache Spoofing (Man-in-the-Middle)
 
-**ARP (`RFC 826`) is stateless and unauthenticated.** Any host on a broadcast domain can send an unsolicited **ARP Reply (`opcode == 2`)**—unicast or broadcast **Gratuitous ARP** (`arp.src.proto_ipv4 == arp.dst.proto_ipv4`)—and a victim host without ARP inspection will overwrite its ARP cache `(gateway_IP -> old_MAC)` with `(gateway_IP -> attacker_MAC)`.
+When a workstation wants to reach the internet, it asks the local LAN via **ARP** (_"Who has gateway `10.10.10.1`?"_) and saves the MAC address answer in its **ARP cache**. Because ARP has **no authentication**, any rogue device on the same VLAN can send unsolicited **ARP Replies** (`arp.opcode == 2`) claiming _"10.10.10.1 is at my MAC address!"_—and the victim happily updates its cache and starts mailing all off-subnet traffic to the attacker.
 
 <div
   class="n101-diagram"
@@ -345,26 +365,37 @@ Test your display-filter intuition on the Module 6 port-scan dataset directly in
   </svg>
 </div>
 
-### Two-Stage Wire Verification for ARP Spoofing
+### How Analysts Prove ARP Spoofing in Two Steps
 
-Never stop at flagging `arp.duplicate-address-detected`: prove **impact** on the data plane by checking whether victim traffic shifted its `eth.dst`:
+Never stop at seeing a duplicate-IP warning in Wireshark (`arp.duplicate-address-detected`). Always verify both halves of the story:
 
-1. **Control-plane conflict:** `arp.opcode == 2` shows two distinct `arp.src.hw_mac` values claiming the same gateway IP (`02:00:30:00:00:01` legitimately in Phase 1, then `02:00:99:aa:bb:cc` maliciously in Phase 2).
-2. **Data-plane hijack:** Off-subnet packets from `eng1` (`10.30.30.15 -> 198.51.100.80`) switch from `eth.dst == 02:00:30:00:00:01` to `eth.dst == 02:00:99:aa:bb:cc`, routing plaintext HTTP sessions and credentials straight through the attacker's NIC!
+1. **Check the control plane (the lie):** Filter `arp` and look for two different MAC addresses claiming the same gateway IP (`02:00:30:00:00:01` legitimately at first, then `02:00:99:aa:bb:cc` later).
+2. **Check the data plane (the hijack):** Filter `eth.dst == <attacker_MAC>` to prove the victim actually started sending its outbound HTTP, ICMP, or TLS packets to the rogue MAC address instead of the real gateway.
 
-### L2 Mitigations
+### How Networks Stop ARP Spoofing
 
-- **Dynamic ARP Inspection (DAI) + DHCP Snooping:** The switch builds a trusted `(IP, MAC, Port, VLAN)` binding table from DHCP exchanges (marking router trunks/uplinks with `ip dhcp snooping trust` / `ip arp inspection trust`, and binding static-IP hosts via `arp access-list`) and **drops** any untrusted ARP reply whose `(sender IP, sender MAC)` mismatches the port binding (`ip arp inspection vlan 30` on IOS-style switches, or `ebtables`/`nftables bridge` ARP rules on Linux bridges).
-- **Port Security / MAC Limit:** Restrict each access port to 1–2 learned MACs so a rogue host cannot impersonate multiple identities.
+- **Dynamic ARP Inspection (DAI) + DHCP Snooping:** Managed switches keep a trusted table of which IP and MAC belong to each switch port (learned from DHCP). Any port sending a fake ARP reply for someone else's IP gets dropped automatically. Just remember two critical rules: mark **router/DHCP uplink ports as trusted**, and add **static ARP entries** for servers or gateways that don't use DHCP.
+- **Port Security:** Limit each desk jack or access port to 1–2 MAC addresses so a rogue laptop cannot impersonate dozens of devices.
 
 ---
 
-## 3. Knowledge Check
+## Practical Networking 101 Takeaways
+
+- **Look for symmetry vs. one-sided sweeps:** Normal traffic completes handshakes and talks to a handful of expected servers; scans spray tiny probes across many ports (`21, 22, 23, 25, 80, 443, 3389, 8080...`) in milliseconds.
+- **Remember the Wireshark 4.x reset filter:** Use `tcp.flags.reset == 1` (not `tcp.flags.rst`) when counting closed-port rejections.
+- **Always pair ARP alerts with `eth.dst` checks:** Conflicting ARP replies show someone _tried_ to poison the LAN; victim packets addressed to `eth.dst == <rogue_MAC>` prove traffic was actually intercepted.
+
+---
+
+## Knowledge Check
 
 <KnowledgeCheck title="Recon Scans & L2 Attacks Check" questions={m06ReconQuestions} />
 
-## 4. Authoritative References
+<details class="n101-rfc-ref">
+<summary>Standards & RFC Reference (Optional)</summary>
 
-- **RFC 9293:** _Transmission Control Protocol (TCP)_ (§3.10.7 Segment Arrival Processing, `RST` generation rules).
-- **RFC 826 / RFC 5227:** _Ethernet Address Resolution Protocol_ & _IPv4 Address Conflict Detection_.
-- **RFC 792:** _Internet Control Message Protocol_ (`Type 3 Code 3` Port Unreachable embedded IP header).
+- **RFC 9293 (TCP):** Under §3.10.7.1, a `CLOSED` port receiving a non-`RST` segment with `ACK == 0` (`SYN`, `FIN`, or Xmas) replies `RST, ACK` (`SEQ=0, ACK=SEG.SEQ+SEG.LEN`, where `SYN`/`FIN` control flags count as `SEG.LEN = 1`). Under §3.10.7.2, a `LISTEN` port silently drops segments lacking `SYN`, `RST`, or `ACK`.
+- **RFC 826 & RFC 5227:** _Ethernet Address Resolution Protocol (ARP)_ and _IPv4 Address Conflict Detection_ (Gratuitous ARP and duplicate-address detection).
+- **RFC 792 (ICMP):** Specifies `Type 3 Code 3` (Port Unreachable) and mandates embedding the original IPv4 header plus the first 8 bytes of transport payload inside the ICMP error body.
+
+</details>
