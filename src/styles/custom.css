@@ -92,3 +92,28 @@
   font-weight: 600;
   border: 1px solid var(--n101-border);
 }
+
+.n101-rfc-ref {
+  margin: 1.25rem 0;
+  padding: 0.7rem 1rem;
+  border: 1px solid var(--n101-border);
+  border-radius: 0.5rem;
+  background: var(--n101-surface);
+}
+
+.n101-rfc-ref > summary {
+  cursor: pointer;
+  font-weight: 600;
+  font-size: 0.92rem;
+  color: var(--n101-accent-high);
+}
+
+.n101-rfc-ref[open] > summary {
+  margin-bottom: 0.55rem;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .n101-rfc-ref::details-content {
+    transition: opacity 0.2s ease-in-out;
+  }
+}

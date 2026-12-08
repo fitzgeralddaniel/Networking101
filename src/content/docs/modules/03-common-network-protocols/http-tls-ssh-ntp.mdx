@@ -15,6 +15,77 @@ Once IP reachability and DNS resolution succeed, upper-layer protocols split cle
 
 ## 1. HTTP/1.1 Cleartext Framing (RFC 9110 / RFC 9112)
 
+<div
+  class="n101-diagram"
+  role="img"
+  aria-label="HTTP cleartext vs HTTPS TLS encrypted traffic comparison"
+>
+  <svg viewBox="0 0 820 160" xmlns="http://www.w3.org/2000/svg" font-family="var(--sl-font-mono)">
+    <text
+      x="410"
+      y="22"
+      text-anchor="middle"
+      fill="var(--n101-text)"
+      font-size="13"
+      font-weight="700"
+    >
+      {'Plaintext HTTP (Port 80) vs. Encrypted HTTPS / TLS (Port 443)'}
+    </text>
+    <rect
+      x="20"
+      y="38"
+      width="375"
+      height="106"
+      rx="6"
+      fill="var(--n101-err-bg)"
+      stroke="var(--n101-err)"
+      stroke-width="1.5"
+    />
+    <text
+      x="207"
+      y="60"
+      text-anchor="middle"
+      fill="var(--n101-err)"
+      font-size="12"
+      font-weight="700"
+    >
+      {'HTTP (Port 80): Plaintext Postcard'}
+    </text>
+    <text x="207" y="84" text-anchor="middle" fill="var(--n101-text)" font-size="10.5">
+      {'GET /login  |  Authorization: Basic ...'}
+    </text>
+    <text x="207" y="106" text-anchor="middle" fill="var(--n101-muted)" font-size="10">
+      {'Anyone capturing packets reads URLs & passwords'}
+    </text>
+    <rect
+      x="425"
+      y="38"
+      width="375"
+      height="106"
+      rx="6"
+      fill="var(--n101-ok-bg)"
+      stroke="var(--n101-ok)"
+      stroke-width="1.5"
+    />
+    <text
+      x="612"
+      y="60"
+      text-anchor="middle"
+      fill="var(--n101-ok)"
+      font-size="12"
+      font-weight="700"
+    >
+      {'HTTPS (Port 443): Locked Briefcase (TLS)'}
+    </text>
+    <text x="612" y="84" text-anchor="middle" fill="var(--n101-text)" font-size="10.5">
+      {'ClientHello (SNI) -> Certificate -> Encrypted Data'}
+    </text>
+    <text x="612" y="106" text-anchor="middle" fill="var(--n101-muted)" font-size="10">
+      {'Sniffers see domain SNI & sizes, NOT page contents'}
+    </text>
+  </svg>
+</div>
+
 **HTTP/1.1** runs over **TCP `80`** as ASCII-encoded lines delimited by `\r\n`, with headers separated from the message body by an empty line `\r\n\r\n`:
 
 ```text

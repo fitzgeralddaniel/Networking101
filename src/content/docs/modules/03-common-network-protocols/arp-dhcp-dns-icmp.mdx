@@ -6,9 +6,12 @@ sidebar:
 ---
 
 import { Aside } from '@astrojs/starlight/components';
+import WebRequestStepper from '../../../../components/widgets/WebRequestStepper.astro';
 import KnowledgeCheck from '../../../../components/KnowledgeCheck.astro';
 
 Before a workstation can open a single TCP socket to a remote service, four core control protocols resolve hardware addresses, lease an IPv4 configuration, translate hostnames to IPs, and report reachability errors.
+
+<WebRequestStepper />
 
 ---
 
@@ -26,14 +29,114 @@ Ethernet switches forward frames by **48-bit MAC**, whereas OS routing tables sp
 
 **DHCP** automates IPv4 lease assignment over **UDP `68` (client) ↔ UDP `67` (server)** using a four-step **DORA (Discover, Offer, Request, Acknowledge)** state machine keyed by a 32-bit Transaction ID (`xid`, e.g., `0x3a7b1101`):
 
-```text
-Client (MAC 02:00:10:00:00:11)                     DHCP Relay (10.10.10.1) <-> Server (10.10.20.53)
-  |                                                        |
-  |--- 1. DISCOVER  0.0.0.0:68    -> 255.255.255.255:67 -->|  opt 53 = 1 (Discover)
-  |<-- 2. OFFER     10.10.10.1:67 -> 255.255.255.255:68 ---|  giaddr=10.10.10.1, yiaddr=10.10.10.11
-  |--- 3. REQUEST   0.0.0.0:68    -> 255.255.255.255:67 -->|  opt 53 = 3, req=10.10.10.11
-  |<-- 4. ACK       10.10.10.1:67 -> 255.255.255.255:68 ---|  giaddr=10.10.10.1, opt 54=10.10.20.53
-```
+<div
+  class="n101-diagram"
+  role="img"
+  aria-label="4-step DHCP DORA lease sequence: Discover, Offer, Request, Acknowledge"
+>
+  <svg viewBox="0 0 820 210" xmlns="http://www.w3.org/2000/svg" font-family="var(--sl-font-mono)">
+    <text
+      x="410"
+      y="22"
+      text-anchor="middle"
+      fill="var(--n101-text)"
+      font-size="13"
+      font-weight="700"
+    >
+      {'DHCP DORA: How a New Device Gets an IP Address (4 Steps)'}
+    </text>
+    <rect
+      x="40"
+      y="38"
+      width="190"
+      height="40"
+      rx="6"
+      fill="var(--n101-accent-low)"
+      stroke="var(--n101-accent)"
+      stroke-width="1.5"
+    />
+    <text
+      x="135"
+      y="62"
+      text-anchor="middle"
+      fill="var(--n101-accent-high)"
+      font-size="12"
+      font-weight="700"
+    >
+      {'New Laptop (No IP)'}
+    </text>
+    <rect
+      x="590"
+      y="38"
+      width="190"
+      height="40"
+      rx="6"
+      fill="var(--n101-surface-alt)"
+      stroke="var(--n101-border)"
+      stroke-width="1.5"
+    />
+    <text
+      x="685"
+      y="62"
+      text-anchor="middle"
+      fill="var(--n101-text)"
+      font-size="12"
+      font-weight="700"
+    >
+      {'Router / DHCP Server'}
+    </text>
+    <line x1="135" y1="78" x2="135" y2="196" stroke="var(--n101-border)" stroke-dasharray="4 3" />
+    <line x1="685" y1="78" x2="685" y2="196" stroke="var(--n101-border)" stroke-dasharray="4 3" />
+    <line x1="140" y1="102" x2="674" y2="102" stroke="var(--n101-accent)" stroke-width="2" />
+    <polygon points="674,97 684,102 674,107" fill="var(--n101-accent)" />
+    <text
+      x="410"
+      y="96"
+      text-anchor="middle"
+      fill="var(--n101-text)"
+      font-size="11"
+      font-weight="700"
+    >
+      {'1. DISCOVER — "I am new! Anyone handing out IP addresses?"'}
+    </text>
+    <line x1="680" y1="132" x2="146" y2="132" stroke="var(--n101-ok)" stroke-width="2" />
+    <polygon points="146,127 136,132 146,137" fill="var(--n101-ok)" />
+    <text
+      x="410"
+      y="126"
+      text-anchor="middle"
+      fill="var(--n101-text)"
+      font-size="11"
+      font-weight="700"
+    >
+      {'2. OFFER — "You can borrow 10.10.10.11 if you want it."'}
+    </text>
+    <line x1="140" y1="162" x2="674" y2="162" stroke="var(--n101-accent)" stroke-width="2" />
+    <polygon points="674,157 684,162 674,167" fill="var(--n101-accent)" />
+    <text
+      x="410"
+      y="156"
+      text-anchor="middle"
+      fill="var(--n101-text)"
+      font-size="11"
+      font-weight="700"
+    >
+      {'3. REQUEST — "Yes please, I will take 10.10.10.11!"'}
+    </text>
+    <line x1="680" y1="192" x2="146" y2="192" stroke="var(--n101-ok)" stroke-width="2" />
+    <polygon points="146,187 136,192 146,197" fill="var(--n101-ok)" />
+    <text
+      x="410"
+      y="186"
+      text-anchor="middle"
+      fill="var(--n101-text)"
+      font-size="11"
+      font-weight="700"
+    >
+      {'4. ACK — "All yours! Here is your Gateway & DNS server too."'}
+    </text>
+  </svg>
+</div>
 
 - **Key Header & Option Fields:** **`yiaddr` ("Your IP Address")** carries the IPv4 address offered/assigned to the client by the server. When the DHCP server resides in a different subnet (`10.10.20.53`), the local VLAN 10 router acts as an **RFC 2131 / RFC 1542 DHCP Relay Agent**, setting **`giaddr` = `10.10.10.1`** and relaying `Offer`/`ACK` onto VLAN 10 (`src=10.10.10.1`, `TTL=64`) while preserving Option `54` (`server_id = 10.10.20.53`). Option `53` (`dhcp.option.dhcp`: `1`=Discover, `2`=Offer, `3`=Request, `5`=ACK), Option `1` (Subnet Mask), Option `3` (Router/Gateway), Option `6` (DNS Server), and Option `51` (Lease Time) complete the lease.
 - **Initial Lease vs. Renewal (`RENEWING`):** During initial DORA, the client has no IP yet and sends from `0.0.0.0:68` to `255.255.255.255:67`. Once leased, at **T1 (`0.5 * lease_time`)** the client enters `RENEWING` and sends a **unicast** `DHCP Request` directly from its leased IP (`10.10.10.12:68`) to the DHCP server (`10.10.20.53:67`)—a behavior we observe directly in Module 4's baseline capture!

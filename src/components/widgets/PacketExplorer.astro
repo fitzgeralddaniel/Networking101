@@ -322,6 +322,7 @@ const tabOrder: ProtocolId[] = [
           const btn = document.createElement('button');
           btn.type = 'button';
           btn.className = 'n101-pe-field';
+          btn.title = `${field.name} (${sliceBits} bits)`;
           if (field.id === selectedFieldId) {
             btn.classList.add('is-selected');
           }
@@ -619,13 +620,14 @@ const tabOrder: ProtocolId[] = [
     align-items: center;
     justify-content: center;
     min-height: 2.8rem;
-    padding: 0.25rem 0.2rem;
+    min-width: 0;
+    padding: 0.22rem 0.1rem;
     border: 1px solid var(--n101-border);
     border-radius: 0.25rem;
     background: var(--n101-surface);
     color: var(--n101-text);
     cursor: pointer;
-    font-size: 0.75rem;
+    font-size: 0.72rem;
     line-height: 1.15;
     overflow: hidden;
     text-align: center;
@@ -647,6 +649,7 @@ const tabOrder: ProtocolId[] = [
     text-overflow: ellipsis;
     max-width: 100%;
     white-space: nowrap;
+    font-size: clamp(0.58rem, 0.9vw, 0.74rem);
   }
 
   :global(.n101-pe-field-bits) {

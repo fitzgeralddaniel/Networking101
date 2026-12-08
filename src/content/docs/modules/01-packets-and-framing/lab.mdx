@@ -6,12 +6,22 @@ sidebar:
 ---
 
 import { Aside, Steps } from '@astrojs/starlight/components';
+import WiresharkViewer from '../../../../components/widgets/WiresharkViewer.astro';
 
 ## Lab Capture & Objective
 
-Download or open the deterministic Module 1 capture from the repository:
+Inspect the Module 1 capture right below in the built-in packet viewer, or download [`m01-ethernet-framing-mtu.pcap`](/pcaps/m01-packets/m01-ethernet-framing-mtu.pcap) (`11` frames) to open it in Wireshark Desktop:
 
-- **PCAP Download:** [`m01-ethernet-framing-mtu.pcap`](/pcaps/m01-packets/m01-ethernet-framing-mtu.pcap) (`11` frames)
+<WiresharkViewer
+  captureId="m01-ethernet-framing-mtu"
+  title="Module 1 Capture — Ethernet Framing, VLAN Tag & Fragmentation"
+  quickFilters={[
+    { label: 'ARP only', expr: 'arp' },
+    { label: 'VLAN 10', expr: 'vlan.id == 10' },
+    { label: 'IPv6 only', expr: 'ipv6' },
+    { label: 'Fragmented (0x1a2b)', expr: 'ip.id == 0x1a2b' },
+  ]}
+/>
 - **Local CLI Path:** `public/pcaps/m01-packets/m01-ethernet-framing-mtu.pcap`
 
 You will verify L2/L3 encapsulation boundaries, EtherType demultiplexing, IEEE 802.1Q tag overhead, and 8-byte-aligned IPv4 MTU fragmentation using both `tshark` (display filters) and `tcpdump` (BPF capture filters).

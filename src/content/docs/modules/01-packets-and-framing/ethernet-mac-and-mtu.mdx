@@ -17,14 +17,143 @@ Layer 2 delivers frames across a **single broadcast domain** (a shared Ethernet 
 
 Modern IP networks use **Ethernet II (DIX — DEC–Intel–Xerox)** framing (standardized alongside IEEE 802.3 and specified for IPv4 in **RFC 894**):
 
-```text
-+-------------------+-------------------+-----------+---------------------------+-------+
-| Destination MAC   | Source MAC        | EtherType | Payload (L3 PDU + Pad)    |  FCS  |
-| 6 bytes (48 bits) | 6 bytes (48 bits) | 2 bytes   | 46 – 1500 bytes           | 4 B   |
-+-------------------+-------------------+-----------+---------------------------+-------+
-|<---------------------- 14-byte Header --------------------->|
-|<-------------------------- 64 – 1518 bytes on wire (with FCS) ----------------------->|
-```
+<div
+  class="n101-diagram"
+  role="img"
+  aria-label="Ethernet II frame structure showing Destination MAC, Source MAC, EtherType, Payload, and FCS"
+>
+  <svg viewBox="0 0 820 135" xmlns="http://www.w3.org/2000/svg" font-family="var(--sl-font-mono)">
+    <text
+      x="410"
+      y="22"
+      text-anchor="middle"
+      fill="var(--n101-text)"
+      font-size="13"
+      font-weight="700"
+    >
+      {'Ethernet II Frame Layout (14-Byte Header + Payload + 4-Byte Error Check)'}
+    </text>
+    <rect
+      x="20"
+      y="38"
+      width="150"
+      height="52"
+      rx="5"
+      fill="var(--n101-surface-alt)"
+      stroke="var(--n101-border)"
+      stroke-width="1.5"
+    />
+    <text
+      x="95"
+      y="60"
+      text-anchor="middle"
+      fill="var(--n101-accent-high)"
+      font-size="12"
+      font-weight="700"
+    >
+      {'Destination MAC'}
+    </text>
+    <text x="95" y="78" text-anchor="middle" fill="var(--n101-muted)" font-size="10.5">
+      {'6 bytes (Who receives)'}
+    </text>
+    <rect
+      x="176"
+      y="38"
+      width="150"
+      height="52"
+      rx="5"
+      fill="var(--n101-surface-alt)"
+      stroke="var(--n101-border)"
+      stroke-width="1.5"
+    />
+    <text
+      x="251"
+      y="60"
+      text-anchor="middle"
+      fill="var(--n101-accent-high)"
+      font-size="12"
+      font-weight="700"
+    >
+      {'Source MAC'}
+    </text>
+    <text x="251" y="78" text-anchor="middle" fill="var(--n101-muted)" font-size="10.5">
+      {'6 bytes (Who sent)'}
+    </text>
+    <rect
+      x="332"
+      y="38"
+      width="120"
+      height="52"
+      rx="5"
+      fill="var(--n101-surface-alt)"
+      stroke="var(--n101-border)"
+      stroke-width="1.5"
+    />
+    <text
+      x="392"
+      y="60"
+      text-anchor="middle"
+      fill="var(--n101-accent-high)"
+      font-size="12"
+      font-weight="700"
+    >
+      {'EtherType'}
+    </text>
+    <text x="392" y="78" text-anchor="middle" fill="var(--n101-muted)" font-size="10.5">
+      {'2 bytes (e.g. IPv4)'}
+    </text>
+    <rect
+      x="458"
+      y="38"
+      width="254"
+      height="52"
+      rx="5"
+      fill="var(--n101-accent-low)"
+      stroke="var(--n101-accent)"
+      stroke-width="1.5"
+    />
+    <text
+      x="585"
+      y="60"
+      text-anchor="middle"
+      fill="var(--n101-accent-high)"
+      font-size="12"
+      font-weight="700"
+    >
+      {'Payload (IP Packet)'}
+    </text>
+    <text x="585" y="78" text-anchor="middle" fill="var(--n101-text)" font-size="10.5">
+      {'46 to 1500 bytes'}
+    </text>
+    <rect
+      x="718"
+      y="38"
+      width="82"
+      height="52"
+      rx="5"
+      fill="var(--n101-surface-alt)"
+      stroke="var(--n101-border)"
+      stroke-dasharray="4 3"
+      stroke-width="1.5"
+    />
+    <text
+      x="759"
+      y="60"
+      text-anchor="middle"
+      fill="var(--n101-muted)"
+      font-size="12"
+      font-weight="700"
+    >
+      {'FCS'}
+    </text>
+    <text x="759" y="78" text-anchor="middle" fill="var(--n101-muted)" font-size="10.5">
+      {'4 B check'}
+    </text>
+    <text x="410" y="116" text-anchor="middle" fill="var(--n101-muted)" font-size="11">
+      {'Total frame size on a cable: 64 to 1,518 bytes'}
+    </text>
+  </svg>
+</div>
 
 - **Minimum Ethernet frame size:** `64 B` on the wire (including `4 B` FCS), meaning the payload must be at least `46 B` (`60 B` in a libpcap capture without FCS). Shorter payloads (such as `28 B` ARP messages) are zero-padded to `46 B` by the NIC/PHY before transmission, though synthetic Scapy/virtual captures may record `42 B` (`14 + 28`) prior to NIC padding.
 - **EtherType (`>= 0x0600`):** Values ≥ `1536` (`0x0600`) identify the encapsulated protocol, distinguishing Ethernet II from IEEE 802.3 length fields (`<= 1500` / `<= 0x05DC`; values `1501–1535` are undefined):
@@ -52,13 +181,139 @@ A 48-bit MAC address is written as six colon-separated octets (e.g., `02:00:10:0
 
 On switch-to-switch or router-on-a-stick trunk links, **IEEE 802.1Q** inserts a **4-byte tag** immediately after the Source MAC, shifting the original EtherType 4 bytes rightward and expanding the L2 header from `14 B` to **`18 B`**:
 
-```text
-Byte 0..5     Byte 6..11    Byte 12..13   Byte 14..15          Byte 16..17
-+-----------+-------------+-------------+--------------------+-------------+
-|  Dst MAC  |   Src MAC   | TPID=0x8100 | PCP(3)|DEI(1)|VID  | Inner EType |
-|   (6 B)   |    (6 B)    |    (2 B)    |       (2 B)        |    (2 B)    |
-+-----------+-------------+-------------+--------------------+-------------+
-```
+<div
+  class="n101-diagram"
+  role="img"
+  aria-label="802.1Q VLAN tag inserted between Source MAC and Inner EtherType"
+>
+  <svg viewBox="0 0 820 120" xmlns="http://www.w3.org/2000/svg" font-family="var(--sl-font-mono)">
+    <text
+      x="410"
+      y="22"
+      text-anchor="middle"
+      fill="var(--n101-text)"
+      font-size="13"
+      font-weight="700"
+    >
+      {'Adding a 4-Byte VLAN Sticker (IEEE 802.1Q Tag)'}
+    </text>
+    <rect
+      x="20"
+      y="38"
+      width="145"
+      height="52"
+      rx="5"
+      fill="var(--n101-surface-alt)"
+      stroke="var(--n101-border)"
+      stroke-width="1.5"
+    />
+    <text
+      x="92"
+      y="60"
+      text-anchor="middle"
+      fill="var(--n101-text)"
+      font-size="12"
+      font-weight="700"
+    >
+      {'Dst MAC (6 B)'}
+    </text>
+    <text x="92" y="78" text-anchor="middle" fill="var(--n101-muted)" font-size="10">
+      {'Bytes 0..5'}
+    </text>
+    <rect
+      x="171"
+      y="38"
+      width="145"
+      height="52"
+      rx="5"
+      fill="var(--n101-surface-alt)"
+      stroke="var(--n101-border)"
+      stroke-width="1.5"
+    />
+    <text
+      x="243"
+      y="60"
+      text-anchor="middle"
+      fill="var(--n101-text)"
+      font-size="12"
+      font-weight="700"
+    >
+      {'Src MAC (6 B)'}
+    </text>
+    <text x="243" y="78" text-anchor="middle" fill="var(--n101-muted)" font-size="10">
+      {'Bytes 6..11'}
+    </text>
+    <rect
+      x="322"
+      y="38"
+      width="160"
+      height="52"
+      rx="5"
+      fill="var(--n101-accent-low)"
+      stroke="var(--n101-accent)"
+      stroke-width="2"
+    />
+    <text
+      x="402"
+      y="60"
+      text-anchor="middle"
+      fill="var(--n101-accent-high)"
+      font-size="12"
+      font-weight="700"
+    >
+      {'TPID 0x8100 (2 B)'}
+    </text>
+    <text x="402" y="78" text-anchor="middle" fill="var(--n101-text)" font-size="10">
+      {'Signals: VLAN Tag!'}
+    </text>
+    <rect
+      x="488"
+      y="38"
+      width="170"
+      height="52"
+      rx="5"
+      fill="var(--n101-ok-bg)"
+      stroke="var(--n101-ok)"
+      stroke-width="2"
+    />
+    <text
+      x="573"
+      y="60"
+      text-anchor="middle"
+      fill="var(--n101-ok)"
+      font-size="12"
+      font-weight="700"
+    >
+      {'Priority + VLAN ID (2 B)'}
+    </text>
+    <text x="573" y="78" text-anchor="middle" fill="var(--n101-text)" font-size="10">
+      {'e.g. VLAN 10'}
+    </text>
+    <rect
+      x="664"
+      y="38"
+      width="136"
+      height="52"
+      rx="5"
+      fill="var(--n101-surface-alt)"
+      stroke="var(--n101-border)"
+      stroke-width="1.5"
+    />
+    <text
+      x="732"
+      y="60"
+      text-anchor="middle"
+      fill="var(--n101-text)"
+      font-size="12"
+      font-weight="700"
+    >
+      {'Inner EtherType'}
+    </text>
+    <text x="732" y="78" text-anchor="middle" fill="var(--n101-muted)" font-size="10">
+      {'2 B (0x0800 IPv4)'}
+    </text>
+  </svg>
+</div>
 
 - **TPID (`0x8100`):** Tag Protocol Identifier; signals to the NIC/switch that a 4-byte 802.1Q tag follows.
 - **TCI (16 bits):**

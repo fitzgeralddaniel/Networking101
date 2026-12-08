@@ -1,0 +1,655 @@
+---
+import labIndexJson from '../../data/lab-captures-index.json';
+
+interface QuickFilter {
+  label: string;
+  expr: string;
+  note?: string;
+}
+
+interface Props {
+  captureId: string;
+  title?: string;
+  quickFilters?: QuickFilter[];
+  showCaptureSelector?: boolean;
+}
+
+const {
+  captureId,
+  title = 'Built-In Wireshark Packet Viewer',
+  quickFilters = [],
+  showCaptureSelector = false,
+} = Astro.props;
+
+type CaptureMeta = {
+  id: string;
+  filename: string;
+  url: string;
+  previewUrl: string;
+  description: string;
+  packetCount: number;
+};
+
+const allCaptures = Object.values(labIndexJson.captures as Record<string, CaptureMeta>);
+const initialMeta =
+  (labIndexJson.captures as Record<string, CaptureMeta>)[captureId] ?? allCaptures[0];
+---
+
+<section
+  class="n101-widget n101-ws"
+  data-widget="wireshark-viewer"
+  data-capture-id={initialMeta.id}
+  data-preview-url={initialMeta.previewUrl}
+  aria-label={title}
+>
+  <header class="n101-ws-head">
+    <div class="n101-ws-title-group">
+      <h3>{title}</h3>
+      <p class="n101-ws-sub" data-ws-desc>
+        {initialMeta.description}
+      </p>
+    </div>
+    <div class="n101-ws-toolbar-actions">
+      <span class="n101-badge n101-mono" data-ws-count aria-live="polite">
+        {initialMeta.packetCount} packets
+      </span>
+      <a
+        href={initialMeta.url}
+        download={initialMeta.filename}
+        class="n101-btn n101-btn-primary n101-ws-download"
+        data-ws-download
+      >
+        Download .pcap for Wireshark Desktop
+      </a>
+    </div>
+  </header>
+
+  {showCaptureSelector && (
+    <div class="n101-ws-selector-row">
+      <label class="n101-ws-selector-lbl">
+        <span>Choose capture file:</span>
+        <select class="n101-ws-select n101-mono" data-ws-capture-select>
+          {allCaptures.map((c) => (
+            <option
+              value={c.id}
+              data-preview-url={c.previewUrl}
+              data-pcap-url={c.url}
+              data-filename={c.filename}
+              data-desc={c.description}
+              selected={c.id === initialMeta.id}
+            >
+              {c.filename} ({c.packetCount} pkts)
+            </option>
+          ))}
+        </select>
+      </label>
+    </div>
+  )}
+
+  <p class="n101-ws-tip">
+    Inspect packets right here below, or click <strong>Download .pcap</strong> and double-click the
+    file to open it in Wireshark Desktop.
+  </p>
+
+  <div class="n101-ws-filter-bar">
+    <label class="n101-ws-filter-label" for={`ws-filter-${initialMeta.id}`}>
+      Display Filter:
+    </label>
+    <input
+      id={`ws-filter-${initialMeta.id}`}
+      type="text"
+      class="n101-mono n101-ws-filter-input"
+      placeholder="Try: arp, dns, http, icmp, tcp.flags.syn == 1, ip.addr == 10.10.10.11"
+      spellcheck="false"
+      autocomplete="off"
+      data-ws-filter-input
+    />
+    <button type="button" class="n101-btn" data-ws-filter-clear>
+      Clear
+    </button>
+  </div>
+
+  <div class="n101-ws-error" hidden role="alert" data-ws-filter-error></div>
+
+  {quickFilters.length > 0 && (
+    <div class="n101-ws-presets" role="group" aria-label="Quick display filters">
+      <span class="n101-ws-presets-lbl">Quick filters:</span>
+      {quickFilters.map((qf) => (
+        <button
+          type="button"
+          class="n101-btn n101-ws-preset-btn"
+          data-ws-preset={qf.expr}
+          title={qf.note ?? qf.expr}
+        >
+          <span>{qf.label}</span>
+        </button>
+      ))}
+    </div>
+  )}
+
+  <div class="n101-ws-table-wrap" tabindex="0" role="region" aria-label="Captured packet list">
+    <table class="n101-ws-table">
+      <thead>
+        <tr>
+          <th scope="col">No.</th>
+          <th scope="col">Time</th>
+          <th scope="col">Source</th>
+          <th scope="col">Destination</th>
+          <th scope="col">Protocol</th>
+          <th scope="col">Len</th>
+          <th scope="col">Info</th>
+        </tr>
+      </thead>
+      <tbody data-ws-tbody>
+        <tr>
+          <td colspan="7" class="n101-ws-loading">
+            Loading packet capture...
+          </td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+
+  <div class="n101-ws-details-pane" data-ws-details-pane>
+    <div class="n101-ws-plain-card" aria-live="polite">
+      <strong class="n101-ws-plain-tag">What this packet is doing:</strong>
+      <p data-ws-plain-english>Select a packet row above to see a plain-English breakdown.</p>
+    </div>
+
+    <div class="n101-ws-layers" data-ws-layers></div>
+  </div>
+</section>
+
+<script>
+  import { evaluateViewerFilter, type ViewerPacket } from '../../lib/networking/wiresharkFilter';
+
+  interface CapturePayload {
+    id: string;
+    filename: string;
+    url: string;
+    description: string;
+    packetCount: number;
+    packets: ViewerPacket[];
+  }
+
+  document.querySelectorAll<HTMLElement>('[data-widget="wireshark-viewer"]').forEach((root) => {
+    const filterInput = root.querySelector<HTMLInputElement>('[data-ws-filter-input]');
+    const clearBtn = root.querySelector<HTMLButtonElement>('[data-ws-filter-clear]');
+    const filterError = root.querySelector<HTMLElement>('[data-ws-filter-error]');
+    const countEl = root.querySelector<HTMLElement>('[data-ws-count]');
+    const descEl = root.querySelector<HTMLElement>('[data-ws-desc]');
+    const downloadEl = root.querySelector<HTMLAnchorElement>('[data-ws-download]');
+    const selectEl = root.querySelector<HTMLSelectElement>('[data-ws-capture-select]');
+    const tbody = root.querySelector<HTMLTableSectionElement>('[data-ws-tbody]');
+    const plainEl = root.querySelector<HTMLElement>('[data-ws-plain-english]');
+    const layersEl = root.querySelector<HTMLElement>('[data-ws-layers]');
+    const presetButtons = Array.from(root.querySelectorAll<HTMLButtonElement>('[data-ws-preset]'));
+
+    let packets: ViewerPacket[] = [];
+    let selectedFrame: number | null = null;
+
+    const showMessageRow = (msg: string) => {
+      if (!tbody) return;
+      const tr = document.createElement('tr');
+      const td = document.createElement('td');
+      td.setAttribute('colspan', '7');
+      td.className = 'n101-ws-loading';
+      td.textContent = msg;
+      tr.appendChild(td);
+      tbody.replaceChildren(tr);
+    };
+
+    const renderDetails = (pkt: ViewerPacket | undefined) => {
+      if (!plainEl || !layersEl) return;
+      if (!pkt) {
+        plainEl.textContent = 'No packet selected. Try clearing or adjusting your display filter.';
+        layersEl.replaceChildren();
+        return;
+      }
+      plainEl.textContent = pkt.plainEnglish;
+
+      const nodes = pkt.layers.map((layer, idx) => {
+        const det = document.createElement('details');
+        det.className = 'n101-ws-layer';
+        if (idx >= pkt.layers.length - 2 || idx === 1) {
+          det.open = true;
+        }
+        const sum = document.createElement('summary');
+        const nameStrong = document.createElement('strong');
+        nameStrong.textContent = layer.name;
+        const sumText = document.createElement('span');
+        sumText.className = 'n101-ws-layer-sum n101-mono';
+        sumText.textContent = ` — ${layer.summary}`;
+        sum.append(nameStrong, sumText);
+
+        const dl = document.createElement('dl');
+        dl.className = 'n101-ws-layer-fields';
+        for (const f of layer.fields) {
+          const dt = document.createElement('dt');
+          dt.textContent = f.label;
+          const dd = document.createElement('dd');
+          dd.className = 'n101-mono';
+          dd.textContent = f.value;
+          dl.append(dt, dd);
+        }
+
+        det.append(sum, dl);
+        return det;
+      });
+      layersEl.replaceChildren(...nodes);
+    };
+
+    const renderTable = () => {
+      if (!tbody || !filterInput) return;
+      const expr = filterInput.value;
+      const result = evaluateViewerFilter(expr, packets);
+
+      filterInput.classList.remove('is-valid', 'is-invalid');
+      if (expr.trim()) {
+        filterInput.classList.add(result.valid ? 'is-valid' : 'is-invalid');
+      }
+
+      if (filterError) {
+        if (!result.valid && result.error) {
+          filterError.hidden = false;
+          filterError.textContent = `Filter syntax hint: ${result.error}`;
+        } else {
+          filterError.hidden = true;
+          filterError.textContent = '';
+        }
+      }
+
+      const matchedSet = new Set(result.matchedFrames);
+      const visible = packets.filter((p) => matchedSet.has(p.frame));
+
+      if (countEl) {
+        countEl.textContent =
+          visible.length === packets.length
+            ? `${packets.length} packets`
+            : `${visible.length} / ${packets.length} shown`;
+      }
+
+      if (visible.length === 0) {
+        showMessageRow('No packets matched this filter.');
+        selectedFrame = null;
+        renderDetails(undefined);
+        return;
+      }
+
+      if (selectedFrame === null || !visible.some((p) => p.frame === selectedFrame)) {
+        selectedFrame = visible[0].frame;
+      }
+
+      const rows = visible.map((pkt) => {
+        const tr = document.createElement('tr');
+        tr.className = `n101-ws-row n101-ws-color-${pkt.colorGroup}`;
+        if (pkt.frame === selectedFrame) {
+          tr.classList.add('is-selected');
+          tr.setAttribute('aria-selected', 'true');
+        }
+        tr.tabIndex = 0;
+
+        const cells: Array<{ text: string; mono?: boolean; cls?: string }> = [
+          { text: String(pkt.frame), mono: true },
+          { text: pkt.time.toFixed(4), mono: true },
+          { text: pkt.src, mono: true },
+          { text: pkt.dst, mono: true },
+          { text: pkt.protocol, mono: true, cls: 'n101-ws-proto-cell' },
+          { text: String(pkt.length), mono: true },
+          { text: pkt.info },
+        ];
+
+        for (const c of cells) {
+          const td = document.createElement('td');
+          if (c.mono) td.classList.add('n101-mono');
+          if (c.cls) td.classList.add(c.cls);
+          td.textContent = c.text;
+          tr.appendChild(td);
+        }
+
+        const selectPacket = () => {
+          selectedFrame = pkt.frame;
+          renderTable();
+        };
+        tr.addEventListener('click', selectPacket);
+        tr.addEventListener('keydown', (ev) => {
+          if (ev.key === 'Enter' || ev.key === ' ') {
+            ev.preventDefault();
+            selectPacket();
+          }
+        });
+        return tr;
+      });
+
+      tbody.replaceChildren(...rows);
+      renderDetails(visible.find((p) => p.frame === selectedFrame));
+    };
+
+    const loadCapture = async (previewUrl: string) => {
+      showMessageRow('Loading packet capture...');
+      try {
+        const resp = await fetch(previewUrl);
+        if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+        const payload = (await resp.json()) as CapturePayload;
+        packets = payload.packets ?? [];
+        selectedFrame = packets[0]?.frame ?? null;
+        if (descEl) descEl.textContent = payload.description;
+        if (downloadEl) {
+          downloadEl.setAttribute('href', payload.url);
+          downloadEl.setAttribute('download', payload.filename);
+        }
+        renderTable();
+      } catch {
+        showMessageRow(
+          'Could not load packet preview JSON. You can still download the .pcap file above.',
+        );
+      }
+    };
+
+    filterInput?.addEventListener('input', () => {
+      presetButtons.forEach((b) =>
+        b.setAttribute('aria-pressed', String(b.dataset.wsPreset === filterInput.value.trim())),
+      );
+      renderTable();
+    });
+
+    clearBtn?.addEventListener('click', () => {
+      if (filterInput) filterInput.value = '';
+      presetButtons.forEach((b) => b.setAttribute('aria-pressed', 'false'));
+      renderTable();
+    });
+
+    presetButtons.forEach((btn) => {
+      btn.addEventListener('click', () => {
+        if (!filterInput) return;
+        filterInput.value = btn.dataset.wsPreset ?? '';
+        presetButtons.forEach((b) => b.setAttribute('aria-pressed', String(b === btn)));
+        renderTable();
+      });
+    });
+
+    selectEl?.addEventListener('change', () => {
+      const opt = selectEl.selectedOptions[0];
+      const previewUrl = opt?.dataset.previewUrl;
+      if (previewUrl) {
+        if (filterInput) filterInput.value = '';
+        void loadCapture(previewUrl);
+      }
+    });
+
+    const initialUrl = root.dataset.previewUrl;
+    if (initialUrl) {
+      void loadCapture(initialUrl);
+    }
+  });
+</script>
+
+<style>
+  .n101-ws-head {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: 0.75rem;
+    margin-bottom: 0.4rem;
+  }
+
+  .n101-ws-sub {
+    margin: 0.25rem 0 0;
+    font-size: 0.9rem;
+    color: var(--n101-muted);
+  }
+
+  .n101-ws-toolbar-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem;
+  }
+
+  .n101-ws-download {
+    text-decoration: none;
+  }
+
+  .n101-ws-selector-row {
+    margin: 0.5rem 0;
+  }
+
+  .n101-ws-selector-lbl {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem;
+    font-size: 0.88rem;
+    font-weight: 600;
+  }
+
+  .n101-ws-select {
+    padding: 0.35rem 0.6rem;
+    border-radius: 0.4rem;
+    border: 1px solid var(--n101-border);
+    background: var(--n101-surface-alt);
+    color: var(--n101-text);
+    font-size: 0.85rem;
+  }
+
+  .n101-ws-tip {
+    margin: 0.25rem 0 0.75rem;
+    font-size: 0.85rem;
+    color: var(--n101-muted);
+  }
+
+  .n101-ws-filter-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem;
+    margin-bottom: 0.5rem;
+  }
+
+  .n101-ws-filter-label {
+    font-size: 0.85rem;
+    font-weight: 600;
+  }
+
+  .n101-ws-filter-input {
+    flex: 1 1 260px;
+    padding: 0.42rem 0.65rem;
+    border-radius: 0.4rem;
+    border: 2px solid var(--n101-border);
+    background: var(--n101-surface-alt);
+    color: var(--n101-text);
+    font-size: 0.85rem;
+  }
+
+  .n101-ws-filter-input.is-valid {
+    border-color: var(--n101-ok);
+    background: var(--n101-ok-bg);
+  }
+
+  .n101-ws-filter-input.is-invalid {
+    border-color: var(--n101-err);
+    background: var(--n101-err-bg);
+  }
+
+  .n101-ws-error {
+    margin-bottom: 0.5rem;
+    padding: 0.4rem 0.65rem;
+    border-radius: 0.4rem;
+    border: 1px solid var(--n101-err);
+    background: var(--n101-err-bg);
+    font-size: 0.84rem;
+  }
+
+  .n101-ws-presets {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.4rem;
+    margin-bottom: 0.75rem;
+  }
+
+  .n101-ws-presets-lbl {
+    font-size: 0.82rem;
+    font-weight: 600;
+    color: var(--n101-muted);
+  }
+
+  .n101-ws-preset-btn {
+    padding: 0.25rem 0.6rem;
+    font-size: 0.8rem;
+  }
+
+  .n101-ws-table-wrap {
+    overflow: auto;
+    max-inline-size: 100%;
+    max-block-size: 310px;
+    border: 1px solid var(--n101-border);
+    border-radius: 0.5rem;
+    container-type: inline-size;
+    background: var(--n101-surface-alt);
+  }
+
+  .n101-ws-table {
+    width: 100%;
+    border-collapse: separate;
+    border-spacing: 0;
+    font-size: 0.8rem;
+    margin: 0;
+  }
+
+  .n101-ws-table thead th {
+    position: sticky;
+    inset-block-start: 0;
+    z-index: 2;
+    background: var(--n101-surface);
+    color: var(--n101-text);
+    text-align: left;
+    padding: 0.45rem 0.55rem;
+    border-bottom: 1px solid var(--n101-border);
+    white-space: nowrap;
+  }
+
+  :global(.n101-ws-row) {
+    cursor: pointer;
+  }
+
+  :global(.n101-ws-row td) {
+    padding: 0.36rem 0.55rem;
+    border-bottom: 1px solid color-mix(in srgb, var(--n101-border) 45%, transparent);
+    vertical-align: top;
+    white-space: nowrap;
+  }
+
+  :global(.n101-ws-row td:last-child) {
+    white-space: normal;
+    min-inline-size: 14rem;
+  }
+
+  :global(.n101-ws-row:hover td) {
+    filter: brightness(1.06);
+  }
+
+  :global(.n101-ws-row.is-selected td) {
+    background: var(--n101-accent-low) !important;
+    color: var(--n101-text);
+    font-weight: 600;
+  }
+
+  :global(.n101-ws-color-arp td) {
+    background: rgba(234, 179, 8, 0.1);
+  }
+
+  :global(.n101-ws-color-dns td) {
+    background: rgba(59, 130, 246, 0.1);
+  }
+
+  :global(.n101-ws-color-http td) {
+    background: rgba(34, 197, 94, 0.1);
+  }
+
+  :global(.n101-ws-color-tls td) {
+    background: rgba(168, 85, 247, 0.1);
+  }
+
+  :global(.n101-ws-color-icmp td) {
+    background: rgba(236, 72, 153, 0.09);
+  }
+
+  :global(.n101-ws-color-error td) {
+    background: rgba(239, 68, 68, 0.14);
+  }
+
+  :global(.n101-ws-loading) {
+    padding: 1rem;
+    text-align: center;
+    color: var(--n101-muted);
+  }
+
+  .n101-ws-details-pane {
+    margin-top: 0.9rem;
+    display: grid;
+    gap: 0.7rem;
+  }
+
+  .n101-ws-plain-card {
+    padding: 0.65rem 0.85rem;
+    border-radius: 0.45rem;
+    border-left: 3px solid var(--n101-accent);
+    background: var(--n101-accent-low);
+  }
+
+  .n101-ws-plain-tag {
+    display: block;
+    font-size: 0.78rem;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: var(--n101-accent-high);
+  }
+
+  .n101-ws-plain-card p {
+    margin: 0.2rem 0 0;
+    font-size: 0.92rem;
+  }
+
+  .n101-ws-layers {
+    display: grid;
+    gap: 0.4rem;
+  }
+
+  :global(.n101-ws-layer) {
+    border: 1px solid var(--n101-border);
+    border-radius: 0.45rem;
+    padding: 0.45rem 0.75rem;
+    background: var(--n101-surface-alt);
+  }
+
+  :global(.n101-ws-layer summary) {
+    cursor: pointer;
+    font-size: 0.86rem;
+    list-style-position: inside;
+  }
+
+  :global(.n101-ws-layer-sum) {
+    font-size: 0.78rem;
+    color: var(--n101-muted);
+  }
+
+  :global(.n101-ws-layer-fields) {
+    display: grid;
+    grid-template-columns: max-content 1fr;
+    gap: 0.25rem 0.9rem;
+    margin: 0.55rem 0 0.2rem;
+    padding-left: 1rem;
+    font-size: 0.82rem;
+  }
+
+  :global(.n101-ws-layer-fields dt) {
+    color: var(--n101-muted);
+  }
+
+  :global(.n101-ws-layer-fields dd) {
+    margin: 0;
+    word-break: break-word;
+  }
+</style>

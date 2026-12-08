@@ -15,6 +15,83 @@ When triaging a live incident in Modules 6 and 7, your fastest weapon is knowing
 
 ## 1. Macro Telemetry with `tshark -z`
 
+<div
+  class="n101-diagram"
+  role="img"
+  aria-label="Healthy LAN traffic baseline vs suspicious anomaly indicators"
+>
+  <svg viewBox="0 0 820 165" xmlns="http://www.w3.org/2000/svg" font-family="var(--sl-font-mono)">
+    <text
+      x="410"
+      y="22"
+      text-anchor="middle"
+      fill="var(--n101-text)"
+      font-size="13"
+      font-weight="700"
+    >
+      {'Healthy Network Baseline vs. Red-Flag Anomalies'}
+    </text>
+    <rect
+      x="20"
+      y="38"
+      width="375"
+      height="110"
+      rx="6"
+      fill="var(--n101-ok-bg)"
+      stroke="var(--n101-ok)"
+      stroke-width="1.5"
+    />
+    <text
+      x="207"
+      y="60"
+      text-anchor="middle"
+      fill="var(--n101-ok)"
+      font-size="12"
+      font-weight="700"
+    >
+      {'Normal Baseline Behavior'}
+    </text>
+    <text x="207" y="84" text-anchor="middle" fill="var(--n101-text)" font-size="10.5">
+      {'Clean TCP closes (SYN == FIN, almost 0 RST)'}
+    </text>
+    <text x="207" y="104" text-anchor="middle" fill="var(--n101-text)" font-size="10.5">
+      {'Short readable DNS names (www, api, cdn)'}
+    </text>
+    <text x="207" y="124" text-anchor="middle" fill="var(--n101-muted)" font-size="10">
+      {'Steady periodic NTP time sync & DHCP renewals'}
+    </text>
+    <rect
+      x="425"
+      y="38"
+      width="375"
+      height="110"
+      rx="6"
+      fill="var(--n101-err-bg)"
+      stroke="var(--n101-err)"
+      stroke-width="1.5"
+    />
+    <text
+      x="612"
+      y="60"
+      text-anchor="middle"
+      fill="var(--n101-err)"
+      font-size="12"
+      font-weight="700"
+    >
+      {'Suspicious Anomaly Signals'}
+    </text>
+    <text x="612" y="84" text-anchor="middle" fill="var(--n101-text)" font-size="10.5">
+      {'Dozens of unanswered SYNs or RST floods'}
+    </text>
+    <text x="612" y="104" text-anchor="middle" fill="var(--n101-text)" font-size="10.5">
+      {'Long gibberish DNS subdomains or TXT bursts'}
+    </text>
+    <text x="612" y="124" text-anchor="middle" fill="var(--n101-muted)" font-size="10">
+      {'Clockwork-regular HTTP check-ins (beaconing)'}
+    </text>
+  </svg>
+</div>
+
 Before reading packet-by-packet, run `tshark`'s built-in `-q -z` summary taps—starting with **`io,phs` (Protocol Hierarchy Statistics)**—to capture the trace's macro shape:
 
 | Command                            | Baseline Output in `m04-baseline-normal-lan.pcap`                                                                                                    | Diagnostic Signal                                                                                                |

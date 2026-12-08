@@ -1,0 +1,108 @@
+{
+  "captures": {
+    "m01-ethernet-framing-mtu": {
+      "id": "m01-ethernet-framing-mtu",
+      "filename": "m01-ethernet-framing-mtu.pcap",
+      "url": "/pcaps/m01-packets/m01-ethernet-framing-mtu.pcap",
+      "previewUrl": "/pcaps/preview/m01-ethernet-framing-mtu.json",
+      "description": "Ethernet II framing (ARP, IPv4, IPv6), 802.1Q VLAN tag overhead, and 2000-byte IPv4 MTU fragmentation.",
+      "packetCount": 11
+    },
+    "m02-tcp-handshake-teardown": {
+      "id": "m02-tcp-handshake-teardown",
+      "filename": "m02-tcp-handshake-teardown.pcap",
+      "url": "/pcaps/m02-ip-tcp-udp/m02-tcp-handshake-teardown.pcap",
+      "previewUrl": "/pcaps/preview/m02-tcp-handshake-teardown.json",
+      "description": "TCP 3-way handshake, exact RFC 9293 64B/128B SEQ/ACK data exchange, 4-way FIN teardown, and closed-port RST+ACK.",
+      "packetCount": 13
+    },
+    "m02-udp-vs-tcp-ttl": {
+      "id": "m02-udp-vs-tcp-ttl",
+      "filename": "m02-udp-vs-tcp-ttl.pcap",
+      "url": "/pcaps/m02-ip-tcp-udp/m02-udp-vs-tcp-ttl.pcap",
+      "previewUrl": "/pcaps/preview/m02-udp-vs-tcp-ttl.json",
+      "description": "Connectionless UDP exchange vs stateful TCP flow, plus TTL=1 UDP probe triggering ICMP Time Exceeded (Type 11 Code 0).",
+      "packetCount": 13
+    },
+    "m03-arp-dhcp-dns-icmp": {
+      "id": "m03-arp-dhcp-dns-icmp",
+      "filename": "m03-arp-dhcp-dns-icmp.pcap",
+      "url": "/pcaps/m03-protocols/m03-arp-dhcp-dns-icmp.pcap",
+      "previewUrl": "/pcaps/preview/m03-arp-dhcp-dns-icmp.json",
+      "description": "ARP resolution, 4-packet DHCP DORA lease, DNS A/AAAA/NXDOMAIN queries, and ICMP Echo + Host Unreachable (Type 3 Code 1).",
+      "packetCount": 16
+    },
+    "m03-http-tls-ssh-ntp": {
+      "id": "m03-http-tls-ssh-ntp",
+      "filename": "m03-http-tls-ssh-ntp.pcap",
+      "url": "/pcaps/m03-protocols/m03-http-tls-ssh-ntp.pcap",
+      "previewUrl": "/pcaps/preview/m03-http-tls-ssh-ntp.json",
+      "description": "HTTP/1.1 GET/200 OK, TLS ClientHello/ServerHello/ApplicationData, SSHv2 OpenSSH banner exchange, and NTPv4 client/server sync.",
+      "packetCount": 37
+    },
+    "m04-baseline-normal-lan": {
+      "id": "m04-baseline-normal-lan",
+      "filename": "m04-baseline-normal-lan.pcap",
+      "url": "/pcaps/m04-baseline/m04-baseline-normal-lan.pcap",
+      "previewUrl": "/pcaps/preview/m04-baseline-normal-lan.json",
+      "description": "Healthy ~52s enterprise LAN baseline across ARP, DHCP renewal, DNS, HTTP/TLS, NTP, ICMP, and admin SSH.",
+      "packetCount": 72
+    },
+    "m05-vlan-trunk-intervlan": {
+      "id": "m05-vlan-trunk-intervlan",
+      "filename": "m05-vlan-trunk-intervlan.pcap",
+      "url": "/pcaps/m05-routers-switches/m05-vlan-trunk-intervlan.pcap",
+      "previewUrl": "/pcaps/preview/m05-vlan-trunk-intervlan.json",
+      "description": "802.1Q trunk carrying VLAN 10/20/99, intra-VLAN switching vs inter-VLAN routing (MAC rewrite + TTL 64->63), and ACL-blocked VLAN 10->99 SSH SYN.",
+      "packetCount": 49
+    },
+    "m06-port-scans": {
+      "id": "m06-port-scans",
+      "filename": "m06-port-scans.pcap",
+      "url": "/pcaps/m06-abnormal/m06-port-scans.pcap",
+      "previewUrl": "/pcaps/preview/m06-port-scans.json",
+      "description": "TCP SYN half-open (12 ports), FIN (6 ports), Xmas (6 ports), and UDP sweep with ICMP Port Unreachable (6 ports).",
+      "packetCount": 57
+    },
+    "m06-arp-spoofing": {
+      "id": "m06-arp-spoofing",
+      "filename": "m06-arp-spoofing.pcap",
+      "url": "/pcaps/m06-abnormal/m06-arp-spoofing.pcap",
+      "previewUrl": "/pcaps/preview/m06-arp-spoofing.json",
+      "description": "Legitimate ARP gateway binding followed by rogue ARP spoofing and victim L2 traffic hijacked to attacker MAC.",
+      "packetCount": 13
+    },
+    "m06-icmp-syn-floods": {
+      "id": "m06-icmp-syn-floods",
+      "filename": "m06-icmp-syn-floods.pcap",
+      "url": "/pcaps/m06-abnormal/m06-icmp-syn-floods.pcap",
+      "previewUrl": "/pcaps/preview/m06-icmp-syn-floods.json",
+      "description": "Normal baseline contrasted with 30-packet ICMP Echo flood (incl. 1400B probes) and 40-packet spoofed-source TCP SYN flood.",
+      "packetCount": 80
+    },
+    "m06-dns-tunneling-beaconing": {
+      "id": "m06-dns-tunneling-beaconing",
+      "filename": "m06-dns-tunneling-beaconing.pcap",
+      "url": "/pcaps/m06-abnormal/m06-dns-tunneling-beaconing.pcap",
+      "previewUrl": "/pcaps/preview/m06-dns-tunneling-beaconing.json",
+      "description": "High-entropy DNS tunneling (12 TXT/A queries), cleartext HTTP Basic Auth, 8 exact-5.0s C2 beacons, and 4 jittered C2 beacons.",
+      "packetCount": 118
+    },
+    "m07-incident-triage-mixed": {
+      "id": "m07-incident-triage-mixed",
+      "filename": "m07-incident-triage-mixed.pcap",
+      "url": "/pcaps/m07-remediation/m07-incident-triage-mixed.pcap",
+      "previewUrl": "/pcaps/preview/m07-incident-triage-mixed.json",
+      "description": "Capstone incident triage mixing healthy VLAN 10/20/99 baseline with ARP spoofing, internal/external scans, DNS exfiltration, and HTTP C2 beacons.",
+      "packetCount": 109
+    },
+    "m07-post-remediation-verify": {
+      "id": "m07-post-remediation-verify",
+      "filename": "m07-post-remediation-verify.pcap",
+      "url": "/pcaps/m07-remediation/m07-post-remediation-verify.pcap",
+      "previewUrl": "/pcaps/preview/m07-post-remediation-verify.json",
+      "description": "Post-remediation verification capture: clean ARP restoration, zero rogue/scan/C2/exfil hosts, healthy DNS/HTTP/TLS/NTP/SSH.",
+      "packetCount": 39
+    }
+  }
+}

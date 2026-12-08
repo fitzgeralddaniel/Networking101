@@ -53,34 +53,175 @@ Next SEQ = Current SEQ + len(TCP Payload) + (1 if SYN) + (1 if FIN)
 2. **Pure `ACK` segments (`len == 0`, no `SYN`/`FIN`) consume `0` sequence numbers.**
 3. **Cumulative `ACK`:** `ACK = X` means _"I have received all contiguous bytes up to `X - 1`, and `X` is the next sequence number I expect from you."_
 
-### Illustrative Trace (Raw Sequence Numbers)
+### Visual Timeline: From Hello to Goodbye
 
-With raw sequence numbers (`-o tcp.relative_sequence_numbers:false`), suppose Client `10.10.10.11:52100` chooses **ISN (Initial Sequence Number)** `ISN_C = 300000` and Server `10.10.20.20:80` chooses `ISN_S = 700000`, exchanging a `48 B` request and `96 B` response:
+Notice how a single TCP session moves cleanly through three stages—**Handshake** (saying hello), **Data Transfer** (sending & confirming bytes), and **Clean Close** (saying goodbye):
 
-```text
-Client (10.10.10.11:52100)                  Server (10.10.20.20:80)
-  [CLOSED]                                    [LISTEN]
-     |                                           |
-     |--- #1  [SYN]     SEQ=300000  ACK=0   ---->|  SYN consumes 1 -> cNext=300001
-  [SYN_SENT]                               [SYN_RECEIVED]
-     |<-- #2  [SYN,ACK] SEQ=700000  ACK=300001 --|  SYN consumes 1 -> sNext=700001
-     |--- #3  [ACK]     SEQ=300001  ACK=700001 ->|  Pure ACK (0 seq)
-  [ESTABLISHED]                            [ESTABLISHED]
-     |                                           |
-     |--- #4  [PSH,ACK] SEQ=300001  ACK=700001 (LEN=48B HTTP GET)  --->| cNext=300049
-     |<-- #5  [ACK]     SEQ=700001  ACK=300049 (LEN=0)             ----|
-     |<-- #6  [PSH,ACK] SEQ=700001  ACK=300049 (LEN=96B HTTP 200)  ----| sNext=700097
-     |--- #7  [ACK]     SEQ=300049  ACK=700097 (LEN=0)             --->|
-     |                                           |
-     |--- #8  [FIN,ACK] SEQ=300049  ACK=700097 ->|  FIN consumes 1 -> cNext=300050
-  [FIN_WAIT_1]                             [CLOSE_WAIT]
-     |<-- #9  [ACK]     SEQ=700097  ACK=300050 --|
-  [FIN_WAIT_2]                                   |
-     |<-- #10 [FIN,ACK] SEQ=700097  ACK=300050 --|  FIN consumes 1 -> sNext=700098
-  [TIME_WAIT]                              [LAST_ACK]
-     |--- #11 [ACK]     SEQ=300050  ACK=700098 ->|
-  (2*MSL wait)                             [CLOSED]
-```
+<div
+  class="n101-diagram"
+  role="img"
+  aria-label="Visual TCP sequence diagram showing 3-way handshake, HTTP data exchange, and 4-way close"
+>
+  <svg viewBox="0 0 840 430" xmlns="http://www.w3.org/2000/svg" font-family="var(--sl-font-mono)">
+    <text
+      x="420"
+      y="24"
+      text-anchor="middle"
+      fill="var(--n101-text)"
+      font-size="14"
+      font-weight="700"
+    >
+      {'Life of a TCP Connection (Handshake, Data Exchange & Teardown)'}
+    </text>
+    <rect
+      x="40"
+      y="40"
+      width="210"
+      height="42"
+      rx="6"
+      fill="var(--n101-accent-low)"
+      stroke="var(--n101-accent)"
+      stroke-width="1.5"
+    />
+    <text
+      x="145"
+      y="65"
+      text-anchor="middle"
+      fill="var(--n101-accent-high)"
+      font-size="12"
+      font-weight="700"
+    >
+      {'Client (Your Browser)'}
+    </text>
+    <rect
+      x="590"
+      y="40"
+      width="210"
+      height="42"
+      rx="6"
+      fill="var(--n101-surface-alt)"
+      stroke="var(--n101-border)"
+      stroke-width="1.5"
+    />
+    <text
+      x="695"
+      y="65"
+      text-anchor="middle"
+      fill="var(--n101-text)"
+      font-size="12"
+      font-weight="700"
+    >
+      {'Server (Web App :80)'}
+    </text>
+    <line
+      x1="145"
+      y1="82"
+      x2="145"
+      y2="412"
+      stroke="var(--n101-border)"
+      stroke-width="2"
+      stroke-dasharray="4 3"
+    />
+    <line
+      x1="695"
+      y1="82"
+      x2="695"
+      y2="412"
+      stroke="var(--n101-border)"
+      stroke-width="2"
+      stroke-dasharray="4 3"
+    />
+    <rect
+      x="20"
+      y="94"
+      width="800"
+      height="106"
+      rx="6"
+      fill="var(--n101-accent-low)"
+      opacity="0.35"
+    />
+    <text x="34" y="112" fill="var(--n101-accent-high)" font-size="11" font-weight="700">
+      {'PHASE 1: 3-WAY HANDSHAKE'}
+    </text>
+    <line x1="150" y1="126" x2="684" y2="126" stroke="var(--n101-accent)" stroke-width="2" />
+    <polygon points="684,121 694,126 684,131" fill="var(--n101-accent)" />
+    <text
+      x="420"
+      y="120"
+      text-anchor="middle"
+      fill="var(--n101-text)"
+      font-size="11"
+      font-weight="700"
+    >
+      {'1. [SYN]  SEQ=0  —  "Can we talk?"'}
+    </text>
+    <line x1="690" y1="156" x2="156" y2="156" stroke="var(--n101-accent)" stroke-width="2" />
+    <polygon points="156,151 146,156 156,161" fill="var(--n101-accent)" />
+    <text
+      x="420"
+      y="150"
+      text-anchor="middle"
+      fill="var(--n101-text)"
+      font-size="11"
+      font-weight="700"
+    >
+      {'2. [SYN, ACK]  SEQ=0, ACK=1  —  "Yes! Ready to talk."'}
+    </text>
+    <line x1="150" y1="186" x2="684" y2="186" stroke="var(--n101-accent)" stroke-width="2" />
+    <polygon points="684,181 694,186 684,191" fill="var(--n101-accent)" />
+    <text
+      x="420"
+      y="180"
+      text-anchor="middle"
+      fill="var(--n101-text)"
+      font-size="11"
+      font-weight="700"
+    >
+      {'3. [ACK]  SEQ=1, ACK=1  —  Connection ESTABLISHED'}
+    </text>
+    <rect x="20" y="210" width="800" height="86" rx="6" fill="var(--n101-ok-bg)" opacity="0.5" />
+    <text x="34" y="228" fill="var(--n101-ok)" font-size="11" font-weight="700">
+      {'PHASE 2: RELIABLE DATA TRANSFER'}
+    </text>
+    <line x1="150" y1="246" x2="684" y2="246" stroke="var(--n101-ok)" stroke-width="2" />
+    <polygon points="684,241 694,246 684,251" fill="var(--n101-ok)" />
+    <text x="420" y="240" text-anchor="middle" fill="var(--n101-text)" font-size="11">
+      {'4. [PSH, ACK]  SEQ=1, LEN=48 B  —  "GET /index.html"'}
+    </text>
+    <line x1="690" y1="278" x2="156" y2="278" stroke="var(--n101-ok)" stroke-width="2" />
+    <polygon points="156,273 146,278 156,283" fill="var(--n101-ok)" />
+    <text x="420" y="272" text-anchor="middle" fill="var(--n101-text)" font-size="11">
+      {'5. [PSH, ACK]  SEQ=1, ACK=49, LEN=96 B  —  "HTTP 200 OK" (plus ACKs)'}
+    </text>
+    <rect
+      x="20"
+      y="306"
+      width="800"
+      height="102"
+      rx="6"
+      fill="var(--n101-warn-bg)"
+      opacity="0.45"
+    />
+    <text x="34" y="324" fill="var(--n101-warn)" font-size="11" font-weight="700">
+      {'PHASE 3: POLITE CLOSE (4-WAY FIN)'}
+    </text>
+    <line x1="150" y1="342" x2="684" y2="342" stroke="var(--n101-warn)" stroke-width="2" />
+    <polygon points="684,337 694,342 684,347" fill="var(--n101-warn)" />
+    <text x="420" y="336" text-anchor="middle" fill="var(--n101-text)" font-size="11">
+      {'6. [FIN, ACK]  —  Client: "I am done sending."'}
+    </text>
+    <line x1="690" y1="370" x2="156" y2="370" stroke="var(--n101-warn)" stroke-width="2" />
+    <polygon points="156,365 146,370 156,375" fill="var(--n101-warn)" />
+    <text x="420" y="364" text-anchor="middle" fill="var(--n101-text)" font-size="11">
+      {'7. [ACK] then [FIN, ACK]  —  Server: "Got it, I am done too."'}
+    </text>
+    <line x1="150" y1="396" x2="684" y2="396" stroke="var(--n101-warn)" stroke-width="2" />
+    <polygon points="684,391 694,396 684,401" fill="var(--n101-warn)" />
+    <text x="420" y="390" text-anchor="middle" fill="var(--n101-text)" font-size="11">
+      {'8. [ACK]  —  Client: "Confirmed, goodbye!" (Both sides close cleanly)'}
+    </text>
+  </svg>
+</div>
 
 ---
 

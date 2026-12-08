@@ -1,0 +1,465 @@
+---
+interface Props {
+  title?: string;
+}
+
+const { title = 'Interactive Switch, VLAN & Router Hop Simulator' } = Astro.props;
+---
+
+<section class="n101-widget n101-srs" data-widget="switch-router-sim" aria-label={title}>
+  <header class="n101-srs-head">
+    <div>
+      <h3>{title}</h3>
+      <p class="n101-srs-sub">
+        Watch how MAC addresses change at every router hop while IP addresses stay the same—and how
+        switches, VLANs, and firewall rules make forwarding decisions.
+      </p>
+    </div>
+    <div class="n101-srs-controls">
+      <button type="button" class="n101-btn" data-srs-prev>
+        Prev
+      </button>
+      <button type="button" class="n101-btn n101-btn-primary" data-srs-next>
+        Next
+      </button>
+      <button type="button" class="n101-btn" data-srs-reset>
+        Reset
+      </button>
+    </div>
+  </header>
+
+  <div class="n101-srs-scenarios" role="group" aria-label="Simulation scenarios">
+    <button type="button" class="n101-btn" data-srs-scenario="same-vlan" aria-pressed="true">
+      1. Same VLAN (Laptop A → Laptop B)
+    </button>
+    <button type="button" class="n101-btn" data-srs-scenario="inter-vlan" aria-pressed="false">
+      2. Different VLAN (Laptop A → App Server)
+    </button>
+    <button type="button" class="n101-btn" data-srs-scenario="acl-block" aria-pressed="false">
+      3. Firewall / ACL Block (Guest → App Server)
+    </button>
+  </div>
+
+  <div class="n101-srs-stage">
+    <div class="n101-srs-topology">
+      <div class="n101-srs-box" data-srs-node="src">
+        <strong data-srs-src-name>Laptop A (VLAN 10)</strong>
+        <span class="n101-mono" data-srs-src-addr>
+          IP 10.10.10.11 | MAC AA:11
+        </span>
+      </div>
+      <div class="n101-srs-box" data-srs-node="switch">
+        <strong>VLAN-Aware Switch</strong>
+        <span class="n101-mono" data-srs-sw-role>
+          Learns MACs &amp; enforces VLANs
+        </span>
+      </div>
+      <div class="n101-srs-box" data-srs-node="router">
+        <strong>L3 Router + ACL</strong>
+        <span class="n101-mono">GW v10: RR:10 | v20: RR:20</span>
+      </div>
+      <div class="n101-srs-box" data-srs-node="dst">
+        <strong data-srs-dst-name>Laptop B (VLAN 10)</strong>
+        <span class="n101-mono" data-srs-dst-addr>
+          IP 10.10.10.12 | MAC AA:12
+        </span>
+      </div>
+    </div>
+
+    <div class="n101-srs-packet-box" aria-live="polite">
+      <div class="n101-srs-pkt-head">
+        <span class="n101-badge n101-mono" data-srs-step-badge>
+          Step 1 / 3
+        </span>
+        <strong data-srs-step-title></strong>
+      </div>
+      <p class="n101-srs-explain" data-srs-explain></p>
+
+      <div class="n101-srs-envelope">
+        <div class="n101-srs-env-part">
+          <small>Layer 2 (Rebuilt Every Hop)</small>
+          <code class="n101-mono" data-srs-l2></code>
+        </div>
+        <div class="n101-srs-env-part">
+          <small>VLAN Tag on Cable</small>
+          <code class="n101-mono" data-srs-vlan></code>
+        </div>
+        <div class="n101-srs-env-part">
+          <small>Layer 3 (Stays End-to-End)</small>
+          <code class="n101-mono" data-srs-l3></code>
+        </div>
+      </div>
+    </div>
+
+    <div class="n101-srs-tables">
+      <div class="n101-srs-table-card">
+        <h4>Switch MAC / CAM Table</h4>
+        <ul class="n101-mono" data-srs-cam></ul>
+      </div>
+      <div class="n101-srs-table-card">
+        <h4>Router Decision / ACL</h4>
+        <p class="n101-mono" data-srs-route></p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<script>
+  type ScenarioKey = 'same-vlan' | 'inter-vlan' | 'acl-block';
+
+  interface SimStep {
+    title: string;
+    explain: string;
+    active: string[];
+    l2: string;
+    vlan: string;
+    l3: string;
+    cam: string[];
+    route: string;
+  }
+
+  interface ScenarioSpec {
+    srcName: string;
+    srcAddr: string;
+    dstName: string;
+    dstAddr: string;
+    steps: SimStep[];
+  }
+
+  const SCENARIOS: Record<ScenarioKey, ScenarioSpec> = {
+    'same-vlan': {
+      srcName: 'Laptop A (VLAN 10)',
+      srcAddr: 'IP 10.10.10.11 | MAC AA:11',
+      dstName: 'Laptop B (VLAN 10)',
+      dstAddr: 'IP 10.10.10.12 | MAC AA:12',
+      steps: [
+        {
+          title: '1. Laptop A sends directly inside its neighborhood',
+          explain:
+            'Laptop A checks its subnet mask and sees 10.10.10.12 is in the same VLAN 10 subnet. It puts Laptop B’s MAC (AA:12) directly as the Layer 2 destination—no router needed!',
+          active: ['src', 'switch'],
+          l2: 'Src MAC: AA:11 -> Dst MAC: AA:12',
+          vlan: 'Untagged access port (VLAN 10)',
+          l3: 'Src IP: 10.10.10.11 -> Dst IP: 10.10.10.12',
+          cam: ['Port 1 -> VLAN 10, MAC AA:11 (Learned!)'],
+          route: 'Not consulted (same-subnet switch forwarding only).',
+        },
+        {
+          title: '2. Switch looks up Laptop B in its MAC table',
+          explain:
+            'The switch learns Laptop A’s port from its Source MAC. If it does not know AA:12 yet, it floods the frame out other VLAN 10 ports (never VLAN 20); once AA:12 is learned on Port 2, it forwards directly.',
+          active: ['switch', 'dst'],
+          l2: 'Src MAC: AA:11 -> Dst MAC: AA:12',
+          vlan: 'Untagged access port (VLAN 10)',
+          l3: 'Src IP: 10.10.10.11 -> Dst IP: 10.10.10.12',
+          cam: ['Port 1 -> VLAN 10, MAC AA:11', 'Port 2 -> VLAN 10, MAC AA:12'],
+          route: 'Not consulted (L2 switch kept traffic local to VLAN 10).',
+        },
+      ],
+    },
+    'inter-vlan': {
+      srcName: 'Laptop A (VLAN 10)',
+      srcAddr: 'IP 10.10.10.11 | MAC AA:11',
+      dstName: 'App Server (VLAN 20)',
+      dstAddr: 'IP 10.10.20.20 | MAC BB:20',
+      steps: [
+        {
+          title: '1. Laptop A addresses the frame to its Router (Gateway)',
+          explain:
+            '10.10.20.20 is in a different subnet! Laptop A keeps the final Destination IP (10.10.20.20), but addresses the Ethernet frame to its default gateway’s MAC (RR:10).',
+          active: ['src', 'switch'],
+          l2: 'Src MAC: AA:11 -> Dst MAC: RR:10 (Router)',
+          vlan: 'Port 1 -> Tagged VLAN 10 on trunk to Router',
+          l3: 'Src IP: 10.10.10.11 -> Dst IP: 10.10.20.20',
+          cam: ['Port 1 -> VLAN 10, MAC AA:11', 'Trunk -> VLAN 10, MAC RR:10'],
+          route: 'Waiting for packet on VLAN 10 subinterface...',
+        },
+        {
+          title: '2. Router looks up destination & rewrites Layer 2',
+          explain:
+            'The Router strips the VLAN 10 Ethernet header, finds 10.10.20.0/24 in its routing table, lowers TTL by 1, and wraps the SAME IP packet in a brand-new Ethernet header for VLAN 20!',
+          active: ['router'],
+          l2: 'Rewritten: Src MAC RR:20 -> Dst MAC BB:20',
+          vlan: 'Tagged VLAN 20 on trunk back to Switch',
+          l3: 'Src IP: 10.10.10.11 -> Dst IP: 10.10.20.20 (Unchanged!)',
+          cam: ['Trunk -> VLAN 20, MAC RR:20'],
+          route: 'Match: 10.10.20.0/24 is directly connected on VLAN 20 (Permit).',
+        },
+        {
+          title: '3. Switch delivers to App Server on VLAN 20',
+          explain:
+            'The switch reads the VLAN 20 tag on the trunk, removes the tag as it exits the App Server’s access port, and delivers the packet cleanly.',
+          active: ['switch', 'dst'],
+          l2: 'Src MAC: RR:20 -> Dst MAC: BB:20',
+          vlan: 'Untagged access port (VLAN 20)',
+          l3: 'Src IP: 10.10.10.11 -> Dst IP: 10.10.20.20',
+          cam: ['Port 3 -> VLAN 20, MAC BB:20'],
+          route: 'Delivered! Notice MAC changed at the router, IP never changed.',
+        },
+      ],
+    },
+    'acl-block': {
+      srcName: 'Guest Wi-Fi (VLAN 99)',
+      srcAddr: 'IP 10.10.99.50 | MAC CC:50',
+      dstName: 'App Server (VLAN 20)',
+      dstAddr: 'IP 10.10.20.20 | MAC BB:20',
+      steps: [
+        {
+          title: '1. Guest device sends traffic toward App Server via Router',
+          explain:
+            'Because VLAN 99 and VLAN 20 are isolated broadcast domains, the switch cannot bridge them directly—the packet must pass through the Router.',
+          active: ['src', 'switch'],
+          l2: 'Src MAC: CC:50 -> Dst MAC: RR:99 (Router)',
+          vlan: 'Tagged VLAN 99 on trunk to Router',
+          l3: 'Src IP: 10.10.99.50 -> Dst IP: 10.10.20.20',
+          cam: ['Port 4 -> VLAN 99, MAC CC:50'],
+          route: 'Entering Router VLAN 99 interface...',
+        },
+        {
+          title: '2. Router evaluates ACL rules top-to-bottom and DROPS',
+          explain:
+            'Rule 1 checks: "Is source Guest VLAN 99 going to internal Servers VLAN 20?" Match! First-match-wins triggers DENY, so the packet is dropped immediately and never reaches App Server.',
+          active: ['router'],
+          l2: 'Dropped at Router (no VLAN 20 frame created)',
+          vlan: 'Stopped at L3 boundary',
+          l3: 'DENY 10.10.99.0/24 -> 10.10.20.0/24',
+          cam: ['Port 4 -> VLAN 99, MAC CC:50'],
+          route: 'ACL Rule 1 HIT: DENY Guest (VLAN 99) -> Servers (VLAN 20). Packet dropped!',
+        },
+      ],
+    },
+  };
+
+  document.querySelectorAll<HTMLElement>('[data-widget="switch-router-sim"]').forEach((root) => {
+    const prevBtn = root.querySelector<HTMLButtonElement>('[data-srs-prev]');
+    const nextBtn = root.querySelector<HTMLButtonElement>('[data-srs-next]');
+    const resetBtn = root.querySelector<HTMLButtonElement>('[data-srs-reset]');
+    const scenarioBtns = Array.from(
+      root.querySelectorAll<HTMLButtonElement>('[data-srs-scenario]'),
+    );
+    const nodeEls = Array.from(root.querySelectorAll<HTMLElement>('[data-srs-node]'));
+
+    const srcNameEl = root.querySelector<HTMLElement>('[data-srs-src-name]');
+    const srcAddrEl = root.querySelector<HTMLElement>('[data-srs-src-addr]');
+    const dstNameEl = root.querySelector<HTMLElement>('[data-srs-dst-name]');
+    const dstAddrEl = root.querySelector<HTMLElement>('[data-srs-dst-addr]');
+    const badgeEl = root.querySelector<HTMLElement>('[data-srs-step-badge]');
+    const titleEl = root.querySelector<HTMLElement>('[data-srs-step-title]');
+    const explainEl = root.querySelector<HTMLElement>('[data-srs-explain]');
+    const l2El = root.querySelector<HTMLElement>('[data-srs-l2]');
+    const vlanEl = root.querySelector<HTMLElement>('[data-srs-vlan]');
+    const l3El = root.querySelector<HTMLElement>('[data-srs-l3]');
+    const camEl = root.querySelector<HTMLElement>('[data-srs-cam]');
+    const routeEl = root.querySelector<HTMLElement>('[data-srs-route]');
+
+    let scenarioKey: ScenarioKey = 'same-vlan';
+    let stepIdx = 0;
+
+    const render = () => {
+      const sc = SCENARIOS[scenarioKey];
+      const step = sc.steps[stepIdx];
+
+      scenarioBtns.forEach((b) =>
+        b.setAttribute('aria-pressed', String(b.dataset.srsScenario === scenarioKey)),
+      );
+      nodeEls.forEach((n) =>
+        n.classList.toggle('is-active', step.active.includes(n.dataset.srsNode ?? '')),
+      );
+
+      if (srcNameEl) srcNameEl.textContent = sc.srcName;
+      if (srcAddrEl) srcAddrEl.textContent = sc.srcAddr;
+      if (dstNameEl) dstNameEl.textContent = sc.dstName;
+      if (dstAddrEl) dstAddrEl.textContent = sc.dstAddr;
+      if (badgeEl) badgeEl.textContent = `Step ${stepIdx + 1} / ${sc.steps.length}`;
+      if (titleEl) titleEl.textContent = step.title;
+      if (explainEl) explainEl.textContent = step.explain;
+      if (l2El) l2El.textContent = step.l2;
+      if (vlanEl) vlanEl.textContent = step.vlan;
+      if (l3El) l3El.textContent = step.l3;
+      if (routeEl) routeEl.textContent = step.route;
+
+      if (camEl) {
+        const items = step.cam.map((entry) => {
+          const li = document.createElement('li');
+          li.textContent = entry;
+          return li;
+        });
+        camEl.replaceChildren(...items);
+      }
+
+      if (prevBtn) prevBtn.disabled = stepIdx === 0;
+      if (nextBtn) nextBtn.disabled = stepIdx === sc.steps.length - 1;
+    };
+
+    scenarioBtns.forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const key = btn.dataset.srsScenario as ScenarioKey | undefined;
+        if (key && key in SCENARIOS) {
+          scenarioKey = key;
+          stepIdx = 0;
+          render();
+        }
+      });
+    });
+
+    prevBtn?.addEventListener('click', () => {
+      if (stepIdx > 0) {
+        stepIdx -= 1;
+        render();
+      }
+    });
+    nextBtn?.addEventListener('click', () => {
+      if (stepIdx < SCENARIOS[scenarioKey].steps.length - 1) {
+        stepIdx += 1;
+        render();
+      }
+    });
+    resetBtn?.addEventListener('click', () => {
+      stepIdx = 0;
+      render();
+    });
+
+    render();
+  });
+</script>
+
+<style>
+  .n101-srs-head {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: 0.75rem;
+    margin-bottom: 0.75rem;
+  }
+
+  .n101-srs-sub {
+    margin: 0.2rem 0 0;
+    font-size: 0.9rem;
+    color: var(--n101-muted);
+  }
+
+  .n101-srs-controls,
+  .n101-srs-scenarios {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.4rem;
+  }
+
+  .n101-srs-scenarios {
+    margin-bottom: 0.85rem;
+  }
+
+  .n101-srs-stage {
+    border: 1px solid var(--n101-border);
+    border-radius: 0.5rem;
+    padding: 0.9rem;
+    background: var(--n101-surface-alt);
+    display: grid;
+    gap: 0.85rem;
+  }
+
+  .n101-srs-topology {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+    gap: 0.6rem;
+  }
+
+  .n101-srs-box {
+    display: flex;
+    flex-direction: column;
+    gap: 0.2rem;
+    padding: 0.55rem 0.7rem;
+    border-radius: 0.45rem;
+    border: 1px solid var(--n101-border);
+    background: var(--n101-surface);
+    font-size: 0.84rem;
+    opacity: 0.65;
+  }
+
+  .n101-srs-box.is-active {
+    opacity: 1;
+    border-color: var(--n101-accent);
+    background: var(--n101-accent-low);
+  }
+
+  .n101-srs-box span {
+    font-size: 0.75rem;
+    color: var(--n101-muted);
+  }
+
+  .n101-srs-packet-box {
+    padding: 0.75rem 0.9rem;
+    border-radius: 0.45rem;
+    border: 1px solid var(--n101-border);
+    background: var(--n101-surface);
+  }
+
+  .n101-srs-pkt-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem;
+    margin-bottom: 0.35rem;
+  }
+
+  .n101-srs-explain {
+    margin: 0 0 0.7rem;
+    font-size: 0.9rem;
+  }
+
+  .n101-srs-envelope {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+    gap: 0.5rem;
+  }
+
+  .n101-srs-env-part {
+    padding: 0.45rem 0.65rem;
+    border-radius: 0.35rem;
+    border: 1px solid var(--n101-border);
+    background: var(--n101-surface-alt);
+    display: flex;
+    flex-direction: column;
+    gap: 0.15rem;
+  }
+
+  .n101-srs-env-part small {
+    font-size: 0.72rem;
+    color: var(--n101-muted);
+    text-transform: uppercase;
+  }
+
+  .n101-srs-env-part code {
+    font-size: 0.8rem;
+  }
+
+  .n101-srs-tables {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+    gap: 0.65rem;
+  }
+
+  .n101-srs-table-card {
+    padding: 0.65rem 0.8rem;
+    border-radius: 0.45rem;
+    border: 1px solid var(--n101-border);
+    background: var(--n101-surface);
+  }
+
+  .n101-srs-table-card h4 {
+    margin: 0 0 0.35rem;
+    font-size: 0.86rem;
+  }
+
+  .n101-srs-table-card ul {
+    margin: 0;
+    padding-left: 1.1rem;
+    font-size: 0.8rem;
+  }
+
+  .n101-srs-table-card p {
+    margin: 0;
+    font-size: 0.8rem;
+  }
+</style>

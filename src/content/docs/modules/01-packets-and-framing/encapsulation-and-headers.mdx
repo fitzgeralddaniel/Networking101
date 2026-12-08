@@ -28,21 +28,83 @@ On little-endian CPUs (x86-64, AArch64), C/C++ network code converts host intege
   multicast/unicast status sits in bit 0 (`0x01`) of octet 0 in Lesson 1.2.
 </Aside>
 
-```text
- 0                   1                   2                   3
- 0 1 2 3 4 5 6 7 8 9 0 1 2 3 4 5 6 7 8 9 0 1 2 3 4 5 6 7 8 9 0 1
-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+
-|Version|  IHL  |    DSCP   |ECN|          Total Length         |
-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+
-|         Identification        |Flags|      Fragment Offset    |
-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+
-|  Time to Live |    Protocol   |         Header Checksum       |
-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+
-|                       Source Address                          |
-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+
-|                    Destination Address                        |
-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+
-```
+<div
+  class="n101-diagram"
+  role="img"
+  aria-label="Nested envelopes diagram showing Application message wrapped inside Transport, Network, and Ethernet frame"
+>
+  <svg viewBox="0 0 820 190" xmlns="http://www.w3.org/2000/svg" font-family="var(--sl-font-mono)">
+    <text
+      x="410"
+      y="22"
+      text-anchor="middle"
+      fill="var(--n101-text)"
+      font-size="13"
+      font-weight="700"
+    >
+      {'Encapsulation: Envelopes Inside Envelopes'}
+    </text>
+    <rect
+      x="20"
+      y="36"
+      width="780"
+      height="136"
+      rx="8"
+      fill="var(--n101-surface-alt)"
+      stroke="var(--n101-border)"
+      stroke-width="1.5"
+    />
+    <text x="36" y="56" fill="var(--n101-accent-high)" font-size="11.5" font-weight="700">
+      {'Layer 2 — Ethernet Frame (Local MAC Addresses + Error Check)'}
+    </text>
+    <rect
+      x="44"
+      y="68"
+      width="732"
+      height="90"
+      rx="7"
+      fill="var(--n101-surface)"
+      stroke="var(--n101-accent)"
+      stroke-width="1.5"
+    />
+    <text x="60" y="88" fill="var(--n101-accent-high)" font-size="11.5" font-weight="700">
+      {'Layer 3 — IP Packet (Source & Destination IP Addresses)'}
+    </text>
+    <rect
+      x="68"
+      y="98"
+      width="684"
+      height="48"
+      rx="6"
+      fill="var(--n101-accent-low)"
+      stroke="var(--n101-accent)"
+      stroke-width="1.5"
+    />
+    <text x="84" y="120" fill="var(--n101-accent-high)" font-size="11" font-weight="700">
+      {'Layer 4 — TCP / UDP (App Port Numbers)'}
+    </text>
+    <rect
+      x="420"
+      y="106"
+      width="316"
+      height="32"
+      rx="4"
+      fill="var(--n101-ok-bg)"
+      stroke="var(--n101-ok)"
+      stroke-width="1.5"
+    />
+    <text
+      x="578"
+      y="126"
+      text-anchor="middle"
+      fill="var(--n101-ok)"
+      font-size="11"
+      font-weight="700"
+    >
+      {'Layer 7 — Your Actual Data (Web / DNS)'}
+    </text>
+  </svg>
+</div>
 
 ---
 

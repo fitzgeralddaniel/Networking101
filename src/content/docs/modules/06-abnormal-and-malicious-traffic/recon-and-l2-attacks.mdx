@@ -66,15 +66,140 @@ Port scanners exploit the deterministic error-handling branches of the TCP and U
 
 Look at the TCP flags byte (bits `7..0` = `CWR | ECE | URG | ACK | PSH | RST | SYN | FIN`):
 
-```text
-  Bit:    7     6     5     4     3     2     1     0
-        +-----+-----+-----+-----+-----+-----+-----+-----+
-  Flag: | CWR | ECE | URG | ACK | PSH | RST | SYN | FIN |
-        +-----+-----+-----+-----+-----+-----+-----+-----+
-  FIN:     0     0     0     0     0     0     0     1   = 0x01
-  Xmas:    0     0     1     0     1     0     0     1   = 0x29 (32 + 8 + 1 = 41)
-  RST+ACK: 0     0     0     1     0     1     0     0   = 0x14 (16 + 4 = 20)
-```
+<div
+  class="n101-diagram"
+  role="img"
+  aria-label="Visual comparison of normal TCP handshake flags vs SYN scan, FIN scan, and Xmas scan probes"
+>
+  <svg viewBox="0 0 840 165" xmlns="http://www.w3.org/2000/svg" font-family="var(--sl-font-mono)">
+    <text
+      x="420"
+      y="22"
+      text-anchor="middle"
+      fill="var(--n101-text)"
+      font-size="13"
+      font-weight="700"
+    >
+      {'Normal Handshake vs. Stealthy Port Scan Flag Combinations'}
+    </text>
+    <rect
+      x="20"
+      y="38"
+      width="190"
+      height="106"
+      rx="6"
+      fill="var(--n101-ok-bg)"
+      stroke="var(--n101-ok)"
+      stroke-width="1.5"
+    />
+    <text
+      x="115"
+      y="60"
+      text-anchor="middle"
+      fill="var(--n101-ok)"
+      font-size="12"
+      font-weight="700"
+    >
+      {'Normal Connect'}
+    </text>
+    <text x="115" y="82" text-anchor="middle" fill="var(--n101-text)" font-size="10.5">
+      {'SYN -> SYN+ACK -> ACK'}
+    </text>
+    <text x="115" y="104" text-anchor="middle" fill="var(--n101-muted)" font-size="10">
+      {'Completes full 3-way'}
+    </text>
+    <text x="115" y="122" text-anchor="middle" fill="var(--n101-muted)" font-size="10">
+      {'handshake & sends data'}
+    </text>
+    <rect
+      x="224"
+      y="38"
+      width="190"
+      height="106"
+      rx="6"
+      fill="var(--n101-warn-bg)"
+      stroke="var(--n101-warn)"
+      stroke-width="1.5"
+    />
+    <text
+      x="319"
+      y="60"
+      text-anchor="middle"
+      fill="var(--n101-warn)"
+      font-size="12"
+      font-weight="700"
+    >
+      {'SYN Half-Open Scan'}
+    </text>
+    <text x="319" y="82" text-anchor="middle" fill="var(--n101-text)" font-size="10.5">
+      {'SYN -> SYN+ACK -> RST'}
+    </text>
+    <text x="319" y="104" text-anchor="middle" fill="var(--n101-muted)" font-size="10">
+      {'Hangs up before ACK'}
+    </text>
+    <text x="319" y="122" text-anchor="middle" fill="var(--n101-muted)" font-size="10">
+      {'Open = SYN+ACK | Closed = RST'}
+    </text>
+    <rect
+      x="428"
+      y="38"
+      width="190"
+      height="106"
+      rx="6"
+      fill="var(--n101-err-bg)"
+      stroke="var(--n101-err)"
+      stroke-width="1.5"
+    />
+    <text
+      x="523"
+      y="60"
+      text-anchor="middle"
+      fill="var(--n101-err)"
+      font-size="12"
+      font-weight="700"
+    >
+      {'FIN Scan (0x01)'}
+    </text>
+    <text x="523" y="82" text-anchor="middle" fill="var(--n101-text)" font-size="10.5">
+      {'Sends lone FIN first'}
+    </text>
+    <text x="523" y="104" text-anchor="middle" fill="var(--n101-muted)" font-size="10">
+      {'Weird: closing nothing!'}
+    </text>
+    <text x="523" y="122" text-anchor="middle" fill="var(--n101-muted)" font-size="10">
+      {'Open (Linux) = Silent | Closed = RST'}
+    </text>
+    <rect
+      x="632"
+      y="38"
+      width="190"
+      height="106"
+      rx="6"
+      fill="var(--n101-err-bg)"
+      stroke="var(--n101-err)"
+      stroke-width="1.5"
+    />
+    <text
+      x="727"
+      y="60"
+      text-anchor="middle"
+      fill="var(--n101-err)"
+      font-size="12"
+      font-weight="700"
+    >
+      {'Xmas Scan (0x29)'}
+    </text>
+    <text x="727" y="82" text-anchor="middle" fill="var(--n101-text)" font-size="10.5">
+      {'FIN + PSH + URG lit up'}
+    </text>
+    <text x="727" y="104" text-anchor="middle" fill="var(--n101-muted)" font-size="10">
+      {'Lit up like a Xmas tree'}
+    </text>
+    <text x="727" y="122" text-anchor="middle" fill="var(--n101-muted)" font-size="10">
+      {'Easy for defenders to spot!'}
+    </text>
+  </svg>
+</div>
 
 Under **RFC 9293 §3.10.7.1**, if a non-`RST` segment arrives at a **`CLOSED`** port with **`ACK == 0`** (such as a `SYN`, `FIN`, or Xmas probe), the stack _must_ send **`RST, ACK`** (`SEQ=0, ACK=SEG.SEQ+SEG.LEN`; for a zero-payload `SYN`/`FIN` control segment `SEG.LEN = 1`, so `ACK = SEG.SEQ + 1`). By contrast, a probe with **`ACK == 1`** (such as a TCP `ACK` scan) draws a bare **`RST`** with `SEQ=SEG.ACK`. Under **RFC 9293 §3.10.7.2**, if a segment arrives at a **`LISTEN`** port without `SYN`, `RST`, or `ACK` (such as a `FIN` or Xmas probe), an RFC-compliant stack silently discards it. Thus, **no response** on a FIN/Xmas probe suggests `open|filtered`—though stateful firewalls and non-RFC OS stacks (such as Windows sending `RST, ACK` even for open ports on FIN/Xmas) break that inference.
 

@@ -160,6 +160,18 @@ if (!allowForwardLinks) {
       route: 'modules/07-detecting-and-remediating-bad-traffic/bpf-and-display-filters/index.html',
       selector: 'data-widget="filter-sandbox"',
     },
+    {
+      route: 'modules/01-packets-and-framing/lab/index.html',
+      selector: 'data-widget="wireshark-viewer"',
+    },
+    {
+      route: 'modules/03-common-network-protocols/arp-dhcp-dns-icmp/index.html',
+      selector: 'data-widget="web-request-stepper"',
+    },
+    {
+      route: 'modules/05-configuring-routers-and-switches/routing-intervlan-and-acls/index.html',
+      selector: 'data-widget="switch-router-sim"',
+    },
   ];
   for (const w of widgetChecks) {
     const p = join(DIST, w.route);

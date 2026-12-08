@@ -65,6 +65,123 @@ export const m07Questions = [
 
 ## 1. The Four-Phase Packet Triage Workflow
 
+<div
+  class="n101-diagram"
+  role="img"
+  aria-label="Four-step incident response workflow: Spot, Scope, Contain, Verify"
+>
+  <svg viewBox="0 0 820 130" xmlns="http://www.w3.org/2000/svg" font-family="var(--sl-font-mono)">
+    <text
+      x="410"
+      y="22"
+      text-anchor="middle"
+      fill="var(--n101-text)"
+      font-size="13"
+      font-weight="700"
+    >
+      {'4-Step Network Incident Response Loop'}
+    </text>
+    <rect
+      x="16"
+      y="40"
+      width="175"
+      height="68"
+      rx="6"
+      fill="var(--n101-accent-low)"
+      stroke="var(--n101-accent)"
+      stroke-width="1.5"
+    />
+    <text
+      x="103"
+      y="66"
+      text-anchor="middle"
+      fill="var(--n101-accent-high)"
+      font-size="12"
+      font-weight="700"
+    >
+      {'1. Spot'}
+    </text>
+    <text x="103" y="86" text-anchor="middle" fill="var(--n101-text)" font-size="10">
+      {'Compare vs. baseline'}
+    </text>
+    <line x1="191" y1="74" x2="215" y2="74" stroke="var(--n101-accent)" stroke-width="2" />
+    <polygon points="215,69 223,74 215,79" fill="var(--n101-accent)" />
+    <rect
+      x="223"
+      y="40"
+      width="175"
+      height="68"
+      rx="6"
+      fill="var(--n101-surface-alt)"
+      stroke="var(--n101-border)"
+      stroke-width="1.5"
+    />
+    <text
+      x="310"
+      y="66"
+      text-anchor="middle"
+      fill="var(--n101-text)"
+      font-size="12"
+      font-weight="700"
+    >
+      {'2. Scope'}
+    </text>
+    <text x="310" y="86" text-anchor="middle" fill="var(--n101-muted)" font-size="10">
+      {'Find rogue MAC/IPs'}
+    </text>
+    <line x1="398" y1="74" x2="422" y2="74" stroke="var(--n101-accent)" stroke-width="2" />
+    <polygon points="422,69 430,74 422,79" fill="var(--n101-accent)" />
+    <rect
+      x="430"
+      y="40"
+      width="175"
+      height="68"
+      rx="6"
+      fill="var(--n101-warn-bg)"
+      stroke="var(--n101-warn)"
+      stroke-width="1.5"
+    />
+    <text
+      x="517"
+      y="66"
+      text-anchor="middle"
+      fill="var(--n101-warn)"
+      font-size="12"
+      font-weight="700"
+    >
+      {'3. Contain'}
+    </text>
+    <text x="517" y="86" text-anchor="middle" fill="var(--n101-text)" font-size="10">
+      {'Least-privilege block'}
+    </text>
+    <line x1="605" y1="74" x2="629" y2="74" stroke="var(--n101-ok)" stroke-width="2" />
+    <polygon points="629,69 637,74 629,79" fill="var(--n101-ok)" />
+    <rect
+      x="637"
+      y="40"
+      width="167"
+      height="68"
+      rx="6"
+      fill="var(--n101-ok-bg)"
+      stroke="var(--n101-ok)"
+      stroke-width="1.5"
+    />
+    <text
+      x="720"
+      y="66"
+      text-anchor="middle"
+      fill="var(--n101-ok)"
+      font-size="12"
+      font-weight="700"
+    >
+      {'4. Verify'}
+    </text>
+    <text x="720" y="86" text-anchor="middle" fill="var(--n101-text)" font-size="10">
+      {'Re-capture & confirm'}
+    </text>
+  </svg>
+</div>
+
 Facing an unfamiliar incident PCAP with `grep`-style guessing misses half the story. Follow a deterministic funnel from macro statistics down to single-frame proof:
 
 1. **Phase 1 — Protocol Hierarchy (`-z io,phs`):** Spot unexpected protocols (`ICMP` floods, `TXT`-heavy `DNS`, `HTTP` on non-standard ports like `8080`, `ARP` spikes).
