@@ -112,6 +112,7 @@ const defaultChallenges = SANDBOX_CHALLENGES.filter((ch) => ch.dataset === defau
     <strong data-fs-error-msg></strong>
     <span class="n101-fs-error-hint" data-fs-error-hint></span>
   </div>
+  <div class="n101-fs-note" hidden role="status" data-fs-note></div>
 
   <div class="n101-fs-presets-row">
     <span class="n101-fs-lbl">Presets:</span>
@@ -395,6 +396,7 @@ const defaultChallenges = SANDBOX_CHALLENGES.filter((ch) => ch.dataset === defau
     const errorBox = root.querySelector<HTMLElement>('[data-fs-error]');
     const errorMsgEl = root.querySelector<HTMLElement>('[data-fs-error-msg]');
     const errorHintEl = root.querySelector<HTMLElement>('[data-fs-error-hint]');
+    const noteBox = root.querySelector<HTMLElement>('[data-fs-note]');
     const presetsEl = root.querySelector<HTMLElement>('[data-fs-presets]');
     const tbodyEl = root.querySelector<HTMLTableSectionElement>('[data-fs-tbody]');
 
@@ -637,6 +639,21 @@ const defaultChallenges = SANDBOX_CHALLENGES.filter((ch) => ch.dataset === defau
           errorBox.hidden = true;
           errorMsgEl.textContent = '';
           errorHintEl.textContent = '';
+        }
+      }
+
+      if (noteBox) {
+        if (
+          activeMode === 'display' &&
+          res.valid &&
+          /\b(?:ip\.addr|eth\.addr|tcp\.port|udp\.port)\s*!=/i.test(expr)
+        ) {
+          noteBox.hidden = false;
+          noteBox.textContent =
+            'Wireshark 4.x note: != on multi-occurrence fields (ip.addr, eth.addr, tcp.port, udp.port) uses all_ne and skips frames missing that field (such as ARP or IPv6). Older Wireshark (<3.6) used any_ne, matching nearly every packet. Use !(ip.addr == ...) to exclude consistently across versions.';
+        } else {
+          noteBox.hidden = true;
+          noteBox.textContent = '';
         }
       }
 
@@ -912,6 +929,16 @@ const defaultChallenges = SANDBOX_CHALLENGES.filter((ch) => ch.dataset === defau
 
   .n101-fs-error-hint {
     color: var(--n101-text);
+  }
+
+  .n101-fs-note {
+    padding: 0.5rem 0.75rem;
+    border-radius: 0.4rem;
+    border: 1px solid var(--n101-warn);
+    background: var(--n101-warn-bg);
+    color: var(--n101-text);
+    font-size: 0.83rem;
+    margin-bottom: 0.65rem;
   }
 
   .n101-fs-presets-row {

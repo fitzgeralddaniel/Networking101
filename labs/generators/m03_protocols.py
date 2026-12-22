@@ -114,23 +114,7 @@ def _generate_core_protocols() -> dict[str, Any]:
     clk = DeterministicClock()
     pkts = []
 
-    # 1. ARP Request + Reply (ws1 resolving gw_v10)
-    pkts.append(
-        finalize_packet(
-            Ether(src=MACS["ws1"], dst=MACS["broadcast"])
-            / ARP(op=1, hwsrc=MACS["ws1"], psrc=IPS["ws1"], hwdst="00:00:00:00:00:00", pdst=IPS["gw_v10"]),
-            clk.tick(0.002),
-        )
-    )
-    pkts.append(
-        finalize_packet(
-            Ether(src=MACS["rtr_v10"], dst=MACS["ws1"])
-            / ARP(op=2, hwsrc=MACS["rtr_v10"], psrc=IPS["gw_v10"], hwdst=MACS["ws1"], pdst=IPS["ws1"]),
-            clk.tick(0.001),
-        )
-    )
-
-    # 2. Complete 4-packet DHCP DORA over UDP 68 <-> 67 (VLAN 10 relay agent RFC 2131 / RFC 1542)
+    # 1. Complete 4-packet DHCP DORA over UDP 68 <-> 67 (VLAN 10 relay agent RFC 2131 / RFC 1542)
     chaddr = bytes.fromhex(MACS["ws1"].replace(":", ""))
     xid = 0x3A7B1101
     pkts.append(
@@ -215,6 +199,22 @@ def _generate_core_protocols() -> dict[str, Any]:
         )
     )
 
+    # 2. ARP Request + Reply (ws1 resolving gw_v10 after leasing 10.10.10.11/24)
+    pkts.append(
+        finalize_packet(
+            Ether(src=MACS["ws1"], dst=MACS["broadcast"])
+            / ARP(op=1, hwsrc=MACS["ws1"], psrc=IPS["ws1"], hwdst="00:00:00:00:00:00", pdst=IPS["gw_v10"]),
+            clk.tick(0.002),
+        )
+    )
+    pkts.append(
+        finalize_packet(
+            Ether(src=MACS["rtr_v10"], dst=MACS["ws1"])
+            / ARP(op=2, hwsrc=MACS["rtr_v10"], psrc=IPS["gw_v10"], hwdst=MACS["ws1"], pdst=IPS["ws1"]),
+            clk.tick(0.001),
+        )
+    )
+
     # 3. DNS UDP/53 queries & responses: A, AAAA, and NXDOMAIN
     dns_cases = [
         (0x4101, 54011, "app.example.com", "A", 0, IPS["srv_web"]),
@@ -296,7 +296,7 @@ def _generate_core_protocols() -> dict[str, Any]:
         "path": PCAP_CORE_REL,
         "url": f"/pcaps/{PCAP_CORE_REL}",
         "packet_count": len(pkts),
-        "description": "ARP resolution, 4-packet DHCP DORA lease, DNS A/AAAA/NXDOMAIN queries, and ICMP Echo + Host Unreachable (Type 3 Code 1).",
+        "description": "4-packet DHCP DORA lease, ARP gateway resolution, DNS A/AAAA/NXDOMAIN queries, and ICMP Echo + Host Unreachable (Type 3 Code 1).",
         "protocols": ["Ethernet II", "ARP", "IPv4", "UDP", "DHCP", "DNS", "ICMP"],
         "file": str(out_path),
     }

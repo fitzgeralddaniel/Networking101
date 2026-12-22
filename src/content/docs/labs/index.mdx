@@ -6,7 +6,7 @@ description: Complete index of all 13 deterministic .pcap packet captures across
 import { Aside } from '@astrojs/starlight/components';
 import WiresharkViewer from '../../../components/widgets/WiresharkViewer.astro';
 
-All **13 deterministic `.pcap` captures** (627 total packets, 74,324 bytes) are pre-built in `public/pcaps/` and served directly from this portal. You can preview any capture interactively right here in your browser or download the `.pcap` files to open in **Wireshark Desktop**, `tshark`, or `tcpdump`.
+All **13 deterministic `.pcap` captures** (637 total packets, 75,077 bytes) are pre-built in `public/pcaps/` and served directly from this portal. You can preview any capture interactively right here in your browser or download the `.pcap` files to open in **Wireshark Desktop**, `tshark`, or `tcpdump`.
 
 Note that disk `.pcap` byte sizes include the 24-byte libpcap global header plus a 16-byte per-packet record header (`24 + 16 × packets`), whereas `tshark -z io,phs` reports wire frame payload bytes only.
 
@@ -51,7 +51,7 @@ tcpdump -nr public/pcaps/m06-abnormal/m06-port-scans.pcap 'tcp[tcpflags] & 0x29 
 
 | Capture File                                                                                   | Packets |   Bytes | SHA-256 Prefix | Protocols Covered                                   | Focus                                                                                        |
 | :--------------------------------------------------------------------------------------------- | ------: | ------: | :------------- | :-------------------------------------------------- | :------------------------------------------------------------------------------------------- |
-| [`m01-ethernet-framing-mtu.pcap`](/pcaps/m01-packets/m01-ethernet-framing-mtu.pcap)            |      11 |   4,857 | `82171194`     | Ethernet II, 802.1Q, ARP, IPv4, IPv6, ICMP, ICMPv6  | Ethernet II framing (`ARP`, `IPv4`, `IPv6`), 802.1Q VLAN tag overhead, 2000B IPv4 MTU frags. |
+| [`m01-ethernet-framing-mtu.pcap`](/pcaps/m01-packets/m01-ethernet-framing-mtu.pcap)            |      11 |   4,857 | `a166d990`     | Ethernet II, 802.1Q, ARP, IPv4, IPv6, ICMP, ICMPv6  | Ethernet II framing (`ARP`, `IPv4`, `IPv6`), 802.1Q VLAN tag overhead, 2000B IPv4 MTU frags. |
 
 ---
 
@@ -61,8 +61,8 @@ tcpdump -nr public/pcaps/m06-abnormal/m06-port-scans.pcap 'tcp[tcpflags] & 0x29 
 
 | Capture File                                                                                     | Packets |   Bytes | SHA-256 Prefix | Protocols Covered               | Focus                                                                                             |
 | :----------------------------------------------------------------------------------------------- | ------: | ------: | :------------- | :------------------------------ | :------------------------------------------------------------------------------------------------ |
-| [`m02-tcp-handshake-teardown.pcap`](/pcaps/m02-ip-tcp-udp/m02-tcp-handshake-teardown.pcap)       |      13 |   1,126 | `f222e274`     | Ethernet II, IPv4, TCP          | 3-way handshake, RFC 9293 64B/128B `SEQ`/`ACK` math, 4-way `FIN` teardown, and closed-port `RST`. |
-| [`m02-udp-vs-tcp-ttl.pcap`](/pcaps/m02-ip-tcp-udp/m02-udp-vs-tcp-ttl.pcap)                       |      13 |   1,062 | `45b8ef64`     | Ethernet II, IPv4, UDP, TCP, ICMP | Connectionless UDP vs. stateful TCP flow, plus `TTL=1` probe triggering ICMP Time Exceeded (11/0). |
+| [`m02-tcp-handshake-teardown.pcap`](/pcaps/m02-ip-tcp-udp/m02-tcp-handshake-teardown.pcap)       |      13 |   1,138 | `813ea741`     | Ethernet II, IPv4, TCP          | 3-way handshake (`MSS=1460`), 64B/128B `SEQ`/`ACK` math, 4-way `FIN` teardown, and closed-port `RST`. |
+| [`m02-udp-vs-tcp-ttl.pcap`](/pcaps/m02-ip-tcp-udp/m02-udp-vs-tcp-ttl.pcap)                       |      13 |   1,103 | `42ac421c`     | Ethernet II, IPv4, UDP, TCP, ICMP | Connectionless UDP DNS (`53`) vs. stateful TCP flow, plus `TTL=1` probe triggering ICMP Time Exceeded (11/0). |
 
 ---
 
@@ -72,7 +72,7 @@ tcpdump -nr public/pcaps/m06-abnormal/m06-port-scans.pcap 'tcp[tcpflags] & 0x29 
 
 | Capture File                                                                             | Packets |   Bytes | SHA-256 Prefix | Protocols Covered                                   | Focus                                                                                           |
 | :--------------------------------------------------------------------------------------- | ------: | ------: | :------------- | :-------------------------------------------------- | :---------------------------------------------------------------------------------------------- |
-| [`m03-arp-dhcp-dns-icmp.pcap`](/pcaps/m03-protocols/m03-arp-dhcp-dns-icmp.pcap)          |      16 |   2,366 | `1afd51db`     | Ethernet II, ARP, IPv4, UDP, DHCP, DNS, ICMP        | ARP resolution, 4-packet DHCP DORA lease, DNS `A`/`AAAA`/`NXDOMAIN`, ICMP Echo + Host Unreach.  |
+| [`m03-arp-dhcp-dns-icmp.pcap`](/pcaps/m03-protocols/m03-arp-dhcp-dns-icmp.pcap)          |      16 |   2,366 | `f63a9135`     | Ethernet II, ARP, IPv4, UDP, DHCP, DNS, ICMP        | 4-packet DHCP DORA lease, ARP gateway resolution, DNS `A`/`AAAA`/`NXDOMAIN`, ICMP Echo + Host Unreach.  |
 | [`m03-http-tls-ssh-ntp.pcap`](/pcaps/m03-protocols/m03-http-tls-ssh-ntp.pcap)            |      37 |   3,132 | `93e987c6`     | Ethernet II, IPv4, TCP, UDP, HTTP, TLS, SSH, NTP    | HTTP/1.1 `GET`/`200 OK`, TLS ClientHello/ServerHello/AppData, SSHv2 banners, NTPv4 sync.        |
 
 ---
@@ -105,8 +105,8 @@ tcpdump -nr public/pcaps/m06-abnormal/m06-port-scans.pcap 'tcp[tcpflags] & 0x29 
 | :----------------------------------------------------------------------------------------------------- | ------: | ------: | :------------- | :------------------------------------------ | :----------------------------------------------------------------------------------------------- |
 | [`m06-port-scans.pcap`](/pcaps/m06-abnormal/m06-port-scans.pcap)                                       |      57 |   4,038 | `71d42601`     | Ethernet II, IPv4, TCP, UDP, ICMP           | TCP SYN half-open (12 ports), FIN (6), Xmas `0x029` (6), UDP sweep + ICMP Port Unreachable (6). |
 | [`m06-arp-spoofing.pcap`](/pcaps/m06-abnormal/m06-arp-spoofing.pcap)                                   |      13 |   1,049 | `77284918`     | Ethernet II, ARP, IPv4, UDP, DNS, TCP, HTTP, ICMP | Legitimate ARP gateway binding followed by rogue ARP spoofing and hijacked victim L2 frames.     |
-| [`m06-icmp-syn-floods.pcap`](/pcaps/m06-abnormal/m06-icmp-syn-floods.pcap)                             |      80 |  20,575 | `fad9921b`     | Ethernet II, IPv4, ICMP, TCP, HTTP          | Normal baseline vs. 30-packet ICMP Echo flood (1400B probes) and 40-packet spoofed SYN flood.    |
-| [`m06-dns-tunneling-beaconing.pcap`](/pcaps/m06-abnormal/m06-dns-tunneling-beaconing.pcap)             |     118 |  12,753 | `06c9a594`     | Ethernet II, IPv4, UDP, TCP, DNS, TLS, HTTP | High-entropy DNS `TXT`/`A` tunneling, cleartext HTTP Basic Auth, 5.0s fixed & jittered beacons.  |
+| [`m06-icmp-syn-floods.pcap`](/pcaps/m06-abnormal/m06-icmp-syn-floods.pcap)                             |      90 |  21,275 | `e7b8c6a2`     | Ethernet II, IPv4, ICMP, TCP, HTTP          | Normal baseline vs. 30-packet ICMP Echo flood (1400B probes) and 40-packet spoofed SYN flood (`10` `SYN+ACK`s, `0` `ACK`s). |
+| [`m06-dns-tunneling-beaconing.pcap`](/pcaps/m06-abnormal/m06-dns-tunneling-beaconing.pcap)             |     118 |  12,753 | `312f0b06`     | Ethernet II, IPv4, UDP, TCP, DNS, TLS, HTTP | High-entropy DNS `TXT`/`A` tunneling, cleartext HTTP Basic Auth, 5.0s fixed & jittered beacons.  |
 
 ---
 
@@ -116,7 +116,7 @@ tcpdump -nr public/pcaps/m06-abnormal/m06-port-scans.pcap 'tcp[tcpflags] & 0x29 
 
 | Capture File                                                                                         | Packets |   Bytes | SHA-256 Prefix | Protocols Covered                                       | Focus                                                                                          |
 | :--------------------------------------------------------------------------------------------------- | ------: | ------: | :------------- | :------------------------------------------------------ | :--------------------------------------------------------------------------------------------- |
-| [`m07-incident-triage-mixed.pcap`](/pcaps/m07-remediation/m07-incident-triage-mixed.pcap)            |     109 |   9,376 | `b6f838c7`     | Ethernet II, ARP, IPv4, UDP, TCP, DNS, HTTP, TLS, NTP, SSH | Mixed capstone incident: healthy baseline + ARP spoof, scans, DNS exfil, and HTTP C2 beacons.   |
+| [`m07-incident-triage-mixed.pcap`](/pcaps/m07-remediation/m07-incident-triage-mixed.pcap)            |     109 |   9,376 | `dc368230`     | Ethernet II, ARP, IPv4, UDP, TCP, DNS, HTTP, TLS, NTP, SSH | Interleaved capstone incident: healthy baseline mixed with ARP spoof, scans, DNS exfil, and HTTP C2 beacons. |
 | [`m07-post-remediation-verify.pcap`](/pcaps/m07-remediation/m07-post-remediation-verify.pcap)        |      39 |   3,317 | `235fae0b`     | Ethernet II, ARP, IPv4, UDP, TCP, DNS, HTTP, TLS, NTP, SSH | Clean post-remediation trace: restored ARP binding, zero rogue/scan/C2/exfil traffic.          |
 
 ---
@@ -126,17 +126,17 @@ tcpdump -nr public/pcaps/m06-abnormal/m06-port-scans.pcap 'tcp[tcpflags] & 0x29 
 Copy this block and pipe it to `sha256sum -c -` inside `public/pcaps/` to verify every capture file matches the deterministic build generated by `labs/generate_all.py`:
 
 ```text
-82171194ba63f237c495dedd3e4ea9fd52b7279a3ed68e9cb86f54bc42de49bf  m01-packets/m01-ethernet-framing-mtu.pcap
-f222e27456998618a9e44cb6ec1b181bd2e7906e0048576fc092a6fcc5d32664  m02-ip-tcp-udp/m02-tcp-handshake-teardown.pcap
-45b8ef6445282d08b19f5090bc737f4abc77d72c03a48999e9be42c7f731df0d  m02-ip-tcp-udp/m02-udp-vs-tcp-ttl.pcap
-1afd51db4c79ecabee917ec83c2c56bd30afe01c4db43f281922c36021ec08f7  m03-protocols/m03-arp-dhcp-dns-icmp.pcap
+a166d990ffcd9447bfbf7dae9e3eb5463c02efde2da67eca2986adcf724252a2  m01-packets/m01-ethernet-framing-mtu.pcap
+813ea741ccc8862fb43f2ceff728c38e55be8bd0afb464439c811611ccee3a18  m02-ip-tcp-udp/m02-tcp-handshake-teardown.pcap
+42ac421cac0b0320417a07e76ec28932fcbef27bdebe7b40810b4bdacc28a0fb  m02-ip-tcp-udp/m02-udp-vs-tcp-ttl.pcap
+f63a9135fa90d95cf2aab011636b6685ff9d3906f6e6f9d4768027bcedbc43a4  m03-protocols/m03-arp-dhcp-dns-icmp.pcap
 93e987c6b1702d0e5d50154430d7393a5ba955746b580238f367d9024c794223  m03-protocols/m03-http-tls-ssh-ntp.pcap
 57b9cc0781e3dd7ee6457f28c949770c582c38b4a850b1756eaf3c2c3caac77c  m04-baseline/m04-baseline-normal-lan.pcap
 36a443a9fd7e8ac2a2428de4db14ee5706ce614371ba47c93e934f688303a600  m05-routers-switches/m05-vlan-trunk-intervlan.pcap
 71d42601b412ec407336c4e68517214255960d096c77726e048bb427282e936a  m06-abnormal/m06-port-scans.pcap
 77284918ba4a662b91b198d2913b7cbe03095f2c3278693e5ea623ddde56ac2c  m06-abnormal/m06-arp-spoofing.pcap
-fad9921bb7ae9033adea60cf90bfb56ce5482f73956fc8a45e47b25808ed6aa5  m06-abnormal/m06-icmp-syn-floods.pcap
-06c9a5941089f0caed46508d293211d492bdd38aead14df63da9d3229fc51a97  m06-abnormal/m06-dns-tunneling-beaconing.pcap
-b6f838c7dbb750a37f7cebe860be1059abc34041f25bf4cba87c94602ce626c7  m07-remediation/m07-incident-triage-mixed.pcap
+e7b8c6a290bee678f76d72bcc8c3a869c406cce9fa73b282b77c8b278609ea5a  m06-abnormal/m06-icmp-syn-floods.pcap
+312f0b0666d389d8f8e8226bedfd3c64b11cf5398e97e9e3e66cf33dec9d3026  m06-abnormal/m06-dns-tunneling-beaconing.pcap
+dc368230919e2a2be9e87037da107b2ebaf656b654b534c82c16fc2b72660107  m07-remediation/m07-incident-triage-mixed.pcap
 235fae0b3dddaa6ad1f65c2bc192354495ec5c4c64a36609c934c279ca42d98a  m07-remediation/m07-post-remediation-verify.pcap
 ```

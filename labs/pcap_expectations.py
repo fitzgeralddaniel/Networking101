@@ -55,7 +55,7 @@ EXPECTATIONS: dict[str, dict[str, Any]] = {
             "udp": 3,
             "tcp": 9,
             "icmp": 1,
-            "port 5353": 2,
+            "port 53": 2,
         },
     },
     "m03-protocols/m03-arp-dhcp-dns-icmp.pcap": {
@@ -177,19 +177,21 @@ EXPECTATIONS: dict[str, dict[str, Any]] = {
         },
     },
     "m06-abnormal/m06-icmp-syn-floods.pcap": {
-        "packet_count": 80,
+        "packet_count": 90,
         "required_layers": ["Ether", "IP", "ICMP", "TCP"],
         "tshark_filters": {
             "icmp.type == 8": 31,
             "icmp && frame.len > 1000": 10,
             "tcp.flags.syn == 1 && tcp.flags.ack == 0": 41,
+            "tcp.flags.syn == 1 && tcp.flags.ack == 1": 11,
             "ip.src >= 198.51.100.0 && ip.src <= 198.51.100.255": 40,
+            "ip.src >= 198.51.100.0 && ip.src <= 198.51.100.255 && tcp.flags.ack == 1": 0,
             "ip.src == 203.0.113.45": 30,
         },
         "bpf_filters": {
             "icmp": 32,
-            "tcp": 48,
-            "net 198.51.100.0/24": 40,
+            "tcp": 58,
+            "net 198.51.100.0/24": 50,
             "host 203.0.113.45": 30,
         },
     },

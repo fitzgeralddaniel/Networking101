@@ -1,27 +1,30 @@
 ---
 title: 'Module 4 Instructor Guide: Baseline Normal Traffic'
-description: Teaching notes, live demo cues, tough STEM Q&A, verified tshark -z outputs, anomaly threshold design, grading checklist, and full Tier 1–3 answer key for Module 4.
+description: Teaching notes, POE debrief cues, OS initial TTL nuances, verified tshark -z outputs, anomaly threshold rubric, and full Tier 1–3 answer key for Module 4.
 sidebar:
   order: 5
 ---
 
 ## Teaching Notes & Pacing
 
-- **Target Capture:** `public/pcaps/m04-baseline/m04-baseline-normal-lan.pcap` (`72` frames, `5,485 B` wire frames / `6,661 B` `.pcap` file size)
-- **Suggested Pacing:** 60 min lecture (`4.1` baseline concepts, `tshark -z` macro baselines & 5 false-positive traps 30 min + `FilterSandbox` live demos 20 min + `KnowledgeCheck` 10 min), 60 min lab (Tier 1–2 in the built-in `<WiresharkViewer />` or Wireshark Desktop in class, Tier 3 CLI + threshold design debrief).
-- **Live Demo Cues:** Open **`FilterSandbox`** (`defaultDataset="baseline"`) in Lesson 4.1 on the projector, then walk Tier 1–2 in the lab's built-in Wireshark viewer (`tcp.flags.syn == 1 && tcp.flags.ack == 0`, `tcp.flags.reset == 1`, `dns.flags.rcode == 3`, `arp`, `dhcp`, `ntp`, `ip.ttl < 60`) alongside `tcpdump` BPF equivalents (`arp or udp port 123`, `udp port 67 or udp port 68`) to build top-down triage reflexes before Module 6's attack captures.
-- **Bridge Foundations (M1–M3) to Defense (M6–M7):** Emphasize that `NXDOMAIN` (human typo), unicast ARP (neighbor reachability probe), unicast DHCP `Request/ACK` (`RENEWING`), and VLAN 99 `SSH` are all expected here—so students learn to distinguish _context_ from _raw protocol presence_.
+- **Target Capture:** `public/pcaps/m04-baseline/m04-baseline-normal-lan.pcap` (`72` frames, `5,485 B` wire frames / `6,661 B` `.pcap` file size, `52.54 s`)
+- **Suggested Pacing:** 60 min lecture (`4.1` macro-first methodology, 5 false-positive traps & OS TTL diversity 30 min + `FilterSandbox` POE demos 20 min + `KnowledgeCheck` 10 min), 60 min lab (Tier 1–2 with `hideExplanationsByDefault={true}` and Statistics-first workflow; Tier 3 CLI + threshold design debrief).
+- **POE Debrief Cues:**
+  - Before stepping into `FilterSandbox`, poll the room on `ip.addr != 10.10.10.11` (`53` frames) vs. `!(ip.addr == 10.10.10.11)` (`57` frames — `4` ARP frames kept) and confirm the Wireshark 4.x banner explains why.
+  - Note that **`4.1`** is now fully de-spoilered—learners encounter the actual `72` frames, `10.10.20.20` top talker, and `cdm.example.net` typo for the first time in Lab 4.
+  - Remind students that `RST == 0` and `ip.ttl < 60` hold _in this lab capture_ (Linux-style `TTL = 64`), whereas production fleets include Windows (`128`), network gear (`255`), and routine single-packet resets.
+- **Viewer Note:** `WiresharkViewer`'s **Application Layer (NTP)** panel now displays `NTP Mode`, `NTP Stratum`, and `NTP Reference ID` directly in the browser.
 
 ---
 
 ## Anticipated Student Questions (Tough Q&A)
 
-1. **"Why is `192.0.2.50` (and `192.0.2.123`) used for external servers in this capture?"**
-   - **RFC 5737** reserves `192.0.2.0/24` (`TEST-NET-1`), `198.51.100.0/24` (`TEST-NET-2`), and `203.0.113.0/24` (`TEST-NET-3`) specifically for documentation and safe offline lab topologies so captures never collide with live Internet IP space.
-2. **"Why does `tshark -q -z io,phs` show `json` (`1` frame) under `http`?"**
-   - Frame `12` returns `HTTP/1.1 200 OK` with `Content-Type: application/json` and body `{"ok":true}`, so TShark's protocol hierarchy tree nests `json` inside `http`.
-3. **"How can an analyst tell authorized SSH (Frames 58–68) apart from unauthorized lateral movement?"**
-   - Check the source subnet and preceding telemetry: `10.10.99.10` belongs to the **VLAN 99 Admin subnet (`10.10.99.0/24`)** and follows a clean `ICMP` health check + full `SSH` banner + clean `FIN` teardown, whereas unauthorized lateral movement originates from workstation VLAN `10.10.10.0/24` or precedes anomalous data transfer.
+1. **"Why is `192.0.2.50` (and `192.0.2.123`) used for external servers?"**
+   - **RFC 5737** reserves `192.0.2.0/24` (`TEST-NET-1`), `198.51.100.0/24` (`TEST-NET-2`), and `203.0.113.0/24` (`TEST-NET-3`) for documentation and offline labs so captures never collide with live Internet hosts.
+2. **"Why does `tshark -q -z io,phs` nest `json` (`1` frame) under `http`?"**
+   - Frame `12` carries `HTTP/1.1 200 OK` with `Content-Type: application/json` (`{"ok":true}`), so TShark dissects the JSON body beneath HTTP.
+3. **"How can an analyst distinguish authorized SSH (Frames 58–68) from lateral movement?"**
+   - Verify source subnet and context: `10.10.99.10` lives in **VLAN 99 Admin (`10.10.99.0/24`)** following a normal `ICMP` health check, clean banner exchange, and `FIN` close—unlike unexpected `TCP 22` `SYN`s originating from user VLAN `10.10.10.0/24`.
 
 ---
 
@@ -31,11 +34,11 @@ sidebar:
 
 1. **Protocol Hierarchy & Endpoints:**
    - `tshark -r ... -q -z io,phs`: **`72` frames / `5,485 B`** (`arp` `4`, `ip` `68`: `udp` `18` [`ntp` `6`, `dns` `10`, `dhcp` `2`], `tcp` `48` [`http` `2`, `tls` `6`, `ssh` `2`], `icmp` `2`).
-     - _Wire bytes vs. `.pcap` file size note:_ `io,phs` sums the `72` captured wire frames (`5,485 B`), whereas the `.pcap` file on disk (`manifest.json`) is **`6,661 B`** (`24 B` global header + `72 × 16 B` per-packet headers = `1,176 B` framing + `5,485 B` wire bytes).
-   - `tshark -r ... -q -z endpoints,ip`: Top talker is **`10.10.20.20`** (`37` packets / `2,394 B`), followed by `10.10.10.12` (`21`), `10.10.10.13` (`19`), `10.10.20.53` (`16`), `10.10.10.11` (`15`), `192.0.2.50` (`13`), `10.10.99.10` (`13`), `192.0.2.123` (`2`).
+     - _Disk size note:_ `.pcap` file is **`6,661 B`** (`24 B` global + `72 × 16 B` record headers + `5,485 B` frames).
+   - `tshark -r ... -q -z endpoints,ip`: Top talker **`10.10.20.20`** (`37` pkts / `2,394 B`), followed by `10.10.10.12` (`21`), `10.10.10.13` (`19`), `10.10.20.53` (`16`), `10.10.10.11` (`15`), `192.0.2.50` (`13`), `10.10.99.10` (`13`), `192.0.2.123` (`2`).
 
 2. **TCP Symmetry:**
-   - `tcp.flags.syn == 1 && tcp.flags.ack == 0`: **`4`** frames (`7`, `22`, `43`, `58` on ports `80`, `443`, `443`, `22`).
+   - `tcp.flags.syn == 1 && tcp.flags.ack == 0`: **`4`** frames (`7`, `22`, `43`, `58` → ports `80`, `443`, `443`, `22`).
    - `tcp.flags == 0x12`: **`4`** frames (`8`, `23`, `44`, `59`).
    - `tcp.flags.reset == 1`: **`0`** frames.
    - `tshark -q -z conv,tcp`: `4` complete flows (`11–13` frames each, `22–27 ms`).
@@ -52,49 +55,39 @@ sidebar:
 
 1. **DNS → TLS SNI correlation:**
    - `tls.handshake.extensions_server_name` matches **`2`** frames:
-     - `25|10.10.10.12|192.0.2.50|cdn.example.net` (directly following the `18–19` `cdm.example.net` typo and `20–21` `cdn.example.net` resolution).
-     - `46|10.10.10.13|10.10.20.20|docs.example.com` (following `41–42`).
+     - `25|10.10.10.12|192.0.2.50|cdn.example.net` (right after `18–19` `cdm.example.net` typo and `20–21` correction).
+     - `46|10.10.10.13|10.10.20.20|docs.example.com` (right after `41–42`).
 
 2. **Unicast ARP refresh & unicast DHCP renewal:**
-   - `arp` (`4` frames): Frame `1` (`t = 0.000 s`) is broadcast `ff:ff:ff:ff:ff:ff`, whereas Frame `37` (`t = 26.944 s`) is a **unicast** ARP Request from `10.10.10.12` (`02:00:10:00:00:12`) to `02:00:10:00:00:01` (`10.10.10.1`) to verify gateway reachability without broadcast noise.
-   - `dhcp` (`2` frames): Frame `35` (`10.10.10.12 -> 10.10.20.53`, `Request`, `opt 53 = 3`) and Frame `36` (`10.10.20.53 -> 10.10.10.12`, `ACK`, `opt 53 = 5`) represent RFC 2131 unicast `RENEWING` while the lease is still active.
+   - `arp` (`4` frames): Frame `1` (`ff:ff:ff:ff:ff:ff`, `opcode 1` broadcast) vs. Frame `37` (`02:00:10:00:00:01`, `opcode 1` **unicast** `NUD_PROBE` from `10.10.10.12` verifying the cached gateway).
+   - `dhcp` (`2` frames): Frame `35` (`10.10.10.12 -> 10.10.20.53`, `Request`, `opt 53 = 3`) and Frame `36` (`10.10.20.53 -> 10.10.10.12`, `ACK`, `opt 53 = 5`) — RFC 2131 `T1` unicast `RENEWING`.
 
-3. **NTP cadence & stratum:**
-
-   ```bash
-   tshark -r public/pcaps/m04-baseline/m04-baseline-normal-lan.pcap \
-     -Y "ntp" -T fields -E separator='|' \
-     -e frame.number -e frame.time_relative -e ip.src -e ip.dst -e ntp.flags.mode -e ntp.stratum -e ntp.refid
-   ```
-
-   Verified output (`6` frames):
+3. **NTP cadence & stratum (`6` frames):**
    - `3|0.252000000|10.10.10.11|10.10.20.53|3|0|00000000`
-   - `4|0.256000000|10.10.20.53|10.10.10.11|4|2|c000027b`
+   - `4|0.256000000|10.10.20.53|10.10.10.11|4|2|c000027b` (`192.0.2.123`)
    - `39|27.346000000|10.10.10.12|192.0.2.123|3|0|00000000`
-   - `40|27.364000000|192.0.2.123|10.10.10.12|4|1|47505300`
+   - `40|27.364000000|192.0.2.123|10.10.10.12|4|1|47505300` (ASCII `"GPS\0"`)
    - `71|52.537000000|10.10.10.13|10.10.20.53|3|0|00000000`
    - `72|52.540000000|10.10.20.53|10.10.10.13|4|2|c000027b`
-   - Frame `40` (`tshark -Y "frame.number == 40" -V`) confirms `UTC Arrival Time: Jan 15, 2026 12:00:27.365000000 UTC`, `Peer Clock Stratum: primary reference (1)`, and `Reference ID: Global Position System` (`47505300` = ASCII `GPS\x00`), whereas internal `10.10.20.53` syncs from `192.0.2.123` (`c000027b`) and therefore serves clients at Stratum `2`.
+   - `10.10.10.12` queries Stratum `1` `192.0.2.123` directly, while `.11` and `.13` query internal `10.10.20.53`, which syncs from `192.0.2.123` and serves at Stratum `2`.
 
-### Tier 3 — Deep-Dive Stretch
+### Tier 3 — CLI Verification & Threshold Engineering
 
-1. **External TTL invariant (`ip.ttl < 60`):**
-   - Matches **`7`** frames (`23, 26, 27, 30, 32, 33` from `192.0.2.50`, plus `40` from `192.0.2.123`), all with `ip.ttl = 56` (`64 - 56 = 8` router hops).
-
+1. **External TTL band (`ip.ttl < 60`):** **`7`** frames (`23, 26, 27, 30, 32, 33` from `192.0.2.50`, plus `40` from `192.0.2.123`), all at `ip.ttl = 56` (`64 - 56 = 8` hops). Note Windows servers start at `TTL = 128`, arriving around `120`.
 2. **BPF checks (`tcpdump`):**
-   - `tcpdump -nr public/pcaps/m04-baseline/m04-baseline-normal-lan.pcap -q "arp or udp port 123"` matches **`10`** frames (`4` ARP + `6` NTP).
-   - `tcpdump -nr public/pcaps/m04-baseline/m04-baseline-normal-lan.pcap -q "udp port 67 or udp port 68"` matches **`2`** frames (`35–36` unicast DHCP renewal).
-
-3. **Quantitative anomaly thresholds (previewing M06):**
-   - **TCP health:** Baseline has `SYN == SYN+ACK` (`4 == 4`) and `RST == 0`. Alert if `SYN >> SYN+ACK` (SYN flood) or `RST / SYN > 0.5` across many destination ports (SYN/connect scan).
-   - **ARP integrity:** Baseline has `1` reply per request (`2:2`) and `1:1` IP-to-MAC mapping. Alert on unsolicited `arp.opcode == 2` bursts or >1 MAC claiming `10.10.10.1`.
-   - **DNS health:** Baseline has `1` typo `NXDOMAIN` in `~53 s`. Alert on sustained `NXDOMAIN` bursts (`>= 5/min` per host) or long high-entropy subdomain labels.
-   - **SSH policy:** Allow `10.10.99.0/24 -> 10.10.20.20:22`; alert on `TCP 22` `SYN` from `10.10.10.0/24` or external WAN IPs.
+   - `tcpdump -nr public/pcaps/m04-baseline/m04-baseline-normal-lan.pcap -q "arp or udp port 123"` → **`10`** frames.
+   - `tcpdump -nr public/pcaps/m04-baseline/m04-baseline-normal-lan.pcap -q "udp port 67 or udp port 68"` → **`2`** frames.
+3. **Threshold guidelines (for Module 6):**
+   - **TCP health:** Ratio-based alert when `SYN >> SYN+ACK` (flood) or `RST / SYN > 0.5` across many destination ports (scan) rather than `RST > 0`.
+   - **ARP integrity:** Alert on unsolicited `arp.opcode == 2` bursts or `>1` MAC claiming `10.10.10.1`.
+   - **DNS health:** Alert on `NXDOMAIN` bursts (`>= 5/min` per host) or long high-entropy subdomain labels.
+   - **SSH policy:** Permit `10.10.99.0/24 -> 10.10.20.20:22`; alert on `TCP 22` `SYN` from `10.10.10.0/24` or WAN IPs.
+   - **Bonus check:** `ip.addr != 10.10.10.11` (`53`) vs `!(ip.addr == 10.10.10.11)` (`57`, keeping `4` ARP frames).
 
 ---
 
 ## Grading Checklist
 
-- [ ] **Tier 1 (50%):** Reports `72` frames / `5,485 B` wire total, `10.10.20.20` (`37` pkts) top talker, `4 SYN / 4 SYN+ACK / 0 RST`, and `10` DNS frames with `1` `NXDOMAIN` (`cdm.example.net`).
-- [ ] **Tier 2 (35%):** Correlates `10.10.10.12 -> 192.0.2.50` (`cdn.example.net`) and `10.10.10.13 -> 10.10.20.20` (`docs.example.com`), explains unicast `NUD_PROBE` ARP (Frame `37`) and `T1` DHCP renewal (Frames `35–36`), and contrasts Stratum `1` (`GPS`, `192.0.2.123`) vs. Stratum `2` (`10.10.20.53`).
-- [ ] **Tier 3 (15%):** Isolates `7` external frames (`ip.ttl == 56`, `8` hops from `64`), produces working `tcpdump` BPF expressions (`10` and `2` frames), and defines concrete quantitative thresholds across TCP, ARP, DNS, and SSH.
+- [ ] **Tier 1 (45%):** Reports `72` frames / `5,485 B` wire total, `10.10.20.20` (`37` pkts) top talker, `4 SYN / 4 SYN+ACK / 0 RST`, and `10` DNS frames with `1` `NXDOMAIN` (`cdm.example.net`).
+- [ ] **Tier 2 (40%):** Correlates `cdn.example.net` & `docs.example.com` SNIs, explains unicast `NUD_PROBE` ARP (`37`) and `T1` DHCP renewal (`35–36`), and contrasts Stratum `1` (`47505300` GPS) vs. Stratum `2` (`c000027b` → `192.0.2.123`).
+- [ ] **Tier 3 (15%):** Isolates `7` external frames (`TTL=56`, noting Windows `128` nuance), writes both BPF expressions (`10` and `2`), and proposes ratio-based thresholds.

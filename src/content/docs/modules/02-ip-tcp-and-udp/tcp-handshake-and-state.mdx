@@ -1,6 +1,6 @@
 ---
-title: '2.2 TCP Handshake, FSM & SEQ/ACK Arithmetic'
-description: How TCP builds reliable connections with the 3-way handshake, counts bytes with SEQ and ACK, closes politely with FIN, and refuses closed ports with RST.
+title: '2.2 TCP Sockets, Handshake, State & Pacing'
+description: How OS sockets map to TCP ports, 3-way handshake with MSS negotiation, Seq/Ack arithmetic, FIN vs. RST, flow control (rwnd), and congestion control (cwnd).
 sidebar:
   order: 3
 ---
@@ -9,34 +9,36 @@ import { Aside } from '@astrojs/starlight/components';
 import TcpHandshakeWalkthrough from '../../../../components/widgets/TcpHandshakeWalkthrough.astro';
 import KnowledgeCheck from '../../../../components/KnowledgeCheck.astro';
 
-## The Big Picture: A Polite, Numbered Conversation
+## Why Best-Effort IP Requires a Transport Protocol
 
-IP by itself is "best effort"—packets can be dropped, duplicated, or arrive out of order. **TCP (Transmission Control Protocol)** fixes that by turning IP into a **reliable, ordered two-way conversation**—like reading a book over the phone where both sides:
-
-1. **Say hello first (3-Way Handshake):** _"Can you hear me?"_ → _"Yes! Can you hear me?"_ → _"Yes, let's start!"_
-2. **Number every byte (`Seq` and `Ack`):** Like numbering pages in a chapter, so if page 3 goes missing, the sender knows to re-send it and the receiver puts pages back in order.
-3. **Say goodbye politely (`FIN`):** When each side finishes talking, it sends a `FIN` (Finish) and waits for confirmation so nothing gets cut off mid-sentence.
+IP routers drop packets when queues overflow, reorder packets across parallel paths, and occasionally deliver duplicates. Applications like HTTP, SSH, and database replication fail silently or corrupt state if handed raw, disordered packets. **TCP (Transmission Control Protocol)** solves those failures inside the OS kernel by layering a **reliable, ordered, byte-stream connection**—plus rate pacing so fast senders do not overwhelm slow receivers or congested links.
 
 ---
 
-## Why It Matters ("So What?")
+## 1. Physical Ports vs. OS Transport Ports & Sockets
 
-- **"Connection refused" vs. "Connection timed out":** When you connect to a port where no app is listening, the server immediately sends back a **`RST, ACK` (Reset)** packet so your app fails fast instead of waiting 30 seconds. If a firewall silently drops your `SYN`, your app hangs until timeout.
-- **Reading Wireshark `Seq` and `Ack` numbers:** Wireshark displays friendly **relative sequence numbers** starting at `0` (`Seq=0`, `Seq=1`, `Ack=65`) by default so you can count bytes instantly—even though the wire actually uses random 32-bit starting numbers for security.
-- **Why busy servers show `TIME_WAIT` sockets:** After closing a connection, the side that closed first waits briefly in `TIME_WAIT` so stray delayed packets from the old conversation don't accidentally mix into a brand-new connection on the same port.
+Operators routinely overload the word **port**, so keep the two meanings separate:
+
+- **Physical switch/router port:** A hardware jack or interface (e.g., `GigabitEthernet0/1`, `eth0`) carrying Ethernet frames.
+- **Logical OS transport port (`0..65535`):** A 16-bit kernel identifier routing segments to the right program inside a host (`22` SSH, `80` HTTP, `443` HTTPS, ephemeral client ports such as `51000`).
+
+Your OS identifies every active TCP connection uniquely by its **4-tuple**: `(src_ip, src_port, dst_ip, dst_port)` (plus protocol `6` for a **5-tuple**). When a client talks to a server, six socket calls cross the user-space / kernel boundary:
+
+```text
+Server: socket() -> bind(:80) -> listen() -> accept()   # Passive open (LISTEN state)
+Client: socket() -> connect(srv:80)                     # Active open  -> kernel sends [SYN]
+Both:   send() / recv()                                 # Kernel slices bytes into <= MSS segments
+Both:   close()                                         # Kernel sends [FIN, ACK] teardown
+```
 
 ---
 
-## Visual Walkthrough: Handshake, Byte Counting & Lifecycle
-
-### 1. Life of a TCP Connection
-
-Watch how a single TCP session moves cleanly through three stages—**3-Way Handshake**, **Data Transfer**, and **Polite 4-Way Close**:
+## 2. 3-Way Handshake, `Seq`/`Ack` & Teardown
 
 <div
   class="n101-diagram"
   role="img"
-  aria-label="Visual TCP sequence diagram showing 3-way handshake, HTTP data exchange, and 4-way close"
+  aria-label="Visual TCP sequence diagram showing 3-way handshake, MSS negotiation, HTTP data exchange, and 4-way close"
 >
   <svg viewBox="0 0 840 430" xmlns="http://www.w3.org/2000/svg" font-family="var(--sl-font-mono)">
     <text
@@ -67,7 +69,7 @@ Watch how a single TCP session moves cleanly through three stages—**3-Way Hand
       font-size="12"
       font-weight="700"
     >
-      {'Client (Your Browser)'}
+      {'Client (ws1 :51000)'}
     </text>
     <rect
       x="590"
@@ -87,7 +89,7 @@ Watch how a single TCP session moves cleanly through three stages—**3-Way Hand
       font-size="12"
       font-weight="700"
     >
-      {'Server (Web App :80)'}
+      {'Server (srv_web :80)'}
     </text>
     <line
       x1="145"
@@ -117,7 +119,7 @@ Watch how a single TCP session moves cleanly through three stages—**3-Way Hand
       opacity="0.35"
     />
     <text x="34" y="112" fill="var(--n101-accent-high)" font-size="11" font-weight="700">
-      {'PHASE 1: 3-WAY HANDSHAKE'}
+      {'PHASE 1: 3-WAY HANDSHAKE (SYNCHRONIZE ISN & MSS)'}
     </text>
     <line x1="150" y1="126" x2="684" y2="126" stroke="var(--n101-accent)" stroke-width="2" />
     <polygon points="684,121 694,126 684,131" fill="var(--n101-accent)" />
@@ -129,7 +131,7 @@ Watch how a single TCP session moves cleanly through three stages—**3-Way Hand
       font-size="11"
       font-weight="700"
     >
-      {'1. [SYN]  SEQ=0  —  "Can we talk?"'}
+      {'1. [SYN]  SEQ=0  MSS=1460'}
     </text>
     <line x1="690" y1="156" x2="156" y2="156" stroke="var(--n101-accent)" stroke-width="2" />
     <polygon points="156,151 146,156 156,161" fill="var(--n101-accent)" />
@@ -141,7 +143,7 @@ Watch how a single TCP session moves cleanly through three stages—**3-Way Hand
       font-size="11"
       font-weight="700"
     >
-      {'2. [SYN, ACK]  SEQ=0, ACK=1  —  "Yes! Ready to talk."'}
+      {'2. [SYN, ACK]  SEQ=0, ACK=1  MSS=1460'}
     </text>
     <line x1="150" y1="186" x2="684" y2="186" stroke="var(--n101-accent)" stroke-width="2" />
     <polygon points="684,181 694,186 684,191" fill="var(--n101-accent)" />
@@ -153,7 +155,7 @@ Watch how a single TCP session moves cleanly through three stages—**3-Way Hand
       font-size="11"
       font-weight="700"
     >
-      {'3. [ACK]  SEQ=1, ACK=1  —  Connection ESTABLISHED'}
+      {'3. [ACK]  SEQ=1, ACK=1  —  ESTABLISHED'}
     </text>
     <rect x="20" y="210" width="800" height="86" rx="6" fill="var(--n101-ok-bg)" opacity="0.5" />
     <text x="34" y="228" fill="var(--n101-ok)" font-size="11" font-weight="700">
@@ -162,12 +164,12 @@ Watch how a single TCP session moves cleanly through three stages—**3-Way Hand
     <line x1="150" y1="246" x2="684" y2="246" stroke="var(--n101-ok)" stroke-width="2" />
     <polygon points="684,241 694,246 684,251" fill="var(--n101-ok)" />
     <text x="420" y="240" text-anchor="middle" fill="var(--n101-text)" font-size="11">
-      {'4. [PSH, ACK]  SEQ=1, LEN=48 B  —  "GET /index.html"'}
+      {'4. [PSH, ACK]  SEQ=1, LEN=48 B  —  GET /index.html'}
     </text>
     <line x1="690" y1="278" x2="156" y2="278" stroke="var(--n101-ok)" stroke-width="2" />
     <polygon points="156,273 146,278 156,283" fill="var(--n101-ok)" />
     <text x="420" y="272" text-anchor="middle" fill="var(--n101-text)" font-size="11">
-      {'5. [PSH, ACK]  SEQ=1, ACK=49, LEN=96 B  —  "HTTP 200 OK" (plus ACKs)'}
+      {'5. [PSH, ACK]  SEQ=1, ACK=49, LEN=96 B  —  HTTP/1.1 200 OK'}
     </text>
     <rect
       x="20"
@@ -179,38 +181,49 @@ Watch how a single TCP session moves cleanly through three stages—**3-Way Hand
       opacity="0.45"
     />
     <text x="34" y="324" fill="var(--n101-warn)" font-size="11" font-weight="700">
-      {'PHASE 3: POLITE CLOSE (4-WAY FIN)'}
+      {'PHASE 3: GRACEFUL 4-WAY FIN TEARDOWN'}
     </text>
     <line x1="150" y1="342" x2="684" y2="342" stroke="var(--n101-warn)" stroke-width="2" />
     <polygon points="684,337 694,342 684,347" fill="var(--n101-warn)" />
     <text x="420" y="336" text-anchor="middle" fill="var(--n101-text)" font-size="11">
-      {'6. [FIN, ACK]  —  Client: "I am done sending."'}
+      {'6. [FIN, ACK]  —  Client closes send direction'}
     </text>
     <line x1="690" y1="370" x2="156" y2="370" stroke="var(--n101-warn)" stroke-width="2" />
     <polygon points="156,365 146,370 156,375" fill="var(--n101-warn)" />
     <text x="420" y="364" text-anchor="middle" fill="var(--n101-text)" font-size="11">
-      {'7. [ACK] then [FIN, ACK]  —  Server: "Got it, I am done too."'}
+      {'7. [ACK] then [FIN, ACK]  —  Server drains & closes'}
     </text>
     <line x1="150" y1="396" x2="684" y2="396" stroke="var(--n101-warn)" stroke-width="2" />
     <polygon points="684,391 694,396 684,401" fill="var(--n101-warn)" />
     <text x="420" y="390" text-anchor="middle" fill="var(--n101-text)" font-size="11">
-      {'8. [ACK]  —  Client: "Confirmed, goodbye!" (Both sides close cleanly)'}
+      {'8. [ACK]  —  Active closer enters TIME_WAIT'}
     </text>
   </svg>
 </div>
 
-Notice the simple byte-counting rule:
-
-- **`Seq` = where my data starts.** **`Ack` = the next byte I expect from you.**
-- **`SYN` and `FIN` each count as `1` step** even though they carry `0` data bytes (so `Seq=0` + `SYN` advances to `Ack=1`).
-- **Payload advances `Seq` by the number of bytes sent:** In Step 4, the client sends `48` bytes starting at `Seq=1`, so the server replies `Ack=49` (_"Got bytes 1–48; send byte 49 next!"_).
-- **Empty `ACK`s don't advance `Seq`:** A pure acknowledgment carries zero bytes, so `Seq` stays put.
+- **`MSS` negotiation:** Both `SYN` and `SYN, ACK` carry TCP options such as **`MSS = 1460`** (`1500 B` MTU minus `20 B` IPv4 and `20 B` TCP), letting each side cap segment size before sending data.
+- **Relative vs. raw `Seq`/`Ack`:** On the wire, OS stacks pick random 32-bit Initial Sequence Numbers (ISNs) to hinder off-path spoofing. Wireshark defaults to **relative numbering** starting at `0` so you can verify byte arithmetic quickly (`Next SEQ = Current SEQ + payload_len + (1 if SYN) + (1 if FIN)`). Pure `ACK`s (`LEN = 0`) never advance `SEQ`.
+- **Refusal (`RST`) vs. timeout vs. graceful `FIN`:**
+  - Reaching a **closed port** triggers an immediate **`[RST, ACK]`** ("Connection refused").
+  - A **firewall silently dropping `SYN`** produces repeated retries and a timeout.
+  - A **graceful `FIN`** closes one direction at a time: the passive closer sits in `CLOSE_WAIT` until its app calls `close()` (leaked `CLOSE_WAIT` sockets signal an app bug), while the active closer waits in **`TIME_WAIT`** (`2 × MSL`) so stray delayed packets cannot corrupt a reused 4-tuple.
+  - _Wireshark filter gotcha:_ Filter resets with **`tcp.flags.reset == 1`**, not `tcp.flags.rst`.
 
 ---
 
-### 2. TCP Connection States (The Lifecycle Map)
+## 3. Flow Control (`rwnd`) & Congestion Control (`cwnd`)
 
-Both the client and server track where the connection is in its lifecycle using **connection states**:
+Reliability alone fails if a fast sender blasts bytes faster than either the receiver's memory or the network path can absorb them. Every TCP sender caps in-flight unacknowledged bytes at **`min(rwnd, cwnd)`**:
+
+- **Flow Control (`rwnd` — Receiver protection):** Every TCP header advertises the receiver's remaining socket buffer space in its **Window** field. If a slow application stops calling `recv()`, `rwnd` shrinks to `0`, and Wireshark displays **`TCP ZeroWindow`**. The sender halts new data transmission until the receiver advertises a non-zero `Window Update`.
+- **Congestion Control (`cwnd` — Network protection):** Because routers do not advertise queue space directly in plain TCP, the sender estimates path capacity with a **congestion window (`cwnd`)**:
+  - **Slow Start:** Starts small and doubles `cwnd` each round-trip time until hitting a threshold or packet loss.
+  - **AIMD (Additive Increase, Multiplicative Decrease):** Grows `cwnd` linearly during steady state and cuts it sharply upon packet loss.
+  - **Dup ACKs & Fast Retransmit:** When one segment drops while later segments arrive, the receiver repeats the last contiguous `ACK` for each out-of-order segment. Seeing **3 duplicate `ACK`s** tells the sender to retransmit the missing segment immediately without waiting for a slow retransmission timeout.
+
+---
+
+## Interactive State Machine Walkthrough
 
 <div class="n101-diagram" aria-label="RFC 9293 TCP Core State Transitions">
   <svg viewBox="0 0 820 220" role="img" aria-labelledby="m02-fsm-title">
@@ -488,24 +501,16 @@ Both the client and server track where the connection is in its lifecycle using 
   </svg>
 </div>
 
-### 3. Interactive TCP Handshake & State Walkthrough
+<Aside type="tip" title="Predict Before Stepping">
+  Before clicking **Next** inside the walkthrough below:
+  1. In the `SYN` → `SYN, ACK` → `ACK` exchange, why does `Ack` increment by `1` even though `LEN = 0`?
+  2. In the **RST Refusal** scenario, which state does the server stay in after replying `[RST, ACK]`?
 
-Step through a full connection, a closed-port `RST` refusal, and a `SYN` backlog overload below:
+Step through `handshake-data-teardown`, `rst-refusal`, and `syn-flood` below to verify your predictions.
+
+</Aside>
 
 <TcpHandshakeWalkthrough initialScenario="handshake-data-teardown" initialTab="fsm" />
-
----
-
-## Practical Networking 101 Takeaways
-
-1. **Five key TCP flags to know in Wireshark:**
-   - **`SYN`:** Start a connection.
-   - **`ACK`:** Confirm received bytes or handshake steps.
-   - **`PSH`:** Push data straight up to the app (usually seen as `PSH, ACK` on HTTP requests/replies).
-   - **`FIN`:** Politely close one direction of the connection.
-   - **`RST`:** Abruptly refuse or abort a connection. _(Wireshark filter tip: type **`tcp.flags.reset == 1`**, not `tcp.flags.rst`!)_
-2. **Pacing keeps networks from choking:** TCP tracks two speed limits at once—the **Receive Window (`rwnd`)** (how much buffer space the receiver has left) and the **Congestion Window (`cwnd`)** (how fast the network path can carry packets without dropping them).
-3. **One connection = a unique 4-tuple:** Your OS tells simultaneous browser tabs apart by `(Source IP, Source Port, Dest IP, Dest Port)`. Your browser picks a fresh random high **Source Port** (like `51000`) for each new tab!
 
 <details class="n101-rfc-ref">
 <summary>Standards & RFC Reference (Optional)</summary>
@@ -520,48 +525,54 @@ Step through a full connection, a closed-port `RST` refusal, and a `SYN` backlog
 ---
 
 <KnowledgeCheck
-  title="Check Your Understanding: TCP Handshake & Connections"
+  title="Check Your Understanding: TCP Sockets, State & Pacing"
   questions={[
     {
       prompt:
-        'You try to connect to a server on port 8443, and the server immediately replies with a [RST, ACK] packet. What happened?',
+        'During a bulk file download, Wireshark logs repeated "TCP ZeroWindow" packets sent by the receiver. What is the direct cause?',
       options: [
-        'A silent firewall dropped your packet and you will wait until timeout',
-        'No application is listening on port 8443 on that server, so its OS immediately refused the connection',
-        'The 3-way handshake succeeded and encrypted TLS traffic is starting',
-        'The server is asking you to resend with a smaller MTU',
+        'The receiving application is draining its socket receive buffer slower than data arrives, shrinking rwnd to 0',
+        'A router along the path hit TTL = 0 and dropped the flow',
+        'The sender forgot to set the DF bit in IPv4',
+        'A closed port rejected the 3-way handshake with RST+ACK',
       ],
-      correctIndex: 1,
+      correctIndex: 0,
       explanation:
-        'An immediate RST+ACK means the packet reached the server’s OS, which saw port 8443 was CLOSED and instantly refused the connection ("Connection refused").',
+        'TCP flow control advertises remaining receive-buffer space via rwnd. When the receiving process stalls and cannot read buffered bytes, rwnd drops to 0 until space opens again.',
     },
     {
       prompt:
-        'Using Wireshark’s relative numbering (where SYN is Seq=0 and the handshake finishes at Seq=1), your browser sends a 64-byte HTTP GET request. What Ack number does the server send back to confirm it received the whole request?',
-      options: ['Ack=1', 'Ack=64', 'Ack=65', 'Ack=0'],
+        'What is the operational difference between seeing an immediate [RST, ACK] versus no reply at all after sending a TCP [SYN]?',
+      options: [
+        'RST+ACK means a firewall silently dropped the SYN; no reply means the port is closed',
+        'Both indicate the TLS certificate expired',
+        'RST+ACK indicates congestion control Slow Start failed; no reply means HTTP 404',
+        'RST+ACK proves the SYN reached a host with no listener on that port ("Connection refused"); silence suggests filtering or drop ("Connection timed out")',
+      ],
+      correctIndex: 3,
+      explanation:
+        'An OS replies RST+ACK to an unsolicited SYN targeting a CLOSED port. Firewalls configured to DROP packets return nothing, forcing the client through SYN retry timeouts.',
+    },
+    {
+      prompt:
+        'Under relative numbering (SYN at Seq=0, handshake complete at Seq=1), a client sends a 64-byte HTTP GET request. What Ack number confirms receipt of the entire request?',
+      options: ['Ack=64', 'Ack=65', 'Ack=1', 'Ack=66'],
+      correctIndex: 1,
+      explanation:
+        'Bytes 1..64 arrived cleanly, so TCP acknowledges the next expected byte: 1 + 64 = 65.',
+    },
+    {
+      prompt:
+        'How does a TCP sender distinguish one lost packet inside an otherwise flowing stream quickly, without waiting for a full retransmission timeout?',
+      options: [
+        'It checks the Ethernet FCS trailer of every outgoing frame',
+        'It opens a second UDP socket to ask the router which packet dropped',
+        'It receives 3 duplicate ACKs repeating the last contiguous byte offset and triggers Fast Retransmit',
+        'It immediately tears down the socket with FIN and restarts from Seq=0',
+      ],
       correctIndex: 2,
       explanation:
-        'Your request started at byte 1 and carried 64 bytes (bytes 1 through 64), so the server replies Ack=65 ("I got everything up to 64; send byte 65 next").',
-    },
-    {
-      prompt:
-        'Why does TCP use a 3-way handshake (SYN, SYN+ACK, ACK) before sending application data?',
-      options: [
-        'To encrypt the entire payload with TLS keys',
-        'To verify both sides can send and receive, agree on starting sequence numbers, and negotiate options like MSS',
-        'To look up the domain name in DNS',
-        'To replace IP addresses with MAC addresses',
-      ],
-      correctIndex: 1,
-      explanation:
-        'The 3-way handshake proves two-way reachability, synchronizes both endpoints’ starting sequence numbers, and negotiates TCP options before data flows.',
-    },
-    {
-      prompt: 'Which Wireshark display filter isolates TCP segments with the Reset flag set?',
-      options: ['tcp.flags.rst == 1', 'tcp.flags.reset == 1', 'tcp.rst == true', 'tcp.flag == RST'],
-      correctIndex: 1,
-      explanation:
-        'Wireshark and tshark name the Reset bit tcp.flags.reset (for example, tcp.flags.reset == 1), not tcp.flags.rst.',
+        'Later out-of-order segments trigger duplicate ACKs for the missing byte offset. Three duplicate ACKs signal likely single-packet loss and initiate Fast Retransmit/Recovery.',
     },
   ]}
 />

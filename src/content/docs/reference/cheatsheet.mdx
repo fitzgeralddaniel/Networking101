@@ -1,11 +1,11 @@
 ---
 title: Networking & Packet Analysis Cheatsheet
-description: High-density reference tables for well-known ports and RFCs, IPv4 CIDR/wildcard math, TCP 8-bit control flags, tcpdump BPF vs. tshark display filters, and tshark statistics commands.
+description: High-density reference tables for well-known ports and RFCs, IPv4 CIDR/wildcard math, OS initial TTL defaults, TCP 8-bit control flags, tcpdump BPF vs. tshark display filters, and CompTIA 7-step tshark triage commands.
 ---
 
 import { Aside } from '@astrojs/starlight/components';
 
-Quick-reference tables verified against **`tshark` 4.6.4** and **`tcpdump` 4.99.6** (`libpcap` 1.10.6). For conceptual definitions, see the [Networking Glossary](/reference/glossary/); for practice captures, see the [Lab Captures Catalog](/labs/).
+Quick-reference tables verified against **`tshark` 4.x** and **`tcpdump` 4.99.x**. For conceptual definitions, see the [Networking Glossary](/reference/glossary/); for practice captures, see the [Lab Captures Catalog](/labs/).
 
 ---
 
@@ -13,7 +13,7 @@ Quick-reference tables verified against **`tshark` 4.6.4** and **`tcpdump` 4.99.
 
 | Layer / Transport | Identifier / Port  | Protocol        | Key RFC / Standard | Wire Signature & Lab Notes                                                             |
 | :---------------- | :----------------- | :-------------- | :----------------- | :------------------------------------------------------------------------------------- |
-| L2                | EtherType `0x8100` | **IEEE 802.1Q** | IEEE 802.1Q        | 4-byte VLAN trunk tag (`TPID` + `PCP`/`DEI` + 12-bit `VID`).                           |
+| L2                | EtherType `0x8100` | **IEEE 802.1Q** | IEEE 802.1Q-2022   | 4-byte VLAN trunk tag (`TPID` + `PCP`/`DEI` + 12-bit `VID`).                           |
 | L2 / L2.5         | EtherType `0x0806` | **ARP**         | RFC 826            | IPv4-to-MAC resolution; `opcode 1` Request, `opcode 2` Reply.                          |
 | L3                | IPv4 Proto `1`     | **ICMP**        | RFC 792            | Diagnostics (`8/0` Echo, `3/1` Host Unreach, `3/3` Port Unreach, `11/0` TTL Expired).  |
 | L3                | IPv6 NextHdr `58`  | **ICMPv6**      | RFC 4443 / 4861    | Neighbor Discovery (`NS`/`NA`) + Echo (`128/129`).                                     |
@@ -28,6 +28,7 @@ Quick-reference tables verified against **`tshark` 4.6.4** and **`tcpdump` 4.99.
 | UDP               | `161` / `162`      | **SNMP**        | RFC 3411           | Agent queries (`161`) and asynchronous Traps (`162`).                                  |
 | TCP (UDP)         | `443`              | **HTTPS / TLS** | RFC 8446 / 9114    | TLS 1.2/1.3 over TCP (`ClientHello`, `ServerHello`, `AppData`); HTTP/3 uses UDP `443`. |
 | UDP               | `514`              | **Syslog**      | RFC 5424           | Unencrypted UDP log forwarding.                                                        |
+| TCP               | `853`              | **DoT**         | RFC 7858           | DNS over TLS (dedicated encrypted DNS transport).                                      |
 | UDP               | `5353`             | **mDNS**        | RFC 6762           | Multicast local-link name resolution (`224.0.0.251`).                                  |
 
 ---
@@ -47,6 +48,14 @@ Quick-reference tables verified against **`tshark` 4.6.4** and **`tcpdump` 4.99.
 | `/30`     | `255.255.255.252`     | `0.0.0.3`         |          4 |                2 | Legacy point-to-point link (wastes 2 IPs)                                              |
 | **`/31`** | **`255.255.255.254`** | **`0.0.0.1`**     |      **2** | **2 (RFC 3021)** | **Point-to-point router link (no network/broadcast IP)**                               |
 | `/32`     | `255.255.255.255`     | `0.0.0.0`         |          1 |                1 | Host route, loopback, or exact ACL host match                                          |
+
+### OS Initial TTL Defaults (Fingerprinting Hop Distance)
+
+| OS / Platform Family              | Typical Initial TTL | Example Observed After 1 Hop | Diagnostic Note                                             |
+| :-------------------------------- | ------------------: | ---------------------------: | :---------------------------------------------------------- |
+| **Linux / macOS / BSD / Unix**    |                `64` |                         `63` | Do not assume `TTL == 63` globally on mixed-OS LANs.        |
+| **Windows**                       |               `128` |                        `127` | Differentiates routed Windows hosts from local Linux hosts. |
+| **Network Devices (IOS/Solaris)** |               `255` |                        `254` | Common for routers, switches, and SNMP/ICMP replies.        |
 
 ---
 
@@ -79,10 +88,14 @@ TCP flags occupy byte offset `13` (`tcp[tcpflags]` in `tcpdump`) of the TCP head
 | `PSH+ACK`     | `0x018`           | Typical application data segment (`0x08 \| 0x10`)                   |
 | **`Xmas`**    | **`0x029`**       | `FIN + PSH + URG` (`0x01 \| 0x08 \| 0x20`) — anomalous port scan    |
 
-<Aside type="caution" title="Wireshark / TShark 4.x Field Name Gotcha">
-  Always use **`tcp.flags.reset == 1`**, **NOT** `tcp.flags.rst` (which Wireshark / TShark 4.x
-  rejects as an invalid filter field). Also note `ip.flags.mf` renders as `True`/`False` in `-T
-  fields`, and `ip.frag_offset` is reported in **8-byte units** (e.g., `185` = byte offset `1480`).
+<Aside type="caution" title="Wireshark / TShark 4.x Field & Operator Gotchas">
+  1. Always use **`tcp.flags.reset == 1`**, **NOT** `tcp.flags.rst` (rejected in Wireshark / TShark
+  4.x). 2. In Wireshark 4.x (`all_ne` semantics), **`!=` requires every occurrence of a
+  multi-occurrence field to differ** (so `ip.addr != X` excludes packets with `X` in *either* `src`
+  or `dst` and excludes non-IP frames). Use **`!(ip.addr == X)`** (or `!(eth.addr == ...)`,
+  `!(tcp.port == ...)`) whenever you mean logical negation. 3. `ip.frag_offset` is reported in
+  **8-byte units** (e.g., `185` = byte offset `1480`). 4. `http.request.uri` populates on HTTP
+  requests in `tshark 4.2.x` (responses carry `http.response_for.uri`).
 </Aside>
 
 ---
@@ -92,12 +105,14 @@ TCP flags occupy byte offset `13` (`tcp[tcpflags]` in `tcpdump`) of the TCP head
 | Goal                                     | `tcpdump` Capture Filter (BPF)                  | Wireshark / `tshark -Y` Display Filter                                    |
 | :--------------------------------------- | :---------------------------------------------- | :------------------------------------------------------------------------ |
 | Host IP (src or dst)                     | `host 10.10.10.11`                              | `ip.addr == 10.10.10.11`                                                  |
+| Exclude host IP (safe negation)          | `not host 10.10.10.11`                          | `!(ip.addr == 10.10.10.11)` _(not `ip.addr != X`!)_                       |
 | Source / Dest IP                         | `src host 10.10.10.11` / `dst host 10.10.20.20` | `ip.src == 10.10.10.11` / `ip.dst == 10.10.20.20`                         |
 | Subnet / CIDR prefix (src or dst)        | `net 198.51.100.0/24`                           | `ip.addr == 198.51.100.0/24`                                              |
 | Ethernet MAC address                     | `ether host 02:00:66:00:00:66`                  | `eth.addr == 02:00:66:00:00:66`                                           |
 | ARP / Duplicate IP                       | `arp`                                           | `arp` / `arp.duplicate-address-detected \|\| arp.duplicate-address-frame` |
 | TCP / UDP port                           | `tcp port 443` / `udp port 53`                  | `tcp.port == 443` / `udp.port == 53`                                      |
 | 802.1Q VLAN tag / ID                     | `vlan` / `vlan 10`                              | `vlan` / `vlan.id == 10`                                                  |
+| **802.1Q trunk + SSH (`+4 B` shift)**    | **`vlan and tcp port 22`**                      | `vlan.id && tcp.port == 22`                                               |
 | TCP `SYN` only (`SYN=1, ACK=0`)          | `tcp[tcpflags] & (tcp-syn\|tcp-ack) == tcp-syn` | `tcp.flags.syn == 1 && tcp.flags.ack == 0`                                |
 | TCP `RST` (any)                          | `tcp[tcpflags] & tcp-rst != 0`                  | `tcp.flags.reset == 1`                                                    |
 | TCP Xmas exact (`FIN+PSH+URG` only)      | `tcp[tcpflags] == 0x29`                         | `tcp.flags == 0x029`                                                      |
@@ -109,37 +124,40 @@ TCP flags occupy byte offset `13` (`tcp[tcpflags]` in `tcpdump`) of the TCP head
 | L7 DNS / HTTP / TLS                      | _(port heuristic only, e.g. `udp port 53`)_     | `dns.qry.type == 16`, `http.authorization`, `tls.handshake.type == 1`     |
 
 <Aside type="note" title="BPF Bitwise vs. Exact Flag Syntax">
-  In `libpcap` 1.10.6 (`tcpdump`) and the interactive `FilterSandbox`, both hex bitmasks
-  (`tcp[tcpflags] == 0x29` or `tcp[tcpflags] & 0x29 == 0x29`) and parenthesized named constants
-  (`tcp[tcpflags] == (tcp-fin|tcp-push|tcp-urg)`) compile cleanly. Keep the semantic distinction
-  clear: `==` requires **only** those flags set, whereas `& 0x29 == 0x29` matches any segment with
-  **at least** `FIN`, `PSH`, and `URG` set.
+  In `libpcap` (`tcpdump`) and `FilterSandbox`, both hex bitmasks (`tcp[tcpflags] == 0x29` or
+  `tcp[tcpflags] & 0x29 == 0x29`) and parenthesized named constants (`tcp[tcpflags] ==
+  (tcp-fin|tcp-push|tcp-urg)`) compile cleanly. `==` requires **only** those flags set, whereas `&
+  0x29 == 0x29` matches any segment with **at least** `FIN`, `PSH`, and `URG` set.
 </Aside>
 
 ---
 
-## 5. Essential `tshark` Summary & Field-Extraction Commands
+## 5. CompTIA 7-Step + `tshark` Triage Flow
+
+| Step | Action                                    | Primary `tshark` / CLI Check                                          |
+| :--- | :---------------------------------------- | :-------------------------------------------------------------------- |
+| 1    | **Identify** symptoms & protocol mix      | `tshark -r cap.pcap -q -z io,phs`                                     |
+| 2    | **Theorize** probable cause (layer split) | `tshark -r cap.pcap -q -z conv,ip` / `io,stat,10`                     |
+| 3    | **Test** hypothesis with display filters  | `tshark -r cap.pcap -Y "<filter>" -T fields -E header=y -e ...`       |
+| 4    | **Plan** least-privilege scope            | Inventory IoCs (drop) + baseline flows (preserve) + rollback step     |
+| 5    | **Implement** closest to source           | `nftables` (IoC drops above `established`), `conntrack -D`, DAI/ACL   |
+| 6    | **Verify** negative + positive outcomes   | Re-capture: all IoCs == `0` **and** DNS/HTTP/TLS/NTP/SSH succeed      |
+| 7    | **Document** evidence & hardening         | Record frame numbers, timestamps, rule diffs, and preventive controls |
 
 ```bash
-# 1. Protocol Hierarchy Statistics (packet + byte breakdown by protocol layer)
+# 1. Protocol Hierarchy & Conversations
 tshark -r capture.pcap -q -z io,phs
-
-# 2. IPv4 / TCP / UDP Conversation Matrices (top talker pairs, durations, packet & byte asymmetry)
 tshark -r capture.pcap -q -z conv,ip
 tshark -r capture.pcap -q -z conv,tcp
-tshark -r capture.pcap -q -z conv,udp
 
-# 3. IPv4 / Ethernet Endpoint Table (identify noisy scanners or top talkers)
+# 2. Endpoints & Time-Bucketed Cadence (spot bursts or periodic beacons)
 tshark -r capture.pcap -q -z endpoints,ip
-tshark -r capture.pcap -q -z endpoints,eth
-
-# 4. Time-Bucketed Cadence (10-second intervals to spot bursts or periodic beacons)
 tshark -r capture.pcap -q -z io,stat,10
 
-# 5. Reassemble a TCP Stream's ASCII Payload (stream index 0)
+# 3. Reassemble TCP Stream (use after header-level filtering, not in place of it)
 tshark -r capture.pcap -q -z follow,tcp,ascii,0
 
-# 6. Structured Field Extraction (-T fields with column headers) & Raw Wire SEQ/ACK Numbers
+# 4. Structured Field Extraction & Raw Wire SEQ/ACK Numbers
 tshark -r capture.pcap -Y "dns.flags.response == 0" \
   -T fields -E header=y -e frame.time_relative -e ip.src -e dns.qry.type -e dns.qry.name
 

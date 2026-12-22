@@ -3,13 +3,13 @@ title: Networking101 — Fundamentals Course
 description: Beginner-friendly networking curriculum with plain-English explanations, interactive browser widgets, instructor guides, and hands-on packet labs.
 template: splash
 hero:
-  tagline: A beginner-friendly course on how packets, IP addresses, protocols, routers, and traffic defense actually work—powered by interactive browser tools and real packet captures.
+  tagline: Operator-grounded networking fundamentals—packets, addressing, protocols, routing, and traffic defense—taught through causal explanations, interactive simulations, and real packet captures.
   actions:
     - text: Setup & Getting Started
       link: getting-started/setup/
       icon: right-arrow
-    - text: Browse Lab Captures
-      link: labs/
+    - text: Wireshark Primer
+      link: getting-started/wireshark-primer/
       variant: secondary
     - text: Instructor Resources
       link: instructor/
@@ -20,7 +20,7 @@ import { Aside, Card, CardGrid } from '@astrojs/starlight/components';
 
 ## Curriculum Overview
 
-Designed for newcomers and STEM learners who want to truly understand how data moves across a network—without getting buried in dry jargon on day one—Networking101 pairs intuitive plain-English explanations and everyday analogies with interactive browser widgets. Every module builds practical skills through **three-tier hands-on `.pcap` labs** (Foundations in the built-in Wireshark viewer, Applied analysis, and Stretch CLI challenges) plus full **Instructor Guides**.
+Built for CS and security newcomers who want to reason from wire evidence instead of memorizing layer tables, Networking101 moves from failure modes and design tradeoffs straight into packet headers, OS boundaries, and capture forensics. Every module pairs interactive browser widgets with **three-tier `.pcap` labs** (browser viewer, applied analysis, and optional `tshark` / `tcpdump` CLI stretches) plus full **Instructor Guides**.
 
 <Aside type="note" title="AI-Assisted Content & Review Notice">
   This course—including its lessons, diagrams, labs, and interactive widgets—was created with AI
@@ -29,13 +29,17 @@ Designed for newcomers and STEM learners who want to truly understand how data m
 </Aside>
 
 <CardGrid>
+  <Card title="Start: Wireshark & Capture Primer" icon="magnifier">
+    Promiscuous mode, SPAN vs. TAP visibility, Statistics-first triage, display filters, and
+    synthetic vs. production PCAPs. [Open Primer →](/getting-started/wireshark-primer/)
+  </Card>
   <Card title="1. What Is a Packet & Framing" icon="document">
-    How data gets wrapped into frames and packets, MAC addresses, VLAN tags, and packet size limits
-    (MTU). [Start Module 1 →](/modules/01-packets-and-framing/)
+    OS-to-NIC encapsulation, demux chains, Ethernet II, MAC scope, full-duplex switching, MTU/MSS,
+    and IPv4 fragmentation. [Start Module 1 →](/modules/01-packets-and-framing/)
   </Card>
   <Card title="2. IP, TCP, and UDP" icon="setting">
-    IPv4 and IPv6 addresses, subnet neighborhoods and gateways, reliable TCP connections, and fast
-    UDP datagrams. [Start Module 2 →](/modules/02-ip-tcp-and-udp/)
+    CIDR, longest-prefix match, NAT/PAT, OS sockets, TCP state/flow/congestion control, UDP, and
+    ICMP errors. [Start Module 2 →](/modules/02-ip-tcp-and-udp/)
   </Card>
   <Card title="3. Common Network Protocols" icon="random">
     Wire-level exchanges for ARP, DHCP, DNS, ICMP, HTTP, TLS, SSH, and NTP. [Start Module 3
@@ -56,6 +60,10 @@ Designed for newcomers and STEM learners who want to truly understand how data m
   <Card title="7. Detecting & Remediating Bad Traffic" icon="magnifier">
     BPF vs. Wireshark display filters, incident triage workflows, ACL/`nftables` containment, and
     verification. [Start Module 7 →](/modules/07-detecting-and-remediating-bad-traffic/)
+  </Card>
+  <Card title="Lab Captures & Reference" icon="open-book">
+    All 13 pre-built `.pcap` files, checksums, glossary, and CLI filter cheat sheet. [Browse Labs
+    →](/labs/)
   </Card>
   <Card title="Instructor Guides & Answer Keys" icon="open-book">
     Pacing plans, grading rubrics, verified CLI walkthroughs, and Tier 1–3 solutions for every lab.

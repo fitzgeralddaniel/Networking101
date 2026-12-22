@@ -1,6 +1,6 @@
 ---
 title: 'Module 3 Lab: Core & Application Protocol Forensics'
-description: Wireshark-first three-tier packet lab analyzing ARP, DHCP DORA, DNS A/AAAA/NXDOMAIN, ICMP Unreachable, HTTP/1.1, TLS SNI, SSHv2 banners, and NTPv4.
+description: Diagnostic lab tracing fresh-boot DHCP->ARP->DNS->ICMP sequencing and inspecting HTTP/1.1, TLS SNI/cipher negotiation, SSHv2 banners, and NTPv4 sync.
 sidebar:
   order: 4
 ---
@@ -8,27 +8,56 @@ sidebar:
 import { Aside, Steps } from '@astrojs/starlight/components';
 import WiresharkViewer from '../../../../components/widgets/WiresharkViewer.astro';
 
-## Lab Captures & Objective
+## Lab Objective & Diagnostic Workflow
 
-Explore both Module 3 captures directly in the built-in Wireshark packet viewers below—or click **Download .pcap** to open them in Wireshark Desktop:
+Investigate two captures mirroring the full Module 3 lifecycle:
+
+- **Capture 1:** [`m03-arp-dhcp-dns-icmp.pcap`](/pcaps/m03-protocols/m03-arp-dhcp-dns-icmp.pcap) (`16` frames) — `public/pcaps/m03-protocols/m03-arp-dhcp-dns-icmp.pcap`
+- **Capture 2:** [`m03-http-tls-ssh-ntp.pcap`](/pcaps/m03-protocols/m03-http-tls-ssh-ntp.pcap) (`37` frames) — `public/pcaps/m03-protocols/m03-http-tls-ssh-ntp.pcap`
+
+Both viewers start with **Show Plain-English Note** collapsed—read the raw headers and check the **Statistics** tab first. Verified outputs and grading rubrics live in the [Module 3 Instructor Guide](/instructor/m03-guide/).
+
+---
+
+### Capture 1 — Bootstrapping a Fresh Host (`DHCP` → `ARP` → `DNS` → `ICMP`)
+
+**Diagnostic question:** Trace a workstation booting from `0.0.0.0` to its first ICMP error. **What lease parameters did it receive (and through what relay?), whose MAC did it resolve via ARP, which domain failed DNS lookup, and why did the final ping fail?**
+
+<Aside type="tip" title="Predict Before Filtering Capture 1">
+  1. Which protocol should appear first chronologically in a fresh-boot trace—**DHCP** or
+  **ARP**—and why? 2. In a relayed DHCP exchange where the server sits on another VLAN, will
+  `ip.src` on the `Offer` match the DHCP Server ID (`Option 54`)?
+</Aside>
 
 <WiresharkViewer
   captureId="m03-arp-dhcp-dns-icmp"
-  title="Capture 1 — Core Control Protocols (ARP, DHCP, DNS & ICMP)"
+  title="Capture 1 — Core Control Protocols (DHCP -> ARP -> DNS -> ICMP)"
+  hideExplanationsByDefault={true}
   quickFilters={[
-    { label: 'ARP only', expr: 'arp' },
     { label: 'DHCP DORA', expr: 'dhcp' },
+    { label: 'ARP only', expr: 'arp' },
     { label: 'All DNS', expr: 'dns' },
     { label: 'DNS Errors (NXDOMAIN)', expr: 'dns.flags.rcode == 3' },
     { label: 'ICMP Unreachable', expr: 'icmp.type == 3 && icmp.code == 1' },
   ]}
 />
 
-- **Capture 1 Download:** [`m03-arp-dhcp-dns-icmp.pcap`](/pcaps/m03-protocols/m03-arp-dhcp-dns-icmp.pcap) (`16` frames) — `public/pcaps/m03-protocols/m03-arp-dhcp-dns-icmp.pcap`
+---
+
+### Capture 2 — Application Visibility & Clock Sync (`HTTP`, `TLS`, `SSH`, `NTP`)
+
+**Diagnostic question:** Compare cleartext versus encrypted traffic across four L7 sessions. **Which protocol exposes full request/response bodies, which metadata stays visible in TLS before `Application Data`, which side sends the first SSH banner, and what upstream IP backs the NTP server?**
+
+<Aside type="tip" title="Predict Before Filtering Capture 2">
+  1. Between `HTTP`, `TLS`, `SSH`, and `NTP`, predict which flows reveal readable ASCII strings
+  immediately after the TCP handshake finishes. 2. When comparing `tshark -q -z follow,tcp,ascii,0`
+  against `1`, predict which bytes remain readable in stream `1`.
+</Aside>
 
 <WiresharkViewer
   captureId="m03-http-tls-ssh-ntp"
   title="Capture 2 — Application & Sync Protocols (HTTP, TLS, SSH & NTP)"
+  hideExplanationsByDefault={true}
   quickFilters={[
     { label: 'HTTP (Plaintext)', expr: 'http' },
     { label: 'TLS (HTTPS)', expr: 'tls' },
@@ -38,62 +67,44 @@ Explore both Module 3 captures directly in the built-in Wireshark packet viewers
   ]}
 />
 
-- **Capture 2 Download:** [`m03-http-tls-ssh-ntp.pcap`](/pcaps/m03-protocols/m03-http-tls-ssh-ntp.pcap) (`37` frames) — `public/pcaps/m03-protocols/m03-http-tls-ssh-ntp.pcap`
-
-<Aside type="note" title="Spoiler Policy">
-**Tier 1** is guided. **Tier 2** and **Tier 3** provide progressive `<details>` hints only—full walkthroughs and verified outputs live in the [Module 3 Instructor Guide](/instructor/m03-guide/).
-</Aside>
-
 ---
 
-## Tier 1 — Core Foundations (Guided)
-
-Use the built-in Wireshark viewers above (or Wireshark Desktop) to inspect packets visually first. If you prefer command-line tools, expand the **CLI equivalents** box right after the steps.
+## Tier 1 — Core Foundations (Chronological Walkthrough)
 
 <Steps>
 
-1.  **Trace the 4-packet DHCP DORA lease (Capture 1):**
+1. **Trace DHCP DORA (`dhcp`, Capture 1):**
 
-    In **Capture 1**, click the **`DHCP DORA`** quick filter (or type `dhcp` in the Display Filter box). Click through Frames **`3` through `6`** and look at the **Info** column and the plain-English summary:
-    - Confirm that all `4` packets share **Transaction ID `0x3a7b1101`** and walk through **Discover → Offer → Request → ACK**.
-    - Notice that `Discover` and `Request` come from `0.0.0.0` (the laptop doesn't have an IP yet), while `Offer` and `ACK` come from `10.10.10.1` (`255.255.255.255` broadcast) handing out **`10.10.10.11/24`** with gateway **`10.10.10.1`**.
+   Click **DHCP DORA** (or type `dhcp`). Record the frame numbers, shared **Transaction ID (`dhcp.id`)**, source/destination IPs, leased IP (`yiaddr`), subnet mask, default gateway, DNS server, and **Relay (`giaddr`)** vs. **Server ID** values across all four messages (`Discover` → `Offer` → `Request` → `ACK`).
 
-2.  **Inspect DNS queries and spot `NXDOMAIN` (Capture 1):**
+2. **Confirm gateway ARP resolution (`arp`, Capture 1):**
 
-    Click **`All DNS`** (`dns`) in **Capture 1**, then click through Frames **`7` through `12`** and expand the **Application Layer (DNS)** section for each packet:
-    - Confirm **`6` DNS frames**: `app.example.com` is queried twice—once for an IPv4 `A` record (Frames `7–8`) and once for an IPv6 `AAAA` record (Frames `9–10`), both returning **`Response Code: 0`** (`NOERROR`).
-    - Now click **`DNS Errors (NXDOMAIN)`** (`dns.flags.rcode == 3`) and inspect Frame **`12`**: `missing.example.com` returns **`No such name`** (`Response Code: 3` / `NXDOMAIN`).
+   Click **ARP only**. Record the frame numbers appearing right after DHCP completes, the opcodes (`1` vs `2`), and confirm _which_ IP address the workstation resolved (and why it did not ARP for `10.10.20.53` directly).
 
-3.  **Compare plaintext HTTP vs. TLS handshake metadata (Capture 2):**
+3. **Audit DNS queries & error codes (`dns`, Capture 1):**
 
-    Switch to **Capture 2**:
-    - Click **`HTTP (Plaintext)`** (`http`) and click Frame **`4`** and Frame **`6`**. Expand **Application Layer (HTTP)**—you can read `GET /index.html` and the `200` response directly!
-    - Click **`TLS (HTTPS)`** (`tls`) and click Frame **`15`** (`Client Hello`). Expand **Application Layer (TLSv1.2)** and notice that even on port `443`, the **Server Name (SNI)** `app.example.com` is visible in plaintext during the handshake.
+   Click **All DNS** and check the **Statistics** tab or packet list. Record how many DNS frames appear, which hostname receives both IPv4 (`A`) and IPv6 (`AAAA`) lookups, and then filter `dns.flags.rcode == 3` to identify the failed domain name and frame number.
+
+4. **Contrast plaintext HTTP against TLS metadata (Capture 2):**
+
+   In **Capture 2**, filter `http` and inspect the request method, URI, and response code/length. Then filter `tls`, click the `Client Hello`, and record the plaintext **Server Name (SNI)** exposed before encryption begins.
 
 </Steps>
 
 <details>
 <summary>Prefer the terminal? Tier 1 CLI equivalents (Optional)</summary>
 
-**Step 1 — DHCP DORA (`m03-arp-dhcp-dns-icmp.pcap`):**
-
 ```bash
 tshark -r public/pcaps/m03-protocols/m03-arp-dhcp-dns-icmp.pcap \
   -Y "dhcp" -T fields -E header=y \
-  -e frame.number -e dhcp.id -e dhcp.option.dhcp -e dhcp.ip.your -e dhcp.option.subnet_mask -e dhcp.option.router
-```
+  -e frame.number -e dhcp.id -e dhcp.option.dhcp -e dhcp.ip.your -e dhcp.ip.relay -e dhcp.option.dhcp_server_id
 
-**Step 2 — DNS queries and `NXDOMAIN` (`m03-arp-dhcp-dns-icmp.pcap`):**
-
-```bash
 tshark -r public/pcaps/m03-protocols/m03-arp-dhcp-dns-icmp.pcap \
-  -Y "dns" -T fields -E header=y \
-  -e frame.number -e dns.id -e dns.qry.name -e dns.qry.type -e dns.flags.rcode
-```
+  -Y "arp" -T fields -e frame.number -e arp.opcode -e arp.src.proto_ipv4 -e arp.dst.proto_ipv4
 
-**Step 3 — HTTP vs. TLS (`m03-http-tls-ssh-ntp.pcap`):**
+tshark -r public/pcaps/m03-protocols/m03-arp-dhcp-dns-icmp.pcap \
+  -Y "dns" -T fields -E header=y -e frame.number -e dns.id -e dns.qry.name -e dns.qry.type -e dns.flags.rcode
 
-```bash
 tshark -r public/pcaps/m03-protocols/m03-http-tls-ssh-ntp.pcap \
   -Y "http" -T fields -e frame.number -e http.request.method -e http.request.uri -e http.response.code -e http.content_length
 
@@ -107,52 +118,42 @@ tshark -r public/pcaps/m03-protocols/m03-http-tls-ssh-ntp.pcap \
 
 ## Tier 2 — Applied Analysis (Independent)
 
-Answer the questions below by inspecting the packet lists and layer details in the built-in Wireshark viewers (or Wireshark Desktop). Expand a CLI hint only if you want to double-check using `tshark`.
-
-1. **ICMP Destination Unreachable Correlation (Capture 1):**
-   Click **`ICMP Unreachable`** (`icmp.type == 3 && icmp.code == 1`) in **Capture 1** (then clear the filter and look right above it in the packet list):
-   - Which router IP reported the **Host Unreachable** error?
-   - Which earlier frame triggered that error, and what unreachable destination IP was it trying to ping?
-
-2. **TLS Cipher Negotiation & Encrypted Payload (Capture 2):**
-   Click **`TLS (HTTPS)`** (`tls`) in **Capture 2** and compare Frames **`15`**, **`17`** (`Server Hello`), and **`19`** (`Application Data`):
-   - Which frame shows **`Application Data`**? Expand its layers—can you read an HTTP URL or HTML inside it like you could in Frame `4`? Why or why not?
-   - _(Optional Wireshark Desktop / `tshark` check)_ Which single cipher suite did the server choose in Frame **`17`** (`Server Hello`)?
-
-3. **SSHv2 Banner Directionality & NTP Stratum (Capture 2):**
-   - Click **`SSHv2`** (`ssh`) in **Capture 2**: both endpoints send a plaintext `SSH-2.0-OpenSSH_9.6p1` banner. Which side transmits its banner **first** (`port 22 -> 55022` server, or `55022 -> 22` client)?
-   - Click **`NTPv4`** (`ntp`) in **Capture 2** and inspect both frames (`36` and `37`). Which frame is the client request and which is the server response? _(If you open the `.pcap` in Wireshark Desktop or `tshark`, also check `ntp.stratum` and decode the non-zero hex `ntp.refid` into an IPv4 address!)_
+1. **ICMP Destination Unreachable correlation (Capture 1):**
+   Filter `icmp.type == 3 && icmp.code == 1`. Expand **both** the ICMP layer and the **Quoted Triggering Packet** section. Report which router IP sent the error, which earlier frame triggered it, and what unreachable IP it targeted.
+2. **TLS cipher suite & encrypted payload (Capture 2):**
+   Filter `tls` and click through all three TLS frames right in the built-in viewer (expanded **Application Layer** now shows **`Cipher Suite`**). Record which frame selects the cipher suite (and its hex code), and identify which frame carries encrypted **`Application Data`** rather than readable HTTP.
+3. **SSHv2 banner direction & NTPv4 `refid` decoding (Capture 2):**
+   - Filter `ssh`. Record the exact banner strings and state whether the **server** (`port 22`) or **client** transmitted first.
+   - Filter `ntp` and inspect **Application Layer (NTP)** right in the viewer (now displaying **`NTP Mode`**, **`NTP Stratum`**, and **`NTP Reference ID`**). Identify client vs. server mode, the server's stratum, and convert the 4-byte hex `Reference ID` (`0xAA.0xBB.0xCC.0xDD`) into its dotted-quad IPv4 address.
 
 <details>
-<summary>Hint 1 (Tier 2 — TLS & SSH Inspection / CLI)</summary>
+<summary>Hint 1 (Tier 2 — Viewer & CLI Field Names)</summary>
 
-In the built-in viewer, filtering `tls` lists Frames `15`, `17`, and `19`; click each row and inspect its **TCP** and **Application Layer** details. In Wireshark Desktop or `tshark`, use `tls.handshake.type == 2` for `ServerHello` (`tls.handshake.ciphersuite`), `tls.record.content_type == 23` for `Application Data`, and `ssh` with `-e tcp.srcport -e tcp.dstport -e ssh.protocol`.
+In Capture 1, match the quoted IP destination inside the `icmp.type == 3` packet against the preceding `Echo (ping) request`. In Capture 2, compare `tls.handshake.type == 2` (`ServerHello`) with `tls.record.content_type == 23` (`Application Data`), and check `tcp.srcport` on both `ssh` frames.
 
 </details>
 
 <details>
-<summary>Hint 2 (Tier 2 — Decoding NTP `refid` Hex)</summary>
+<summary>Hint 2 (Tier 2 — Converting NTP `refid` Hex)</summary>
 
-Run `tshark -r public/pcaps/m03-protocols/m03-http-tls-ssh-ntp.pcap -Y "ntp" -T fields -E separator='|' -e frame.number -e ntp.flags.mode -e ntp.stratum -e ntp.refid`, then convert each pair of hex digits in the 4-byte `ntp.refid` value (`0xAA.0xBB.0xCC.0xDD`) to decimal.
+Read the 8 hex characters in `NTP Reference ID` (or `tshark -Y "ntp" -T fields -e ntp.flags.mode -e ntp.stratum -e ntp.refid`) two characters at a time (`0xc0`, `0x00`, ...) and convert each hex byte to base-10 decimal.
 
 </details>
 
 ---
 
-## Tier 3 — Advanced / Deep-Dive Stretch
+## Tier 3 — CLI Forensics & BPF Boundaries
 
-Use `tshark` and `tcpdump` on the downloaded `.pcap` files for these terminal deep-dives:
-
-1. **BPF Capture Filter for DHCP + Verification:**
-   Write a `tcpdump` BPF filter on `m03-arp-dhcp-dns-icmp.pcap` that isolates all `4` DHCP DORA frames without matching DNS or ARP.
-2. **Extracting the HTTP/1.1 Cleartext Body & Reassembling Stream 0:**
-   Use `tshark -r public/pcaps/m03-protocols/m03-http-tls-ssh-ntp.pcap -q -z follow,tcp,ascii,0` to reconstruct the complete cleartext TCP stream `0` (`51080 <-> 80`), then compare it with `follow,tcp,ascii,1` (`51443 <-> 443`).
-3. **Why `tcpdump` Captures TLS Handshake Setup (`port 443` + `SYN`):**
-   Write a `tcpdump` BPF filter matching **only** `SYN` or `SYN+ACK` packets on port `443` in `m03-http-tls-ssh-ntp.pcap`. Report the exact match count and explain why classic BPF cannot filter directly on `tls.handshake.extensions_server_name` without brittle fixed-offset byte indexing.
+1. **BPF capture filter for DHCP only:**
+   Write a `tcpdump` BPF expression on `m03-arp-dhcp-dns-icmp.pcap` isolating all DHCP DORA frames without matching DNS or ARP.
+2. **TCP stream reconstruction (`follow,tcp,ascii`):**
+   Compare `tshark -r public/pcaps/m03-protocols/m03-http-tls-ssh-ntp.pcap -q -z follow,tcp,ascii,0` against stream `1`. Summarize why stream `0` reveals readable HTML while stream `1` stops revealing HTTP after the handshake.
+3. **Classic BPF port `443` `SYN` filter & TLS SNI limitation:**
+   Write a `tcpdump` BPF filter matching only `SYN` or `SYN+ACK` frames on port `443` in `m03-http-tls-ssh-ntp.pcap`. Report the count and explain structurally why classic BPF cannot filter reliably on `tls.handshake.extensions_server_name`.
 
 <details>
-<summary>Hint 1 (Tier 3 — Stream Follow, BPF Port/Flag Filters & Limits)</summary>
+<summary>Hint (Tier 3 — Stream Follow & BPF Limits)</summary>
 
-`tshark -q -z follow,tcp,ascii,0` prints the entire TCP byte stream for stream index `0`. For `tcpdump` BPF on port `443` `SYN`/`SYN+ACK` segments, combine `tcp port 443` with a `tcp[tcpflags] & tcp-syn != 0` bitmask (see the [Filter Cheat Sheet](/reference/cheatsheet/)). Classic BPF executes in a stateless kernel VM with bounded loops and no TLS/ASN.1 record parser, whereas `tshark` runs full stateful L7 dissectors.
+Use `udp port 67 or udp port 68` for DHCP, and combine `tcp port 443` with `tcp[tcpflags] & tcp-syn != 0` for handshake segments. Classic cBPF runs inside a stateless kernel VM without variable-length TLS extension parsers—see the [Filter Cheat Sheet](/reference/cheatsheet/).
 
 </details>

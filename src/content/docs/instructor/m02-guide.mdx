@@ -1,6 +1,6 @@
 ---
 title: 'Module 2 Instructor Guide: IP, TCP & UDP'
-description: Teaching notes, live demo cues, tough STEM Q&A, verified CIDR/VLSM and TCP math, grading checklist, and complete Tier 1–3 answer key for Module 2.
+description: Teaching notes, POE cues, MSS=1460 & DNS/53 verification, VLSM answer key, tough Q&A, grading rubric, and complete Tier 1–3 solutions for Module 2.
 sidebar:
   order: 3
 ---
@@ -8,24 +8,25 @@ sidebar:
 ## Teaching Notes & Pacing
 
 - **Target Captures (`public/pcaps/m02-ip-tcp-udp/`):**
-  1. `m02-tcp-handshake-teardown.pcap` (`13` frames)
-  2. `m02-udp-vs-tcp-ttl.pcap` (`13` frames)
-- **Suggested Pacing:** 75 min lecture (`2.1` IP, Gateways & Subnetting 30 min + `2.2` TCP Handshake & SEQ/ACK 25 min + `2.3` UDP & TTL 10 min + `KnowledgeCheck` 10 min), 75 min lab (Part A CIDR/VLSM 25 min, Part B Tiers 1–2 in the built-in `WiresharkViewer` / Wireshark Desktop 35 min, CLI & Tier 3 debrief 15 min).
-- **Live Demo Cues:**
-  - Open **`SubnetCalculator`** (`initialCidr="172.16.45.200/20"`, `initialTab="analyzer"`) in Lesson 2.1 to show the neighborhood/host split inside octet 3, then switch to the **VLSM Planner** tab to show largest-first alignment and **Graded Practice** for live class drills.
-  - Open **`TcpHandshakeWalkthrough`** (`initialScenario="handshake-data-teardown"`, `initialTab="fsm"`) in Lesson 2.2 and step through `SYN`, `SYN+ACK`, `PSH+ACK`, and 4-way `FIN` teardown while watching `clientNextSeq` and `serverNextSeq` update live; switch to `rst-refusal` to show an immediate closed-port refusal.
-- **Pedagogical Emphasis:** Ground CIDR in the "neighborhood vs. house number + default gateway" intuition first before introducing bitmasks and wildcard inversion. Note that the built-in `WiresharkViewer` displays **relative** TCP sequence numbers (`Seq=0, 1, 65`) just like Wireshark Desktop's default, while the CLI `<details>` blocks show how `-o tcp.relative_sequence_numbers:false` reveals raw wire ISNs (`100000`, `500000`).
+  1. `m02-tcp-handshake-teardown.pcap` (`13` frames, `1,138 B`) — `SYN`/`SYN,ACK` carry TCP option **`MSS=1460`**.
+  2. `m02-udp-vs-tcp-ttl.pcap` (`13` frames, `1,103 B`) — Frames `1–2` are unicast **`DNS` (`UDP/53`)** for `metrics.example.internal`; Frames `3–4` carry **`MSS=1460`**.
+- **Suggested Pacing:** 75 min lecture (`2.1` CIDR/LPM, NAT/PAT, IPv6 & wrong-mask drill 30 min + `2.2` OS sockets, handshake, `Seq`/`Ack`, `rwnd`/`cwnd` 25 min + `2.3` UDP, QUIC & ICMP quoting 10 min + `KnowledgeCheck` 10 min), 75 min lab (Part A VLSM 25 min, Part B Tiers 1–2 with `hideExplanationsByDefault={true}` 35 min, CLI & Tier 3 debrief 15 min).
+- **POE Debrief Cues:**
+  - Before `SubnetCalculator` in `2.1`, poll the room on `10.10.10.11/16` pinging `10.10.20.20` (ask whether an ARP request targets `.10.1` or `.20.20`).
+  - Before `TcpHandshakeWalkthrough` in `2.2`, confirm why `SYN` consumes `1` sequence step and why `CLOSED` ports return `RST+ACK` rather than silence.
+  - In Lab 2, verify students spot the `MSS=1460` option on `SYN`/`SYN,ACK`, and compare `WiresharkViewer`'s `Quoted Triggering Packet` on Capture 2 Frame `13` with `tcpdump`'s outer-header view.
+- **PCAP Hygiene Note:** Capture 2 Frames `1–2` were changed from invalid unicast routed mDNS (`UDP/5353`, `metrics.local`) to valid unicast **`DNS` (`UDP/53`, `metrics.example.internal`)** (`10.10.10.11:52000 <-> 10.10.20.53:53`), and `export_lab_captures.py` now separates ICMP-quoted UDP fields from top-level Layer 4 metadata.
 
 ---
 
 ## Anticipated Student Questions (Tough Q&A)
 
-1. **"In `m02-tcp-handshake-teardown.pcap` Frame 13, why is `tcp.seq = 0` on `RST+ACK` when the server didn't complete a handshake?"**
-   - Under **RFC 9293 §3.5.2**, when a host receives an unsolicited `SYN` for a `CLOSED` port (with `ACK=0`), the replying `RST+ACK` sets `SEQ = 0` and `ACK = SEG.SEQ + SEG.LEN + 1` (`200000 + 0 + 1 = 200001`). Note that with relative sequence numbers enabled, TShark displays `Seq=1`, whereas `-o tcp.relative_sequence_numbers:false` prints the true wire value `0`.
-2. **"Why does `tshark -Y 'ip.ttl == 1'` match Frame 13 in `m02-udp-vs-tcp-ttl.pcap` even though the router sent it with `TTL = 64`?"**
-   - Frame `13` is an ICMP Time Exceeded message embedding the first `28 B` of Frame `12` (`TTL = 1`). TShark registers both `ip.ttl = 64` (outer) and `ip.ttl = 1` (inner), so `ip.ttl == 1` evaluates true on Frame `13`.
-3. **"Why does UDP exist if QUIC or HTTP/3 builds reliability on top of it anyway?"**
-   - Moving reliability into user space over UDP avoids kernel-level Head-of-Line (HoL) blocking across independent streams and allows rapid congestion-control iteration without OS kernel upgrades.
+1. **"In `m02-tcp-handshake-teardown.pcap` Frame 13, why is raw `tcp.seq = 0` on `RST+ACK`?"**
+   - Under **RFC 9293 §3.5.2**, replying to an unsolicited `SYN` (with `ACK=0`) on a `CLOSED` port uses `SEQ = 0` and `ACK = SEG.SEQ + 1` (`200000 + 1 = 200001`). Relative numbering in Wireshark displays `Seq=1, Ack=1`; pass `-o tcp.relative_sequence_numbers:false` to verify raw wire values.
+2. **"Why does `tshark -Y 'ip.ttl == 1'` match Frame 13 in `m02-udp-vs-tcp-ttl.pcap` even though the router sent outer `TTL = 64`?"**
+   - Frame `13` is an ICMP Time Exceeded message embedding the first `28 B` of Frame `12` (`TTL = 1`). TShark registers both outer `ip.ttl = 64` and quoted inner `ip.ttl = 1`, so the filter evaluates true on Frame `13`.
+3. **"Why does QUIC run on UDP instead of modifying TCP?"**
+   - Middleboxes (NATs, firewalls) drop unknown IP protocols and stale TCP options. Encapsulating encrypted, multiplexed, stream-independent reliability inside UDP/443 avoids OS kernel upgrades and eliminates cross-stream HoL blocking.
 
 ---
 
@@ -33,122 +34,71 @@ sidebar:
 
 ### Part A: CIDR, VLSM & Wildcard Design
 
-#### Tier 1 — Cross-Octet CIDR & RFC 3021 `/31`
+#### Tier 1 — Cross-Octet `/23` & RFC 3021 `/31`
 
 1. **`10.30.1.45/23`:**
-   - **Subnet Mask:** `255.255.254.0` (`/23` = block size `2` in octet 3)
-   - **Wildcard Mask:** `0.0.1.255`
-   - **Network Address:** `10.30.0.0` (octets 3 `0..1` belong to the first `/23` block)
-   - **Broadcast Address:** `10.30.1.255`
-   - **Usable Host Range:** `10.30.0.1 – 10.30.1.254` (**`510`** usable hosts out of `512` total addresses)
+   - **Subnet Mask:** `255.255.254.0` | **Wildcard Mask:** `0.0.1.255`
+   - **Network:** `10.30.0.0` | **Broadcast:** `10.30.1.255`
+   - **Usable Range:** `10.30.0.1 – 10.30.1.254` (**`510`** usable of `512`)
 2. **`10.30.1.192/31` (RFC 3021):**
-   - **Subnet Mask:** `255.255.255.254`
-   - **Wildcard Mask:** `0.0.0.1`
-   - **Usable Interfaces:** **`2`** (`10.30.1.192` and `10.30.1.193`; no network/broadcast overhead per RFC 3021)
+   - **Subnet Mask:** `255.255.255.254` | **Wildcard Mask:** `0.0.0.1`
+   - **Usable IPs (`2`):** `10.30.1.192` and `10.30.1.193`
 
 #### Tier 2 — Contiguous VLSM Plan (`10.30.0.0/23`, RFC 3021 Enabled)
 
-| Segment         | Req Hosts | Prefix | Block Size | Allocated CIDR   | Usable Range                | Netmask           | Wildcard Mask |
-| :-------------- | :-------: | :----: | :--------: | :--------------- | :-------------------------- | :---------------- | :------------ |
-| `Workstations`  |   `120`   | `/25`  |   `128`    | `10.30.0.0/25`   | `10.30.0.1 – 10.30.0.126`   | `255.255.255.128` | `0.0.0.127`   |
-| `App-Servers`   |   `50`    | `/26`  |    `64`    | `10.30.0.128/26` | `10.30.0.129 – 10.30.0.190` | `255.255.255.192` | `0.0.0.63`    |
-| `Admin-Ops`     |   `25`    | `/27`  |    `32`    | `10.30.0.192/27` | `10.30.0.193 – 10.30.0.222` | `255.255.255.224` | `0.0.0.31`    |
-| `DMZ-Web`       |   `12`    | `/28`  |    `16`    | `10.30.0.224/28` | `10.30.0.225 – 10.30.0.238` | `255.255.255.240` | `0.0.0.15`    |
-| `Core-Uplink-A` |    `2`    | `/31`  |    `2`     | `10.30.0.240/31` | `10.30.0.240 – 10.30.0.241` | `255.255.255.254` | `0.0.0.1`     |
-| `Core-Uplink-B` |    `2`    | `/31`  |    `2`     | `10.30.0.242/31` | `10.30.0.242 – 10.30.0.243` | `255.255.255.254` | `0.0.0.1`     |
+| Segment         | Req Hosts | Prefix | Block | Allocated CIDR   | Usable Range                | Netmask           | Wildcard    |
+| :-------------- | :-------: | :----: | :---: | :--------------- | :-------------------------- | :---------------- | :---------- |
+| `Workstations`  |   `120`   | `/25`  | `128` | `10.30.0.0/25`   | `10.30.0.1 – 10.30.0.126`   | `255.255.255.128` | `0.0.0.127` |
+| `App-Servers`   |   `50`    | `/26`  | `64`  | `10.30.0.128/26` | `10.30.0.129 – 10.30.0.190` | `255.255.255.192` | `0.0.0.63`  |
+| `Admin-Ops`     |   `25`    | `/27`  | `32`  | `10.30.0.192/27` | `10.30.0.193 – 10.30.0.222` | `255.255.255.224` | `0.0.0.31`  |
+| `DMZ-Web`       |   `12`    | `/28`  | `16`  | `10.30.0.224/28` | `10.30.0.225 – 10.30.0.238` | `255.255.255.240` | `0.0.0.15`  |
+| `Core-Uplink-A` |    `2`    | `/31`  |  `2`  | `10.30.0.240/31` | `10.30.0.240 – 10.30.0.241` | `255.255.255.254` | `0.0.0.1`   |
+| `Core-Uplink-B` |    `2`    | `/31`  |  `2`  | `10.30.0.242/31` | `10.30.0.242 – 10.30.0.243` | `255.255.255.254` | `0.0.0.1`   |
 
-- **Total allocated:** `244 / 512` addresses (`47.66%` utilization), leaving **`268`** contiguous addresses (`10.30.0.244 – 10.30.1.255`) unallocated.
+- **Total allocated:** `244 / 512` addresses (`47.66%`), leaving **`268`** contiguous addresses (`10.30.0.244 – 10.30.1.255`).
 
 ---
 
 ### Part B: Packet Trace Analysis
 
-#### Tier 1 — Core Foundations (`m02-tcp-handshake-teardown.pcap`)
+#### Tier 1 — Capture 1 (`m02-tcp-handshake-teardown.pcap`)
 
-_(Note: Built-in `WiresharkViewer` shows relative `Seq`/`Ack` values; `tshark -o tcp.relative_sequence_numbers:false` in the CLI `<details>` shows raw wire values.)_
-
-1. **TCP `SEQ` / `ACK` trace (`WiresharkViewer` relative vs. `tshark` raw):**
-
-   ```bash
-   tshark -r public/pcaps/m02-ip-tcp-udp/m02-tcp-handshake-teardown.pcap \
-     -o tcp.relative_sequence_numbers:false \
-     -T fields -E header=y -E separator='|' \
-     -e frame.number -e tcp.srcport -e tcp.dstport -e tcp.flags.str -e tcp.seq -e tcp.ack -e tcp.len
-   ```
-
-   - `Frame 1` (`51000 -> 80`, `SYN`): relative `Seq=0` (raw `SEQ=100000`, `ACK=0`, `LEN=0`)
-   - `Frame 2` (`80 -> 51000`, `SYN+ACK`): relative `Seq=0, Ack=1` (raw `SEQ=500000`, `ACK=100001`, `LEN=0`)
-   - `Frame 3` (`51000 -> 80`, `ACK`): relative `Seq=1, Ack=1` (raw `SEQ=100001`, `ACK=500001`, `LEN=0`)
-   - `Frame 4` (`51000 -> 80`, `PSH+ACK`): relative `Seq=1, Ack=1` (raw `SEQ=100001`, `ACK=500001`, `LEN=64`)
-   - `Frame 5` (`80 -> 51000`, `ACK`): relative `Seq=1, Ack=65` (raw `SEQ=500001`, `ACK=100065`, `LEN=0`)
-
-2. **Handshake `SYN` and `SYN+ACK` filters:**
-   - `tcp.flags.syn == 1 && tcp.flags.ack == 0`: matches **`2`** frames (`1|51000|80` and `12|51001|8443`).
-   - `tcp.flags == 0x12`: matches **`1`** frame (`2|80|51000`).
-
-3. **Closed-port `RST+ACK` (`tcp.flags.reset == 1`):**
-   - Matches **`1`** frame: `13|8443|51001` (relative `Seq=1, Ack=1` in viewer; raw wire `SEQ=0, ACK=200001`).
+1. **Handshake, `MSS=1460`, and `Seq`/`Ack`:**
+   - `Frame 1` (`51000 -> 80`, `SYN`, `MSS=1460`): relative `Seq=0` (raw `100000`, `ACK=0`, `LEN=0`)
+   - `Frame 2` (`80 -> 51000`, `SYN+ACK`, `MSS=1460`): relative `Seq=0, Ack=1` (raw `500000`, `ACK=100001`, `LEN=0`)
+   - `Frame 3` (`51000 -> 80`, `ACK`): relative `Seq=1, Ack=1` (raw `100001`, `ACK=500001`, `LEN=0`)
+   - `Frame 4` (`51000 -> 80`, `PSH+ACK`): relative `Seq=1, Ack=1, LEN=64` (`GET /status HTTP/1.1`)
+   - `Frame 5` (`80 -> 51000`, `ACK`): relative `Seq=1, Ack=65` (raw `500001`, `ACK=100065`)
+2. **`SYN` vs. `SYN+ACK`:**
+   - `tcp.flags.syn == 1 && tcp.flags.ack == 0` → **`2`** frames (`1|51000|80` and `12|51001|8443`).
+   - `tcp.flags == 0x12` → **`1`** frame (`2|80|51000`).
+3. **Closed port `RST+ACK` (`tcp.flags.reset == 1`):**
+   - **`1`** frame: `13|8443|51001` (relative `Seq=1, Ack=1`; raw `SEQ=0, ACK=200001`).
 
 #### Tier 2 — Applied Analysis
 
-1. **4-way `FIN` sequence accounting (`tcp.flags.fin == 1`):**
+1. **4-way `FIN` accounting (`tcp.flags.fin == 1`):**
+   - `8|51000|80`: relative `Seq=65, Ack=129` (raw `100065|500129`); Frame `9` ACKs `66` (raw `100066`).
+   - `10|80|51000`: relative `Seq=129, Ack=66` (raw `500129|100066`); Frame `11` ACKs `130` (raw `500130`).
+2. **Server payload (`http` / `tcp.flags == 0x18 && tcp.len > 0`):**
+   - `4|51000|80`: `LEN=64` (`GET /status HTTP/1.1`)
+   - `6|80|51000`: `LEN=128` (`HTTP/1.1 200 OK`); Frame `7` returns `Ack=129` (`1 + 128 = 129`, raw `500129`).
+3. **UDP `DNS/53` vs. TCP & `TTL = 1` (`m02-udp-vs-tcp-ttl.pcap`):**
+   - Frames `1–2`: unicast **`DNS` (`UDP/53`, `metrics.example.internal` -> `10.10.20.20`)**, `10.10.10.11:52000 <-> 10.10.20.53:53` — completes in **`2` frames** with zero handshake/teardown.
+   - Frames `3–11`: stateful TCP `HEAD /health` (`10.10.10.12:52001 <-> 10.10.20.20:80`, `MSS=1460` on Frames `3–4`) — requires **`9` frames**.
+   - `icmp.type == 11` → **`1`** frame (`Frame 13`, `Code=0`): `10.10.10.1` (`gw_v10`) drops Frame `12` (`TTL=1`) headed to `192.0.2.50:33434`.
 
-   ```bash
-   tshark -r public/pcaps/m02-ip-tcp-udp/m02-tcp-handshake-teardown.pcap \
-     -o tcp.relative_sequence_numbers:false -Y "tcp.flags.fin == 1" \
-     -T fields -E separator='|' -e frame.number -e tcp.srcport -e tcp.dstport -e tcp.seq -e tcp.ack
-   ```
+#### Tier 3 — CLI Bitmasks & Dissector vs. BPF Differences
 
-   - Matches **`2`** frames:
-     - `8|51000|80`: relative `Seq=65, Ack=129` / raw `100065|500129` (Client `FIN+ACK`; Frame `9` ACKs `66` / raw `100066`).
-     - `10|80|51000`: relative `Seq=129, Ack=66` / raw `500129|100066` (Server `FIN+ACK`; Frame `11` ACKs `130` / raw `500130`).
-   - Because `LEN=0` on both `FIN` segments, incrementing `ACK` by `+1` proves each `FIN` consumed `1` sequence number.
-
-2. **Data payload segments (`http` in `WiresharkViewer` / `tcp.flags == 0x18 && tcp.len > 0` in `tshark`):**
-
-   ```bash
-   tshark -r public/pcaps/m02-ip-tcp-udp/m02-tcp-handshake-teardown.pcap \
-     -o tcp.relative_sequence_numbers:false -Y "tcp.flags == 0x18 && tcp.len > 0" \
-     -T fields -E separator='|' -e frame.number -e tcp.srcport -e tcp.dstport -e tcp.seq -e tcp.ack -e tcp.len
-   ```
-
-   - Matches **`2`** frames:
-     - `4|51000|80`: relative `Seq=1, Ack=1` / raw `100001|500001|64` (`GET /status HTTP/1.1`)
-     - `6|80|51000`: relative `Seq=1, Ack=65` / raw `500001|100065|128` (`HTTP/1.1 200 OK`, `128 B` payload)
-   - In `Frame 7`, client returns `Ack=129` (raw `500001 + 128 = 500129`), proving `128` payload bytes were received.
-
-3. **UDP vs. TCP state & TTL expiry (`m02-udp-vs-tcp-ttl.pcap`):**
-   - Frames `1–2`: connectionless UDP/mDNS (`10.10.10.11:52000 <-> 10.10.20.53:5353`) completes in **`2` frames** with zero setup/teardown.
-   - Frames `3–11`: stateful TCP `HEAD /health` (`10.10.10.12:52001 <-> 10.10.20.20:80`) requires **`9` frames** (`3` handshake + `2` data/ACK + `4` FIN teardown).
-   - `icmp.type == 11` matches **`1`** frame (`Frame 13`, `Code = 0`): `10.10.10.1` (`gw_v10`) drops Frame `12` (`TTL = 1`) because decrementing `TTL` yields `0` before forwarding toward `192.0.2.50:33434`.
-
-#### Tier 3 — Deep-Dive Stretch
-
-1. **Combined `tcpdump` BPF flag bitmask:**
-
-   ```bash
-   tcpdump -nr public/pcaps/m02-ip-tcp-udp/m02-tcp-handshake-teardown.pcap -q 'tcp[tcpflags] & (tcp-syn|tcp-rst) != 0'
-   ```
-
-   - Matches **`4`** frames: `Frame 1` (`SYN`), `Frame 2` (`SYN+ACK`), `Frame 12` (`SYN`), and `Frame 13` (`RST+ACK`).
-
-2. **`tshark` vs. `tcpdump` on quoted ICMP payloads (`m02-udp-vs-tcp-ttl.pcap`):**
-   - `tshark -r ... -Y "udp"` matches **`4`** frames (`1, 2, 12, 13`), because Frame `13` embeds the `28 B` quoted IPv4+UDP header of Frame `12`.
-   - `tcpdump -nr ... -q "udp port 33434"` matches **`1`** frame (`Frame 12`), because BPF checks the outer IPv4 `protocol == 17` field and does not recurse into ICMP error payloads.
-
-3. **Raw IPv4 byte-offset `ip[8] == 1`:**
-
-   ```bash
-   tcpdump -nr public/pcaps/m02-ip-tcp-udp/m02-udp-vs-tcp-ttl.pcap -q 'ip[8] == 1'
-   ```
-
-   - Matches **`1`** frame (`Frame 12`, outer `TTL = 1`). Frame `13` has outer `TTL = 64` at `ip[8]`, so BPF rejects it, whereas `tshark -Y "ip.ttl == 1"` matches both `12` and `13` due to embedded-header dissection.
+1. `tcpdump -nr public/pcaps/m02-ip-tcp-udp/m02-tcp-handshake-teardown.pcap -q 'tcp[tcpflags] & (tcp-syn|tcp-rst) != 0'` → **`4`** frames (`1`, `2`, `12`, `13`).
+2. `tshark -Y "udp"` on Capture 2 → **`4`** frames (`1, 2, 12, 13`); `tcpdump -q "udp port 33434"` → **`1`** frame (`12`).
+3. `tcpdump -q 'ip[8] == 1'` → **`1`** frame (`12`, outer `TTL=1`); `tshark -Y "ip.ttl == 1"` → **`2`** frames (`12`, `13`).
 
 ---
 
 ## Grading Checklist
 
-- [ ] **Part A — Tier 1 & Tier 2 (CIDR/VLSM):** Correct cross-octet `/23` bounds (`10.30.0.0 – 10.30.1.255`, wildcard `0.0.1.255`, `510` usable), RFC 3021 `/31` (`2` IPs), and contiguous largest-first VLSM allocations (`/25`, `/26`, `/27`, `/28`, `/31`, `/31`, `244/512` used).
-- [ ] **Part B — Tier 1:** Traces `Seq`/`Ack` across Frames `1–5` (`Seq=0/1 -> Ack=65` relative, or `100000 -> 100001 -> 100065` raw via `-o tcp.relative_sequence_numbers:false`), filters `SYN`/`SYN+ACK`, and verifies `tcp.flags.reset == 1` on Frame `13`.
-- [ ] **Part B — Tier 2:** Accounts for `+1` phantom sequence consumption on both `FIN` segments (`100065 -> 100066`, `500129 -> 500130`), confirms `128 B` payload on Frame `6`, and identifies `10.10.10.1` dropping Frame `12` (`TTL=1 -> 192.0.2.50:33434`).
-- [ ] **Part B — Tier 3:** Writes valid BPF bitmask `tcp[tcpflags] & (tcp-syn|tcp-rst) != 0` (`4` frames), `udp port 33434` (`1` vs `4` in `tshark`), and `ip[8] == 1` (`1` vs `2` in `tshark`) with accurate outer-vs-quoted ICMP explanation.
+- [ ] **Part A (CIDR/VLSM):** Correct `/23` bounds (`10.30.0.0 – 10.30.1.255`, `0.0.1.255`, `510` usable), `/31` (`2` IPs), and VLSM allocations (`244/512` used, `268` free).
+- [ ] **Part B — Tier 1:** Identifies `MSS=1460`, `Seq`/`Ack` progression (`0 -> 1 -> 65`), `2` `SYN` vs. `1` `SYN+ACK`, and `RST+ACK` on Frame `13` (port `8443`).
+- [ ] **Part B — Tier 2:** Proves `+1` `FIN` sequence consumption, `128 B` server payload on Frame `6`, `2`-frame unicast `DNS/53` vs. `9`-frame TCP, and `10.10.10.1` dropping `TTL=1` Frame `12` (`192.0.2.50:33434`).
+- [ ] **Part B — Tier 3:** Valid BPF bitmask (`4` frames), `udp port 33434` (`1` vs `4`), and `ip[8] == 1` (`1` vs `2`) with outer-vs-quoted ICMP explanation.

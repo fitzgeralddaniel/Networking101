@@ -18,9 +18,14 @@ const quizId = `kc-${Math.random().toString(36).slice(2, 9)}`;
 <section class="n101-widget n101-kc" id={quizId} aria-label={title}>
   <div class="n101-kc-head">
     <h3>{title}</h3>
-    <span class="n101-badge" data-kc-score>
-      0 / {questions.length} answered correctly
-    </span>
+    <div class="n101-kc-meta">
+      <span class="n101-badge" data-kc-score>
+        0 / {questions.length} correct on first try
+      </span>
+      <button type="button" class="n101-btn" data-kc-reset>
+        Reset
+      </button>
+    </div>
   </div>
 
   <div class="n101-kc-list">
@@ -47,15 +52,19 @@ const quizId = `kc-${Math.random().toString(36).slice(2, 9)}`;
 </section>
 
 <script>
-  document.querySelectorAll('.n101-kc').forEach((root) => {
+  document.querySelectorAll<HTMLElement>('.n101-kc').forEach((root) => {
+    if (root.dataset.initialized === 'true') return;
+    root.dataset.initialized = 'true';
+
     const scoreEl = root.querySelector('[data-kc-score]');
+    const resetBtn = root.querySelector<HTMLButtonElement>('[data-kc-reset]');
     const items = Array.from(root.querySelectorAll<HTMLFieldSetElement>('[data-kc-question]'));
-    const state = new Map<number, boolean>();
+    const firstAttempts = new Map<number, boolean>();
 
     const updateScore = () => {
-      const correctCount = Array.from(state.values()).filter(Boolean).length;
+      const correctCount = Array.from(firstAttempts.values()).filter(Boolean).length;
       if (scoreEl) {
-        scoreEl.textContent = `${correctCount} / ${items.length} answered correctly`;
+        scoreEl.textContent = `${correctCount} / ${items.length} correct on first try`;
       }
     };
 
@@ -69,7 +78,9 @@ const quizId = `kc-${Math.random().toString(36).slice(2, 9)}`;
         btn.addEventListener('click', () => {
           const chosen = Number(btn.dataset.option ?? '-1');
           const isCorrect = chosen === correctIdx;
-          state.set(idx, isCorrect);
+          if (!firstAttempts.has(idx)) {
+            firstAttempts.set(idx, isCorrect);
+          }
 
           buttons.forEach((b) => {
             const o = Number(b.dataset.option ?? '-1');
@@ -88,11 +99,37 @@ const quizId = `kc-${Math.random().toString(36).slice(2, 9)}`;
             feedback.classList.add(isCorrect ? 'is-correct' : 'is-wrong');
           }
           if (feedbackPrefix) {
-            feedbackPrefix.textContent = isCorrect ? 'Correct: ' : 'Incorrect: ';
+            const firstWasWrong = firstAttempts.get(idx) === false;
+            if (isCorrect) {
+              feedbackPrefix.textContent = firstWasWrong ? 'Correct (retry): ' : 'Correct: ';
+            } else {
+              feedbackPrefix.textContent = 'Incorrect: ';
+            }
           }
           updateScore();
         });
       });
+    });
+
+    resetBtn?.addEventListener('click', () => {
+      firstAttempts.clear();
+      items.forEach((item) => {
+        const feedback = item.querySelector<HTMLElement>('[data-kc-feedback]');
+        const feedbackPrefix = item.querySelector<HTMLElement>('[data-kc-feedback-prefix]');
+        const buttons = Array.from(item.querySelectorAll<HTMLButtonElement>('.n101-kc-opt'));
+        buttons.forEach((b) => {
+          b.setAttribute('aria-pressed', 'false');
+          b.classList.remove('is-correct', 'is-wrong');
+        });
+        if (feedback) {
+          feedback.hidden = true;
+          feedback.classList.remove('is-correct', 'is-wrong');
+        }
+        if (feedbackPrefix) {
+          feedbackPrefix.textContent = '';
+        }
+      });
+      updateScore();
     });
   });
 </script>
@@ -105,6 +142,13 @@ const quizId = `kc-${Math.random().toString(36).slice(2, 9)}`;
     justify-content: space-between;
     gap: 0.5rem;
     margin-bottom: 1rem;
+  }
+
+  .n101-kc-meta {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem;
   }
 
   .n101-kc-item {

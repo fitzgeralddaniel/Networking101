@@ -1,22 +1,22 @@
 ---
 title: 'Module 3: Common Network Protocols'
-description: Beginner-friendly guide to how devices get online and talk—ARP, DHCP, DNS, ICMP, HTTP, HTTPS/TLS, SSH, and NTP.
+description: End-to-end wire sequence from fresh boot to encrypted web/admin traffic—DHCP, ARP, DNS, ICMP, HTTP/1.1, TLS, SSHv2, and NTPv4.
 sidebar:
   order: 1
 ---
 
 import { Aside, Card, CardGrid } from '@astrojs/starlight/components';
 
-Once devices know how to frame packets (Module 1) and send them reliably across IP addresses and ports (Module 2), eight everyday protocols do the real work of getting a laptop online and loading apps securely. In Module 3, you will learn **what each protocol is for**, **how to recognize it in Wireshark**, and **how to pinpoint which layer broke when something stops working**.
+Modules 1 and 2 established how frames cross a link and how IP, TCP, and UDP move bytes between sockets. In production, a newly booted workstation cannot open a single web page until a tight chain of control and application protocols succeeds in sequence: **DHCP** leases an IP, mask, gateway, and DNS server; **ARP** resolves the default gateway's MAC; **DNS** maps hostnames to IPs; **ICMP** reports errors when paths fail; and **HTTP/TLS**, **SSH**, and **NTP** carry application data, admin access, and synchronized time.
 
 ## Learning Objectives
 
 By the end of Module 3, you will be able to:
 
-1. Trace the **startup sequence** when a device joins a network: finding the router's hardware address (**ARP**), leasing an IP configuration (**DHCP**), looking up website names (**DNS**), and testing reachability (**ICMP**).
-2. Read **DNS** results in plain English—distinguishing a successful lookup (`NOERROR`) from a missing domain (`NXDOMAIN`) and matching each response to its query.
-3. Contrast **cleartext HTTP** (anyone on the path can read the URL and data) with **encrypted HTTPS/TLS** (visible domain name during setup, encrypted data afterward).
-4. Recognize **SSH** remote terminal sessions (plaintext version banner followed by encrypted traffic) and **NTP** clock synchronization (keeping system logs and security certificates in sync).
+1. Trace the chronological startup sequence of a fresh host: **DHCP DORA** (including relay behavior) → **ARP** for the default gateway → **DNS** resolution → **ICMP** reachability and error reporting.
+2. Diagnose common control-plane failure modes (`169.254.x.x` APIPA fallback, `NXDOMAIN` vs. `SERVFAIL`, blocked ICMP) and recognize the L2/L3 attack surfaces each protocol exposes (rogue DHCP, ARP spoofing, DNS cache poisoning).
+3. Contrast **cleartext HTTP/1.1** framing against **TLS 1.2/1.3** handshake metadata (`SNI`, cipher suites) and encrypted `Application Data`, separating what stays visible from what is hidden.
+4. Interpret **SSHv2** cleartext banner exchanges and **NTPv4** mode/stratum/`refid` fields, connecting clock drift to TLS validation failures and incident-response timelines.
 
 ---
 
@@ -185,28 +185,27 @@ By the end of Module 3, you will be able to:
 ## Lessons & Lab in This Module
 
 <CardGrid>
-  <Card title="3.1 ARP, DHCP, DNS & ICMP" icon="random">
-    How a new device gets an IP address, finds its router's MAC, translates names to IPs, and
-    diagnoses unreachable hosts. [Read Lesson 3.1
+  <Card title="3.1 DHCP, ARP, DNS & ICMP" icon="random">
+    One continuous startup trace from boot to first routed packet, relay mechanics, DNS lookup
+    paths, ICMP quoting, and L2/L3 security exposure. [Read Lesson 3.1
     →](/modules/03-common-network-protocols/arp-dhcp-dns-icmp/)
   </Card>
-  <Card title="3.2 HTTP, TLS, SSH & NTP" icon="setting">
-    Plaintext web traffic vs. encrypted HTTPS, SSH remote login banners, and NTP clock syncing.
-    [Read Lesson 3.2 →](/modules/03-common-network-protocols/http-tls-ssh-ntp/)
+  <Card title="3.2 HTTP/1.1, TLS, SSHv2 & NTPv4" icon="setting">
+    Cleartext HTTP framing, TLS 1.2 vs. 1.3 visibility boundaries, SSH banner/KEX phases, and NTP
+    clock sync. [Read Lesson 3.2 →](/modules/03-common-network-protocols/http-tls-ssh-ntp/)
   </Card>
   <Card title="Module 3 Packet Lab" icon="laptop">
-    Inspect `m03-arp-dhcp-dns-icmp.pcap` and `m03-http-tls-ssh-ntp.pcap` right in the built-in
-    Wireshark viewer (with optional CLI equivalents). [Open Module 3 Lab
-    →](/modules/03-common-network-protocols/lab/)
+    Diagnostic investigation of `m03-arp-dhcp-dns-icmp.pcap` (DHCP → ARP → DNS → ICMP) and
+    `m03-http-tls-ssh-ntp.pcap`. [Open Module 3 Lab →](/modules/03-common-network-protocols/lab/)
   </Card>
   <Card title="Instructor Guide (M03)" icon="open-book">
-    Teaching notes, tough Q&A, and complete Tier 1–3 solutions. [Open M03 Guide
+    POE cues, chronological answer key, verified CLI outputs, and grading rubric. [Open M03 Guide
     →](/instructor/m03-guide/)
   </Card>
 </CardGrid>
 
-<Aside type="tip" title="Need the Standards?">
-  Each lesson keeps explanations practical and plain-English first, with an optional collapsible
-  **Standards & RFC Reference** box at the bottom if you want the exact RFC numbers and header
-  codes.
+<Aside type="note" title="Standards & RFCs">
+  Exact RFC citations, DHCP option codes, DNS `QTYPE`/`RCODE` tables, TLS cipher codes, and NTP
+  offset formulas live inside collapsible **Standards & RFC Reference** drawers at the bottom of
+  each lesson.
 </Aside>

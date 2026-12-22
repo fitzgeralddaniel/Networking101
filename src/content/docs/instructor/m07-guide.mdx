@@ -1,87 +1,85 @@
 ---
 title: 'Module 7 Instructor Guide: Capstone Triage & Remediation'
-description: Teaching notes, anticipated student questions, verified tshark/tcpdump triage outputs, minimal least-privilege nftables/IOS containment rules, and full Tier 1–3 solutions.
+description: Teaching notes, POE debrief cues, CompTIA 7-step grading notes, verified interleaved tshark/tcpdump outputs, least-privilege nftables/IOS containment rules, and full Tier 1–3 solutions.
 sidebar:
   order: 8
 ---
 
 import { Aside, Tabs, TabItem } from '@astrojs/starlight/components';
 
-## Teaching Notes & Pacing
+## Teaching Notes, Pacing & POE Debrief Cues
 
 - **Target Captures (`public/pcaps/m07-remediation/`):**
-  1. `m07-incident-triage-mixed.pcap` (`109` frames)
+  1. `m07-incident-triage-mixed.pcap` (`109` frames — chronologically interleaved baseline + Threats (a), (b), (c))
   2. `m07-post-remediation-verify.pcap` (`39` frames)
-- **Suggested Pacing:** 60 min lecture (`7.1` BPF vs. Display Filters + `7.2` Triage/Containment + `FilterSandbox` + `KnowledgeCheck`), 90 min capstone lab + 20 min debrief.
-- **Grading Emphasis:** Penalize overly broad "nuke-everything" rules (e.g., blocking all TCP/22 or all UDP/53). Require students to prove **service continuity** for `ws1`/`ws2` DNS, HTTP, TLS, NTP, and `admin` (`10.10.99.10`) SSH (`10.10.20.20:22`).
+- **Vantage Point Note:** Both PCAPs represent an **aggregated untagged router/core SPAN capture** (no `802.1Q` headers), allowing untagged `tcpdump` BPF filters (`host ...`, `tcp[tcpflags] == 0x29`) to match directly while displaying MACs across VLANs `10`, `20`, and `99`. Remind students that live multi-VLAN trunks require `vlan and ...` in BPF (Module 5).
+- **Suggested Pacing:** 60 min lecture (`7.1` BPF vs. Display Filters + `7.2` CompTIA 7-step / Containment + `FilterSandbox` + `KnowledgeCheck`), 90 min capstone lab + 20 min debrief.
+- **POE Debrief Cues:**
+  - _`7.1` `FilterSandbox` (`triage`):_ Ask students to compare `!(ip.addr == 10.10.20.20)` vs. `ip.addr != 10.10.20.20` (the `4` ARP frames lack IPv4 headers, so `!=` drops them!).
+  - _Lab 7 Macro Triage:_ Require learners to open **Statistics** (`io,phs` and `conv,ip`) _first_—because Threats (a)–(c) are interleaved across `0.0–12.9 s`, scrolling linearly from Frame `1` encourages tunnel vision.
+- **Grading Emphasis (CompTIA 7-Step Flow):** Penalize overly broad "nuke-everything" rules (blocking all `TCP/22` or `UDP/53`). Require both negative IoC proofs (`0`) and positive continuity checks (`dns`, `http`, `tls`, `ntp`, `ssh`), plus Step 7 documentation.
 
 ## Anticipated Student Questions (Tough Q&A)
 
 1. **"Why does `tshark -Y 'ip.src == 10.10.10.66'` return `10` frames while `tcpdump 'host 10.10.10.66'` returns `17` frames?"**
-   - `ip.src == 10.10.10.66` matches only packets _from_ `10.10.10.66` (`7` SYNs + `3` RSTs = `10` frames in Frames 48–64). `tcpdump 'host 10.10.10.66'` matches **both** directions (`10` outbound + `7` inbound `SYN, ACK`/`RST, ACK` replies = `17` frames).
-2. **"Why shouldn't we block `10.10.10.0/24` to `10.10.20.53` on UDP/53 to stop the DNS exfiltration?"**
-   - That would break legitimate DNS resolution (`portal.example.com`, `app.example.com`) for `ws1` and `ws2`. Instead, **quarantine the compromised endpoint (`10.10.10.13` / `ws3`)** at the switch/ACL and **sinkhole `exfil.example.net`** on the DNS resolver.
-3. **"Why must bidirectional IoC `drop` rules appear _before_ `ct state established,related accept` in `nftables`, and why does DAI need `trust` on uplinks?"**
-   - If `ct state established,related accept` is evaluated first, an already-established C2 TCP socket continues forwarding packets even after you add a `drop` rule below it. Placing bidirectional `ip saddr`/`ip daddr` drops at the top of the chain (followed by `conntrack -D`) severs live flows immediately. Similarly, enabling `ip arp inspection vlan 10` without marking the router/DHCP trunk as `ip dhcp snooping trust` / `ip arp inspection trust` (and adding a static `arp access-list` for non-DHCP hosts) causes the switch to drop legitimate gateway ARP replies!
+   - `ip.src == 10.10.10.66` matches only packets _from_ `10.10.10.66` (`7` SYNs + `3` RSTs = `10` frames in Frames `48–64`). `tcpdump 'host 10.10.10.66'` matches **both** directions (`10` outbound + `7` inbound `SYN, ACK`/`RST, ACK` replies = `17` frames).
+2. **"Why shouldn't we block `10.10.10.0/24 → 10.10.20.53` on UDP/53 to stop DNS exfiltration?"**
+   - That breaks legitimate DNS (`portal.example.com`, `app.example.com`) for `ws1` and `ws2`. Instead, **quarantine `ws3` (`10.10.10.13`)** at the switch/ACL and **sinkhole `exfil.example.net`** on the DNS resolver.
+3. **"Why must bidirectional IoC `drop` rules appear _above_ `ct state established,related accept`, and why does DAI need `trust` on uplinks?"**
+   - Existing C2 sockets match `established,related` immediately if allowed first; top-of-chain bidirectional drops + `conntrack -D` sever live sessions at once. Enabling `ip arp inspection vlan 10` without trusting the router/DHCP trunk (and adding a static `arp access-list` for gateway `10.10.10.1`) drops legitimate gateway ARP replies and takes VLAN `10` offline.
 
 ---
 
 ## Tier 1 — Core Foundations (Answer Key)
 
-_Note on Browser Viewer vs. Wireshark Desktop / CLI:_ Lab 7 leads with the embedded `WiresharkViewer` (and Wireshark Desktop _Statistics → Protocol Hierarchy_ / _Conversations_), while optional CLI `<details>` blocks verify `tshark` and `tcpdump` counts. In the browser viewer, `dns.qry.type == 16` shows `10` frames (`5` TXT queries + `5` TXT responses), and `http.request.method == "GET"` shows `4` frames (`1` baseline `/status` + `3` `/checkin` beacons).
-
 1. **Macro statistics (`m07-incident-triage-mixed.pcap`, `109` frames):**
-   - `tshark -r ... -q -z io,phs` shows `eth (109) -> arp (4), ip (105) -> udp (16: dns 14, ntp 2), tcp (89: http 8, tls 3, ssh 2)`.
-   - `tshark -r ... -q -z conv,ip` lists `10` conversations:
+   - `tshark -r ... -q -z io,phs`: `eth (109) → arp (4), ip (105) → udp (16: dns 14, ntp 2), tcp (89: http 8, tls 3, ssh 2)`.
+   - `tshark -r ... -q -z conv,ip` (`10` conversations):
      - **Malicious / Suspicious:**
-       - `10.10.10.13 <-> 198.51.100.77` (`18` frames, `10.0270 s` duration — C2 beacons)
-       - `10.10.10.66 <-> 10.10.20.20` (`17` frames, `0.0580 s` — internal SYN scan)
-       - `203.0.113.45 <-> 10.10.20.20` (`17` frames, `0.0790 s` — external Xmas + SYN scan)
-       - `10.10.10.13 <-> 10.10.20.53` (`10` frames, `0.0550 s` — DNS TXT exfiltration)
-       - `10.10.10.11 <-> 192.0.2.50` (`2` frames, `0 -> 108 B` — hijacked outbound SYNs)
+       - `10.10.10.13 <-> 198.51.100.77` (`18` frames, start `2.000 s`, duration `10.0270 s` — HTTP C2 beacons)
+       - `203.0.113.45 <-> 10.10.20.20` (`17` frames, start `3.100 s`, duration `6.1360 s` — external Xmas + SYN scan)
+       - `10.10.10.66 <-> 10.10.20.20` (`17` frames, start `5.400 s`, duration `0.0580 s` — internal SYN scan)
+       - `10.10.10.13 <-> 10.10.20.53` (`10` frames, start `1.200 s`, duration `10.1030 s` — DNS TXT exfiltration)
+       - `10.10.10.11 <-> 192.0.2.50` (`2` frames, start `12.850 s`, duration `0.0500 s` — hijacked outbound SYNs)
      - **Healthy Baseline:** `10.10.10.12 <-> 10.10.20.20` (`13` TLS), `10.10.10.11 <-> 10.10.20.20` (`11` HTTP), `10.10.99.10 <-> 10.10.20.20` (`11` Admin SSH), `10.10.10.11 <-> 10.10.20.53` (`4` DNS+NTP), `10.10.10.12 <-> 10.10.20.53` (`2` DNS).
 
 2. **Verified `WiresharkViewer` / `tshark` / `tcpdump` counts (`m07-incident-triage-mixed.pcap`):**
-   - `arp.duplicate-address-detected` in browser viewer -> **`1`** (Frame 45; `tshark` `arp.duplicate-address-detected || arp.duplicate-address-frame` -> **`2`**: `44|02:00:66:00:00:66|10.10.10.1`, `45|02:00:66:00:00:66|10.10.10.1`)
-   - `tcp.flags == 0x029` -> **`4`** (`tcp[tcpflags] == 0x29` -> **`4`**)
-   - `dns.qry.type == 16` / `dns.qry.name contains "exfil.example.net"` -> **`10`** (`5` TXT queries + `5` responses)
-   - `ip.dst == 198.51.100.77` -> **`12`** (`http.request.method == "GET"` -> **`4`** total: Frame `8` normal `/status` plus Frames `95`, `101`, `107` `/checkin` C2 callbacks)
-   - `tcpdump` bidirectional host counts: `host 10.10.10.66` -> **`17`**, `host 203.0.113.45` -> **`17`**, `host 198.51.100.77` -> **`18`**.
+   - `arp.duplicate-address-detected || arp.duplicate-address-frame` → **`2`** (`106|02:00:66:00:00:66|10.10.10.1`, `107|02:00:66:00:00:66|10.10.10.1`)
+   - `tcp.flags == 0x029` → **`4`** (`26|21`, `28|25`, `30|80`, `31|8080`; `tcp[tcpflags] == 0x29` → **`4`**)
+   - `dns.qry.type == 16` / `dns.qry.name contains "exfil.example.net"` → **`10`** (`5` TXT queries + `5` responses)
+   - `ip.dst == 198.51.100.77` → **`12`** (`http.request.method == "GET"` → **`4`**: Frame `8` normal `/status`, plus Frames `23`, `72`, `103` `/checkin` C2 callbacks)
+   - `tcpdump` bidirectional host counts: `host 10.10.10.66` → **`17`**, `host 203.0.113.45` → **`17`**, `host 198.51.100.77` → **`18`**.
 
 3. **Post-remediation negative checks (`m07-post-remediation-verify.pcap`, `39` frames):**
-   - `ip.addr == 10.10.10.66 || ip.addr == 203.0.113.45 || ip.addr == 198.51.100.77` -> **`0`**
-   - `eth.addr == 02:00:66:00:00:66` -> **`0`**
+   - `ip.addr == 10.10.10.66 || ip.addr == 203.0.113.45 || ip.addr == 198.51.100.77` → **`0`**
+   - `eth.addr == 02:00:66:00:00:66` → **`0`**
+   - `dns.qry.name contains "exfil"` → **`0`**
 
 ---
 
 ## Tier 2 — Applied Analysis (Answer Key)
 
-1. **Healthy Baseline Inventory (Frames 1–43):**
-   - **Frames 1–2:** Legitimate ARP (`10.10.10.1 -> 02:00:10:00:00:01`).
-   - **Frames 3–4:** `ws1` (`10.10.10.11`) DNS `A` lookup for `portal.example.com -> 10.10.20.20`.
-   - **Frames 5–15:** `ws1` (`10.10.10.11:51100`) -> `srv_web` (`10.10.20.20:80`) HTTP `GET /status` (`200 OK`).
-   - **Frames 16–17:** `ws2` (`10.10.10.12`) DNS `A` lookup for `app.example.com -> 10.10.20.20`.
-   - **Frames 18–30:** `ws2` (`10.10.10.12:51243`) -> `srv_web` (`10.10.20.20:443`) TLSv1.2 (`SNI=app.example.com`).
-   - **Frames 31–32:** `ws1` (`10.10.10.11:53123`) ↔ `srv_dns` (`10.10.20.53:123`) NTPv4.
-   - **Frames 33–43:** `admin` (`10.10.99.10:55022`) ↔ `srv_web` (`10.10.20.20:22`) SSH-2.0 (`OpenSSH_9.6p1`).
+1. **Healthy Baseline Inventory (Interleaved Across Frames `1–97`):**
+   - **Frames `1–2`** (`0.000–0.001 s`): Legitimate ARP (`10.10.10.1 → 02:00:10:00:00:01`).
+   - **Frames `3–4`** (`0.100–0.103 s`): `ws1` (`10.10.10.11`) DNS `A` lookup for `portal.example.com → 10.10.20.20`.
+   - **Frames `5–15`** (`0.105–0.122 s`): `ws1` (`10.10.10.11:51100`) → `srv_web` (`10.10.20.20:80`) HTTP `GET /status` (`200 OK`, GET Frame `8`).
+   - **Frames `33–34`** (`4.200–4.203 s`): `ws2` (`10.10.10.12`) DNS `A` lookup for `app.example.com → 10.10.20.20`.
+   - **Frames `35–47`** (`4.205–4.227 s`): `ws2` (`10.10.10.12:51243`) → `srv_web` (`10.10.20.20:443`) TLSv1.2 (`SNI=app.example.com`).
+   - **Frames `75–76`** (`8.300–8.303 s`): `ws1` (`10.10.10.11:53123`) ↔ `srv_dns` (`10.10.20.53:123`) NTPv4.
+   - **Frames `87–97`** (`10.400–10.417 s`): `admin` (`10.10.99.10:55022`) ↔ `srv_web` (`10.10.20.20:22`) SSH-2.0 (`OpenSSH_9.6p1`).
 
 2. **Threat (a) — Rogue Host `10.10.10.66` (`02:00:66:00:00:66`):**
-   - **ARP Spoofing:** Frames **44–45** send unicast + gratuitous ARP replies claiming `10.10.10.1 is at 02:00:66:00:00:66`.
-   - **Data-Plane Hijack (`tshark -r public/pcaps/m07-remediation/m07-incident-triage-mixed.pcap -Y "eth.dst == 02:00:66:00:00:66 && ip.src == 10.10.10.11" -T fields -E separator='|' -e frame.number -e ip.dst -e tcp.dstport`):**
-     ```text
-     46|192.0.2.50|443
-     47|192.0.2.50|80
-     ```
-     Victim `ws1` sends both outbound TCP SYNs to the attacker's MAC.
-   - **Internal SYN Scan (Frames 48–64):** `10.10.10.66 -> 10.10.20.20` across `[21, 22, 23, 80, 443, 3306, 8080]`. Open ports **`22, 80, 443`** reply `SYN, ACK` (Frames 51, 56, 59); closed ports reply `RST, ACK`.
+   - **Internal SYN Scan (Frames `48–64`, `5.400–5.458 s`):** `10.10.10.66 → 10.10.20.20` across `[21, 22, 23, 80, 443, 3306, 8080]`. Open ports **`22, 80, 443`** reply `SYN, ACK` (Frames `51, 56, 59`); closed ports reply `RST, ACK`.
+   - **ARP Spoofing (Frames `106–107`, `12.600–12.700 s`):** Unicast + broadcast Gratuitous ARP replies claiming `10.10.10.1 is at 02:00:66:00:00:66`.
+   - **Data-Plane Hijack (Frames `108–109`, `12.850–12.900 s`):** `108|192.0.2.50|443` and `109|192.0.2.50|80` sent by `ws1` (`10.10.10.11`) to `eth.dst == 02:00:66:00:00:66`.
 
 3. **Threat (b) — External Scanner `203.0.113.45`:**
-   - **Xmas Scan (`tcp.flags == 0x029`, Frames 65–71):** Probes ports `21, 25, 80, 8080`. Closed ports (`21, 25, 8080`) reply `RST, ACK`; open port **`80`** (Frame 69) drops silently per `RFC 9293`.
-   - **SYN Scan (Frames 72–81):** Probes ports `22, 23, 443, 3389`. Open ports **`22, 443`** reply `SYN, ACK` (Frames 73, 78); closed ports (`23, 3389`) reply `RST, ACK`.
+   - **Xmas Scan (`tcp.flags == 0x029`, Frames `26–32`, `3.100–3.133 s`):** Probes `21, 25, 80, 8080`. Closed ports (`21, 25, 8080`) reply `RST, ACK`; open port **`80`** (Frame `30`) drops silently per `RFC 9293`.
+   - **SYN Scan (Frames `77–86`, `9.200–9.236 s`):** Probes `22, 23, 443, 3389`. Open ports **`22, 443`** reply `SYN, ACK` (Frames `78, 83`); closed ports (`23, 3389`) reply `RST, ACK`.
 
 4. **Threat (c) — Compromised Host `ws3` (`10.10.10.13`, `02:00:10:00:00:13`):**
-   - **DNS Exfiltration (Frames 82–91):** `5` high-entropy `TXT` queries/responses (`*.s1..s5.exfil.example.net`) to `10.10.20.53`.
-   - **HTTP C2 Beaconing (Frames 92–109):** `10.10.10.13 -> 198.51.100.77:8080` (`GET /checkin?host=ws3`) at Frames `95` (`3.225s`), `101` (`8.225s`), and `107` (`13.225s`) — exact **`5.000 s`** periodicity.
+   - **DNS Exfiltration (`*.s1..s5.exfil.example.net`, `TXT`):** Interleaved at Frames **`16–19`** (`s1–s2`), **`65–68`** (`s3–s4`), and **`98–99`** (`s5`) — `10` total frames (`5` queries + `5` responses) to `10.10.20.53`.
+   - **HTTP C2 Beaconing (`198.51.100.77:8080`, `GET /checkin?host=ws3`):** Interleaved at Frames **`20–25`** (GET `23` at `2.013 s`), **`69–74`** (GET `72` at `7.013 s`), and **`100–105`** (GET `103` at `12.013 s`) — exact **`5.000 s`** cadence.
 
 ---
 
@@ -157,7 +155,7 @@ _Note on Browser Viewer vs. Wireshark Desktop / CLI:_ Lab 7 leads with the embed
      80 deny   ip any any log
     ```
 
-    *Stateless caveat:* IOS extended ACLs are stateless—`WAN_IN` above allows inbound HTTP/HTTPS to `10.10.20.20`, while outbound-initiated return traffic requires an explicit `established` rule or stateful Zone-Based Firewall inspection.
+    *Stateless caveat:* Standard IOS extended ACLs are stateless—outbound-initiated return traffic requires an explicit `established` rule or stateful Zone-Based Firewall inspection.
 
   </TabItem>
 </Tabs>
@@ -165,27 +163,26 @@ _Note on Browser Viewer vs. Wireshark Desktop / CLI:_ Lab 7 leads with the embed
 ### 2. Full Post-Remediation Audit (`m07-post-remediation-verify.pcap`, `39` frames)
 
 - **Negative IoC Verification (all `0`):**
-  - `ip.addr == 10.10.10.66 || ip.addr == 203.0.113.45 || ip.addr == 198.51.100.77` -> **`0`**
-  - `eth.addr == 02:00:66:00:00:66` -> **`0`**
-  - `dns.qry.name contains "exfil"` -> **`0`**
+  - `ip.addr == 10.10.10.66 || ip.addr == 203.0.113.45 || ip.addr == 198.51.100.77` → **`0`**
+  - `eth.addr == 02:00:66:00:00:66` → **`0`**
+  - `dns.qry.name contains "exfil"` → **`0`**
 - **Positive Restoration Verification:**
-  - `arp` -> **`1`** (`1|2|02:00:10:00:00:01|10.10.10.1` — clean Gratuitous ARP restoring `rtr_v10`)
-  - `dns` -> **`4`** (`portal.example.com` and `app.example.com`)
-  - `http` -> **`2`** (`ws1` `GET /health -> 200 OK`)
-  - `tls` -> **`3`** (`ws2` TLSv1.2 `app.example.com`)
-  - `ntp` -> **`2`** (`ws1` NTPv4 sync)
-  - `ssh` -> **`2`** (`admin` `10.10.99.10:55922 -> 10.10.20.20:22` clean 8-frame session)
+  - `arp` → **`1`** (`1|2|02:00:10:00:00:01|10.10.10.1` — clean Gratuitous ARP restoring `rtr_v10`)
+  - `dns` → **`4`** (`portal.example.com`, `app.example.com`)
+  - `http` → **`2`** (`ws1` `GET /health → 200 OK`)
+  - `tls` → **`3`** (`ws2` TLSv1.2 `app.example.com`)
+  - `ntp` → **`2`** (`ws1` NTPv4 sync)
+  - `ssh` → **`2`** (`admin` `10.10.99.10:55922 → 10.10.20.20:22` clean 8-frame session)
+
+### 3. Step 7 Fault-Check Debrief
+
+- **Missing DAI `trust` on uplink:** Legitimate gateway ARP replies (`02:00:10:00:00:01`) and DHCP offers are discarded on VLAN `10`, halting off-subnet connectivity.
+- **`drop` below `established,related` (no `conntrack -D`):** Already-open `10.10.10.13 ↔ 198.51.100.77` TCP sessions continue passing packets until closed or timed out.
 
 ---
 
 ## Grading Checklist
 
-- **Tier 1 (Foundations — 50%):**
-  - Complete protocol and conversation triage classifying all `10` conversations in `m07-incident-triage-mixed.pcap` (`109` frames) via Wireshark / browser viewer (or `tshark -z io,phs` and `conv,ip`).
-  - Exact display-filter (`1`–`2` ARP dup, `4` Xmas, `10` DNS exfil, `12` C2 dst / `3` `/checkin` GETs) and optional `tcpdump` BPF (`4` Xmas, `17` `host 10.10.10.66`, `17` `host 203.0.113.45`, `18` `host 198.51.100.77`) counts, plus `0` negative IoC counts on `m07-post-remediation-verify.pcap`.
-- **Tier 2 (Applied Analysis — 35%):**
-  - Full inventory of healthy baseline Flows (Frames 1–43: ARP, DNS, HTTP, TLS, NTP, Admin SSH).
-  - Accurate multi-frame profiling of all 3 concurrent threats: (a) `10.10.10.66` / `02:00:66:00:00:66` ARP spoof + Frames 46–47 hijack + internal SYN scan, (b) `203.0.113.45` Xmas + SYN scan, and (c) `10.10.10.13` DNS `TXT` exfil (`*.exfil.example.net`) + exact `5.000 s` `GET /checkin` C2 beacon (`198.51.100.77:8080`).
-- **Tier 3 (Deep-Dive Stretch — 15%):**
-  - Surgical, least-privilege containment (`nftables` single-quoted with bidirectional IoC drops _above_ `ct state established,related accept`, or Cisco IOS `WAN_IN` + `VLAN10_CONTAIN_IN` + DAI with trusted uplinks) preserving `ws1`/`ws2` DNS/NTP/HTTP/HTTPS and `admin` SSH.
-  - Complete post-remediation audit proving `0` residual IoCs alongside Frame 1 clean Gratuitous ARP and healthy `dns` (`4`), `http` (`2`), `tls` (`3`), `ntp` (`2`), and `ssh` (`2`).
+- **Tier 1 (Foundations — 50%):** Macro `io,phs` + `conv,ip` triage classifying all `10` conversations; exact display (`2` ARP dup, `4` Xmas, `10` DNS exfil, `12` C2 dst / `3` `/checkin` GETs) and BPF (`4`, `17`, `17`, `18`) counts; self-authored negative IoC filter returning `0`.
+- **Tier 2 (Applied Analysis — 35%):** Complete interleaved healthy baseline inventory + profiling of Threats (a) `10.10.10.66`/`02:00:66:00:00:66` (Frames `48–64`, `106–109`), (b) `203.0.113.45` (Frames `26–32`, `77–86`), and (c) `10.10.10.13` (Frames `16–19`, `65–68`, `98–99` exfil + `20–25`, `69–74`, `100–105` beacons at `5.000 s`).
+- **Tier 3 (Deep-Dive Stretch — 15%):** Surgical `nftables`/IOS containment preserving `ws1`/`ws2` and `admin` SSH, complete negative + positive verification audit (`39` frames), and Step 7 executive summary + containment fault predictions.

@@ -1,52 +1,52 @@
 ---
 title: 'Module 7: Detecting & Remediating Bad Traffic'
-description: Capstone module connecting Wireshark display filters vs. tcpdump capture filters, structured incident triage, surgical firewall/switch containment, and post-fix verification.
+description: Capstone module uniting capture vs. display filters, CompTIA 7-step operational triage, surgical least-privilege containment, and post-remediation packet verification.
 sidebar:
   order: 1
 ---
 
 import { Aside, Card, CardGrid } from '@astrojs/starlight/components';
 
-Spotting a bad packet is only half the job. In real networks, you must separate legitimate coworkers from attackers inside a noisy mixed capture, block _only_ the threats without breaking normal business tools, and then prove with a second capture that the problem is truly gone.
+Spotting a single isolated attack inside a dedicated lab PCAP is only preparation. Real incidents arrive as **interleaved packet captures** mixing legitimate DNS, web, NTP, and admin SSH traffic with concurrent threats—and shutting down the wrong port causes a self-inflicted outage.
 
-In this capstone module, you bring together everything from Modules 1–6 to investigate a **realistic mixed-traffic incident capture (`109` frames)** containing healthy office traffic alongside three simultaneous compromises, design **surgical least-privilege containment rules**, and audit a **post-remediation verification capture (`39` frames)**.
+Module 7 ties Modules 1–6 together using **CompTIA's 7-step troubleshooting sequence** mapped onto packet operations: isolate indicators with the right filter engine (`cBPF` vs. display filters), separate attackers from healthy flows in an **interleaved `109`-frame capstone capture**, enforce surgical least-privilege containment, and verify both negative (`0` residual IoCs) and positive (service continuity) outcomes in a **`39`-frame follow-up capture**.
 
 ## Module Learning Objectives
 
 By the end of this module, you will be able to:
 
-1. **Choose the right filter tool for the job** by explaining why `tcpdump` capture filters (BPF) filter raw bytes before saving to disk while Wireshark/`tshark` display filters slice saved traffic using full protocol decoders.
-2. **Follow a repeatable 4-phase triage workflow** (Protocol Hierarchy -> Conversations -> Anomaly Filters -> Baseline Map) so you never miss hidden threats in a busy capture.
-3. **Design surgical, least-privilege containment** using Linux (`nftables`) or switch/router controls (Cisco IOS ACLs + Dynamic ARP Inspection) that stop every threat _without_ breaking authorized Admin SSH, HTTP/HTTPS, DNS, or NTP.
-4. **Verify remediation with evidence** by confirming zero residual threat indicators and healthy restored traffic in a follow-up capture.
+1. **Select the right filtering engine and syntax**—explaining why `tcpdump` capture filters (`cBPF`) drop non-matching packets before disk using fixed byte offsets (`vlan and ...` on 802.1Q trunks), while Wireshark/`tshark -Y` display filters evaluate full L2–L7 dissectors and `all_ne` `!=` semantics non-destructively.
+2. **Execute structured incident triage** mapping CompTIA's 7-step flow (`Identify → Theorize → Test → Plan → Implement → Verify → Document`) onto `Spot → Scope → Contain → Verify` and layer-isolation heuristics.
+3. **Author surgical least-privilege containment** in Linux (`nftables`, `conntrack -D`, `iproute2`) and Cisco IOS-style CLI (`DAI`, trusted uplinks, static ARP ACLs, ingress ACLs) without breaking authorized DNS, NTP, HTTP/HTTPS, or Admin SSH.
+4. **Prove remediation with packet evidence** by auditing a post-fix capture for both zero residual threat indicators and clean restored service flows, then documenting root cause and lessons learned.
 
 ## Module Map
 
 <CardGrid>
   <Card title="7.1 BPF vs. Display Filters" icon="magnifier">
-    Why capture filters and display filters work differently, a side-by-side cheat sheet, plus an
-    interactive `FilterSandbox` and knowledge check. [Read Lecture 7.1
+    Kernel cBPF vs. userspace `libwireshark`, 802.1Q trunk offsets, Wireshark 4.x `!=` traps,
+    side-by-side translation table, and interactive `FilterSandbox`. [Read Lecture 7.1
     →](/modules/07-detecting-and-remediating-bad-traffic/bpf-and-display-filters/)
   </Card>
   <Card title="7.2 Triage, Containment & Verification" icon="approve-check">
-    The 4-step Spot-Scope-Contain-Verify loop, surgical `nftables` & IOS containment rules, and
-    post-fix audit checks. [Read Lecture 7.2
+    CompTIA 7-step flow + Spot-Scope-Contain-Verify loop, layer-isolation heuristics, surgical
+    `nftables`/IOS containment, and post-fix verification. [Read Lecture 7.2
     →](/modules/07-detecting-and-remediating-bad-traffic/triage-containment-remediation/)
   </Card>
   <Card title="Module 7 Capstone Lab (3 Tiers)" icon="document">
-    Investigate `m07-incident-triage-mixed.pcap` and audit `m07-post-remediation-verify.pcap`
-    directly in the built-in Wireshark viewers. [Open Lab 7
+    Triage the interleaved `109`-frame incident capture and audit the `39`-frame verification
+    capture without pre-populated IoC spoilers. [Open Lab 7
     →](/modules/07-detecting-and-remediating-bad-traffic/lab/)
   </Card>
   <Card title="Instructor Guide" icon="open-book">
-    Teaching notes, tough Q&A, verified triage tables, and complete Tier 1–3 containment solutions.
-    [Open M07 Guide →](/instructor/m07-guide/)
+    POE debrief cues, exact interleaved conversation and frame tables, surgical containment scripts,
+    and Tier 1–3 grading checklist. [Open M07 Guide →](/instructor/m07-guide/)
   </Card>
 </CardGrid>
 
-<Aside type="tip" title="Capstone Mindset: Do No Harm">
-  Slapping `deny ip any any` onto a router stops the attacker *and* takes down the entire office.
-  Every containment rule in Module 7 focuses on **surgical precision**: neutralize only the rogue
-  LAN host, external scanner, and compromised endpoint you confirmed during triage while keeping
-  healthy workstations, DNS/NTP, web apps, and authorized Admin SSH (`10.10.99.10`) online.
+<Aside type="tip" title="Operational Constraint: Least Privilege">
+  A blanket `deny ip any any` stops the attacker and breaks the business simultaneously. Every
+  containment rule in Module 7 isolates only confirmed rogue hosts, external scanners, and
+  compromised endpoints while keeping legitimate workstations, DNS/NTP, web services, and authorized
+  Admin SSH (`10.10.99.10`) online.
 </Aside>
