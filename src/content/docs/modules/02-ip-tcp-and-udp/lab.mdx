@@ -1,6 +1,6 @@
 ---
 title: 'Module 2 Lab: Subnetting, TCP State & UDP vs. TTL'
-description: Two-part lab combining practical CIDR/VLSM subnet design with Wireshark-first analysis of TCP SEQ/ACK math, FIN teardown, RST+ACK refusals, and TTL=1 expiry.
+description: Diagnostic lab combining CIDR/VLSM design with Wireshark-first inspection of TCP MSS/SEQ/ACK, FIN teardown, RST+ACK refusals, DNS over UDP/53, and TTL=1 expiry.
 sidebar:
   order: 5
 ---
@@ -8,29 +8,30 @@ sidebar:
 import { Aside, Steps } from '@astrojs/starlight/components';
 import WiresharkViewer from '../../../../components/widgets/WiresharkViewer.astro';
 
-## Lab Captures & Objective
+## Lab Objective & Captures
 
-In **Part A**, you will size subnets for a small office network (including `/31` point-to-point router links). In **Part B**, you will inspect both Module 2 packet captures directly in the **built-in Wireshark viewers** below—or click **Download .pcap** to open them in Wireshark Desktop:
+In **Part A**, you design a contiguous VLSM plan for `10.30.0.0/23` including `/31` router links. In **Part B**, you investigate two packet captures (`hideExplanationsByDefault` enabled—try reading raw headers before toggling **Show Plain-English Note**):
 
 - **Capture 1:** [`m02-tcp-handshake-teardown.pcap`](/pcaps/m02-ip-tcp-udp/m02-tcp-handshake-teardown.pcap) (`13` frames) — `public/pcaps/m02-ip-tcp-udp/m02-tcp-handshake-teardown.pcap`
 - **Capture 2:** [`m02-udp-vs-tcp-ttl.pcap`](/pcaps/m02-ip-tcp-udp/m02-udp-vs-tcp-ttl.pcap) (`13` frames) — `public/pcaps/m02-ip-tcp-udp/m02-udp-vs-tcp-ttl.pcap`
 
-<Aside type="note" title="Spoiler Policy">
-**Tier 1** is guided in the built-in viewer. **Tier 2** and **Tier 3** provide progressive `<details>` hints only—full walkthroughs, VLSM answer tables, and exact PCAP outputs live in the [Module 2 Instructor Guide](/instructor/m02-guide/).
+<Aside type="note" title="Diagnostic Focus & Answer Keys">
+  Work from the wire evidence first. Complete answer tables, raw sequence outputs, and grading
+  rubrics live in the [Module 2 Instructor Guide](/instructor/m02-guide/).
 </Aside>
 
 ---
 
 ## Part A: Practical Subnetting & VLSM Design
 
-### Tier 1 — Cross-Octet Neighborhood & `/31` Warmup
+### Tier 1 — Cross-Octet `/23` & RFC 3021 `/31`
 
-1. Suppose a computer has IP address **`10.30.1.45/23`**. Find its **network address**, **broadcast address**, **subnet mask**, **first/last usable host IPs**, and **total usable host count** (plus its **wildcard mask** if used in a router rule).
-2. A direct cable connects two routers using **`10.30.1.192/31`** under `/31` point-to-point rules (RFC 3021). Find its subnet mask, wildcard mask, how many usable IPs it provides, and list both router IP addresses.
+1. Given **`10.30.1.45/23`**, compute the **network address**, **broadcast address**, **subnet mask**, **wildcard mask**, **first/last usable IPs**, and **usable host count**.
+2. Given point-to-point router link **`10.30.1.192/31`** (RFC 3021), report its subnet mask, wildcard mask, usable count, and both router IPs.
 
-### Tier 2 — Right-Sizing a Network Block (`10.30.0.0/23`)
+### Tier 2 — Contiguous VLSM Allocation (`10.30.0.0/23`)
 
-Carve **`10.30.0.0/23`** into right-sized subnets (biggest team first, using `/31` for 2-host router links) for these six segments:
+Carve **`10.30.0.0/23`** largest-first (using `/31` for 2-host links) for:
 
 - `Workstations`: `120` hosts
 - `App-Servers`: `50` hosts
@@ -39,24 +40,33 @@ Carve **`10.30.0.0/23`** into right-sized subnets (biggest team first, using `/3
 - `Core-Uplink-A`: `2` hosts
 - `Core-Uplink-B`: `2` hosts
 
-For each segment, write down its **CIDR** (e.g., `10.30.0.0/25`), **usable host range**, **subnet mask**, and **wildcard mask**, plus how much space remains unused. Check your work interactively in the [Lesson 2.1 Subnet Calculator](/modules/02-ip-tcp-and-udp/ipv4-ipv6-and-subnetting/#5-interactive-cidr-vlsm--graded-subnet-practice)!
+Record each segment's **CIDR**, **usable range**, **netmask**, **wildcard mask**, and total remaining unallocated addresses. Verify using the [Lesson 2.1 Subnet Calculator](/modules/02-ip-tcp-and-udp/ipv4-ipv6-and-subnetting/#fault-drill--interactive-subnet-calculator).
 
 <details>
-<summary>Hint (Part A — Largest-First Alignment & Wildcard Shortcut)</summary>
+<summary>Hint (Part A — Power-of-2 Alignment)</summary>
 
-Sort requirements from biggest to smallest (`120, 50, 25, 12, 2, 2`) so each subnet starts cleanly on a power-of-2 boundary (`128`, `64`, `32`, `16`, `2`, `2`). To find a wildcard mask quickly, subtract each octet of the subnet mask from `255` (for example, `255.255.255.128` → `0.0.0.127`).
+Sort requirements largest-to-smallest (`120, 50, 25, 12, 2, 2`) so each block lands on a natural boundary (`128`, `64`, `32`, `16`, `2`, `2`). Wildcard mask octets equal `255 - netmask_octet`.
 
 </details>
 
 ---
 
-## Part B: Packet Trace Analysis
+## Part B: Packet Trace Diagnostics
 
-### Capture 1 Viewer — TCP Handshake, Data, Teardown & Closed Port
+### Capture 1 — Two Connection Attempts, One Failure
+
+**Diagnostic question:** Two TCP connection attempts start in this trace—one completes an HTTP exchange and closes cleanly, while the second fails immediately. **Determine which port accepted, which refused (and how), what `MSS` was negotiated, and verify that every `SYN`, payload byte, and `FIN` advances `Seq`/`Ack` properly.**
+
+<Aside type="tip" title="Predict Before Filtering Capture 1">
+  1. If a server has no process listening on a destination port (and no firewall drops the packet),
+  will it send `[RST, ACK]` immediately or stay silent? 2. When a `SYN` arrives with relative
+  `Seq=0`, what `Ack` value should the server reply with even though `LEN=0`?
+</Aside>
 
 <WiresharkViewer
   captureId="m02-tcp-handshake-teardown"
   title="Module 2 Capture 1 — TCP Handshake, Data, FIN Teardown & RST"
+  hideExplanationsByDefault={true}
   quickFilters={[
     { label: 'SYN requests', expr: 'tcp.flags.syn == 1 && tcp.flags.ack == 0' },
     { label: 'SYN+ACK', expr: 'tcp.flags == 0x12' },
@@ -66,29 +76,21 @@ Sort requirements from biggest to smallest (`120, 50, 25, 12, 2, 2`) so each sub
   ]}
 />
 
-### Tier 1 — Core Foundations (Guided in Built-In Viewer)
+### Tier 1 — Core Foundations (Capture 1)
 
 <Steps>
 
-1. **Watch TCP sequence numbers count bytes across Frames `1`–`6`:**
+1. **Trace the handshake and `MSS` option:**
 
-   Leave the Display Filter empty in **Capture 1** above and click through Frames `1` through `5`, expanding **Transmission Control Protocol (TCP)** below the table:
-   - Frame `1` (`51000 → 80`, `[SYN]`): starts at relative `Seq=0`.
-   - Frame `2` (`80 → 51000`, `[SYN, ACK]`): replies with `Seq=0, Ack=1` (because `SYN` counts as `1` step!).
-   - Frame `4` (`GET /status`): sends `64` bytes starting at `Seq=1`.
-   - Frame `5`: server acknowledges with **`Ack=65`** (`1 + 64 = 65`).
+   Inspect the first `3` frames of Capture 1 with the Display Filter empty. Record the `TCP` flags, relative `Seq`, relative `Ack`, and negotiated **`MSS`** option inside the `SYN` and `SYN, ACK` frames. Follow the HTTP request and its `ACK` to verify how `LEN` advances `Ack`.
 
-   _(Note: Wireshark shows friendly relative `Seq=0/1` by default; the CLI box below shows how to view the true random raw numbers `100000` and `500000` on the wire.)_
+2. **Contrast initiated connections (`SYN`) against accepted ones (`SYN, ACK`):**
 
-2. **Isolate connection requests (`SYN`) vs. acceptances (`SYN+ACK`):**
+   Filter with `tcp.flags.syn == 1 && tcp.flags.ack == 0`, then switch to `tcp.flags == 0x12`. Record how many frames match each filter and which destination ports succeeded versus stalled.
 
-   Click the **SYN requests** quick filter (`tcp.flags.syn == 1 && tcp.flags.ack == 0`). Notice `2` frames match: Frame `1` (to port `80`) and Frame `12` (to port `8443`).
+3. **Diagnose the failed connection:**
 
-   Now click **SYN+ACK** (`tcp.flags == 0x12`). Only `1` frame matches (Frame `2` on port `80`)—because port `8443` never accepted!
-
-3. **Find why port `8443` failed using `tcp.flags.reset == 1`:**
-
-   Click **Resets (RST)** (or type `tcp.flags.reset == 1`). Click Frame `13` (`8443 → 51001`, `[RST, ACK]`) to see the server immediately refusing the closed port.
+   Filter for resets (`tcp.flags.reset == 1`). Record the source/destination ports and flags, and explain what OS state on the server caused that exact reply.
 
 </Steps>
 
@@ -96,33 +98,36 @@ Sort requirements from biggest to smallest (`120, 50, 25, 12, 2, 2`) so each sub
 <summary>Prefer the terminal? CLI equivalent (Tier 1)</summary>
 
 ```bash
-# 1. Inspect raw (non-relative) TCP SEQ and ACK numbers
 tshark -r public/pcaps/m02-ip-tcp-udp/m02-tcp-handshake-teardown.pcap \
   -o tcp.relative_sequence_numbers:false \
   -T fields -E header=y -E separator='|' \
   -e frame.number -e tcp.srcport -e tcp.dstport -e tcp.flags.str -e tcp.seq -e tcp.ack -e tcp.len
 
-# 2. Isolate SYN requests vs SYN+ACK
 tshark -r public/pcaps/m02-ip-tcp-udp/m02-tcp-handshake-teardown.pcap \
-  -Y "tcp.flags.syn == 1 && tcp.flags.ack == 0" -T fields -E separator='|' -e frame.number -e tcp.srcport -e tcp.dstport
-tshark -r public/pcaps/m02-ip-tcp-udp/m02-tcp-handshake-teardown.pcap \
-  -Y "tcp.flags == 0x12" -T fields -E separator='|' -e frame.number -e tcp.srcport -e tcp.dstport
+  -Y "tcp.flags.syn == 1 && tcp.flags.ack == 0" -T fields -e frame.number -e tcp.srcport -e tcp.dstport
 
-# 3. Verify RST+ACK on closed port 8443
 tshark -r public/pcaps/m02-ip-tcp-udp/m02-tcp-handshake-teardown.pcap \
-  -o tcp.relative_sequence_numbers:false \
-  -Y "tcp.flags.reset == 1" -T fields -E separator='|' -e frame.number -e tcp.srcport -e tcp.dstport -e tcp.seq -e tcp.ack
+  -Y "tcp.flags.reset == 1" -T fields -e frame.number -e tcp.srcport -e tcp.dstport
 ```
 
 </details>
 
 ---
 
-### Capture 2 Viewer — UDP vs. TCP & `TTL = 1` Expiry
+### Capture 2 — UDP vs. TCP Overhead & Dropped Probe
+
+**Diagnostic question:** Compare a unicast **`DNS` (`UDP/53`)** lookup (`metrics.example.internal`), a **`TCP`** `HEAD /health` request, and an expiring probe. **How many frames does each protocol require, which router dropped the final probe (and why), and why does Wireshark's `udp` filter include an `ICMP` packet?**
+
+<Aside type="tip" title="Predict Before Filtering Capture 2">
+  1. Roughly how many packets should a single unicast DNS query/reply take compared to a full TCP
+  request + graceful teardown? 2. When filtering `udp` in the viewer below, predict whether the
+  returning ICMP Time Exceeded reply will appear in the filtered list.
+</Aside>
 
 <WiresharkViewer
   captureId="m02-udp-vs-tcp-ttl"
-  title="Module 2 Capture 2 — UDP vs. TCP Flow & Traceroute TTL=1 Expiry"
+  title="Module 2 Capture 2 — UDP DNS vs. TCP Flow & Traceroute TTL=1 Expiry"
+  hideExplanationsByDefault={true}
   quickFilters={[
     { label: 'UDP only', expr: 'udp' },
     { label: 'TCP only', expr: 'tcp' },
@@ -133,25 +138,25 @@ tshark -r public/pcaps/m02-ip-tcp-udp/m02-tcp-handshake-teardown.pcap \
 
 ### Tier 2 — Applied Analysis (Independent)
 
-1. **Polite 4-Way `FIN` Teardown (Capture 1):**
-   Click **FIN teardown** (`tcp.flags.fin == 1`) in Capture 1, then clear the filter to look at Frames `8` through `11`. Record the `Seq` and `Ack` values on Frames `8` and `10`, and verify how Frames `9` and `11` prove that each `FIN` consumes `1` sequence number.
-2. **Finding Payload Packets vs. Empty `ACK`s (Capture 1):**
-   Click **HTTP data** (filter `http`, or use `tcp.flags == 0x18 && tcp.len > 0` in Wireshark Desktop / `tshark`) to isolate packets carrying actual web data. Based on Frame `6` (`Seq=1`) and Frame `7` (`Ack=129`), how many payload bytes did the server send in Frame `6`?
-3. **UDP vs. TCP Overhead & `TTL = 1` Expiry (Capture 2):**
-   - Look at Frames `1–2` (the `MDNS` lookup over UDP) vs. Frames `3–11` (`HEAD /health` over TCP) in Capture 2. How many total packets does each exchange take?
-   - Click **ICMP Time Exceeded** (`icmp.type == 11`) in Capture 2, and compare Frame `13` with Frame `12` (**TTL = 1**). Which router IP generated the error message, what destination `IP:port` was Frame `12` trying to reach, and why was it dropped?
+1. **4-way `FIN` accounting (Capture 1):**
+   Filter `tcp.flags.fin == 1`, then clear the filter to inspect the teardown sequence and matching `ACK`s. Record each `FIN`'s `Seq`/`Ack` and show from the replying `ACK`s that each `FIN` consumes `1` sequence number despite `LEN = 0`.
+2. **Server payload size from `Seq`/`Ack` (Capture 1):**
+   Filter `http` (or `tcp.flags == 0x18 && tcp.len > 0` in `tshark`/Wireshark Desktop). Use the server response's starting `Seq` and the client's following `Ack` to compute the exact server payload length—verify against `tcp.len`.
+3. **DNS (`UDP/53`) vs. TCP & `TTL = 1` failure (Capture 2):**
+   - Compare total packet counts for the unicast **`DNS` (`UDP/53`)** lookup (`10.10.10.11:52000 <-> 10.10.20.53:53`) versus the `TCP` `HEAD /health` exchange.
+   - Filter `icmp.type == 11` and expand **both** the ICMP layer and the **Quoted Triggering Packet** layer. Report which router IP sent the error, what destination `IP:port` the probe targeted, and which outer TTL value caused the drop.
 
 <details>
-<summary>Hint 1 (Tier 2 — FIN Counting & Payload Size)</summary>
+<summary>Hint 1 (Tier 2 — Verifying FIN & Payload Offsets)</summary>
 
-In Capture 1, Frame `8` sends `[FIN, ACK]` at `Seq=65` (raw `100065`), and Frame `9` answers `Ack=66` (`100066`). Frame `10` sends `[FIN, ACK]` at `Seq=129` (raw `500129`), and Frame `11` answers `Ack=130` (`500130`). For Frame `6`, `Ack=129` minus starting `Seq=1` gives `128` payload bytes!
+In Capture 1, subtract each segment's starting `Seq` from the peer's next `Ack` value. Remember: `LEN=0` on a `FIN` still consumes `1` sequence step, so a `FIN` packet's reply increments `Ack` by `+1`.
 
 </details>
 
 <details>
-<summary>Hint 2 (Tier 2 — Inspecting Frame 12 & Frame 13 in Capture 2)</summary>
+<summary>Hint 2 (Tier 2 — Finding the Triggering Probe in Capture 2)</summary>
 
-Click Frame `12` in Capture 2 and check **Internet Protocol Version 4** (`Destination IP: 192.0.2.50`, `Time to Live (TTL): 1`) and **User Datagram Protocol** (`Destination Port: 33434`). Then click Frame `13` to see which router (`Source IP`) sent the `Time-to-live exceeded` reply.
+Compare the **outer** `Internet Protocol Version 4` header of the `icmp.type == 11` packet against the **Quoted Triggering Packet** section inside it, then filter `ip.ttl == 1` to locate the matching outbound probe.
 
 </details>
 
@@ -159,17 +164,14 @@ Click Frame `12` in Capture 2 and check **Internet Protocol Version 4** (`Destin
 <summary>Prefer the terminal? CLI equivalent (Tier 2)</summary>
 
 ```bash
-# 1. Inspect FIN segments with raw sequence numbers
 tshark -r public/pcaps/m02-ip-tcp-udp/m02-tcp-handshake-teardown.pcap \
   -o tcp.relative_sequence_numbers:false -Y "tcp.flags.fin == 1" \
   -T fields -E separator='|' -e frame.number -e tcp.srcport -e tcp.dstport -e tcp.seq -e tcp.ack
 
-# 2. Isolate PSH+ACK data segments
 tshark -r public/pcaps/m02-ip-tcp-udp/m02-tcp-handshake-teardown.pcap \
   -o tcp.relative_sequence_numbers:false -Y "tcp.flags == 0x18 && tcp.len > 0" \
   -T fields -E separator='|' -e frame.number -e tcp.srcport -e tcp.dstport -e tcp.seq -e tcp.ack -e tcp.len
 
-# 3. Inspect ICMP Time Exceeded + embedded UDP header in Capture 2
 tshark -r public/pcaps/m02-ip-tcp-udp/m02-udp-vs-tcp-ttl.pcap -Y "icmp.type == 11" -V
 ```
 
@@ -177,27 +179,18 @@ tshark -r public/pcaps/m02-ip-tcp-udp/m02-udp-vs-tcp-ttl.pcap -Y "icmp.type == 1
 
 ---
 
-### Tier 3 — Advanced / Deep-Dive Stretch
+### Tier 3 — CLI Bitmasks & Dissector vs. BPF Differences
 
-Ready for CLI byte-level filtering? Use `tshark` and `tcpdump` on the local `.pcap` files for these stretch tasks:
-
-1. **Combined `tcpdump` BPF Flag Bitmask:**
-   Write a single `tcpdump` BPF expression on `m02-tcp-handshake-teardown.pcap` that captures **only** `SYN` or `RST` segments (including `SYN+ACK` and `RST+ACK`). Report the exact match count and list which frames matched.
-2. **`tshark` vs. `tcpdump` Behavior on Quoted ICMP Error Payloads (`m02-udp-vs-tcp-ttl.pcap`):**
-   Compare `tshark -r ... -Y "udp"` against a `tcpdump` BPF filter targeting the traceroute UDP destination port in Frame `12`. Report both match counts and explain structurally why TShark includes Frame `13` in `udp` while `tcpdump` excludes it.
-3. **BPF Byte-Offset Inspection of `TTL == 1`:**
-   Use `tcpdump` raw IPv4 byte-offset syntax to match packets with outer `TTL == 1` in `m02-udp-vs-tcp-ttl.pcap`. Compare the match count against `tshark -Y "ip.ttl == 1"` and explain why Frame `13` behaves differently across the two tools.
+1. **Combined `tcpdump` BPF flag bitmask (`m02-tcp-handshake-teardown.pcap`):**
+   Write a single `tcpdump` BPF expression matching **only** `SYN` or `RST` segments (including `SYN+ACK` and `RST+ACK`). Report the exact match count and matching frame numbers.
+2. **`tshark -Y "udp"` vs. `tcpdump` on quoted ICMP headers (`m02-udp-vs-tcp-ttl.pcap`):**
+   Compare `tshark -Y "udp"` against `tcpdump` filtering on the traceroute UDP destination port. Report both counts and explain structurally why the counts differ.
+3. **Outer-header BPF `TTL == 1` check:**
+   Write a `tcpdump` raw IPv4 offset expression matching outer `TTL == 1` on `m02-udp-vs-tcp-ttl.pcap`. Compare against `tshark -Y "ip.ttl == 1"` and explain why the ICMP reply matches one tool and not the other.
 
 <details>
-<summary>Hint 1 (Tier 3 — BPF Flag Bitmasks & Port Filters)</summary>
+<summary>Hint (Tier 3 — BPF Constants & Offsets)</summary>
 
-In `libpcap` BPF, `tcp[tcpflags]` accesses byte `13` of the TCP header, and symbolic constants `tcp-syn` (`0x02`) and `tcp-rst` (`0x04`) can be combined with bitwise OR (`|`) and tested against `!= 0`. For the UDP traceroute probe, inspect Frame `12`'s destination port first, then match with `udp port <port>` in `tcpdump`. See the [Filter Cheat Sheet](/reference/cheatsheet/) for BPF syntax previews.
-
-</details>
-
-<details>
-<summary>Hint 2 (Tier 3 — IPv4 Byte-Offset TTL & Recursive Dissection)</summary>
-
-In an IPv4 header (starting at `ip[0]`), byte `8` (`ip[8]`) is the 8-bit `Time to Live` field. `tcpdump` BPF evaluates offsets strictly against the **outer** headers, whereas `tshark` dissects nested protocols inside ICMP error payloads and indexes both outer and inner fields under the same field names (`udp`, `ip.ttl`).
+In `libpcap` BPF, `tcp[tcpflags]` inspects byte `13` of the TCP header using `tcp-syn` and `tcp-rst` combined with `|`. In IPv4, byte `8` (`ip[8]`) is the outer `TTL` field. BPF never recurses into ICMP-quoted headers.
 
 </details>

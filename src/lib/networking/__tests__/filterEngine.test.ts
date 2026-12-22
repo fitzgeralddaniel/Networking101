@@ -88,6 +88,7 @@ describe('Display Filter (tshark -Y style)', () => {
   it('supports IPv4 comparisons, multi-field !=, numeric ordering, and CIDR matching', () => {
     expect(evaluateDisplayFilter(baselinePackets, 'ip.addr == 10.10.10.11').matchCount).toBe(15);
     expect(evaluateDisplayFilter(baselinePackets, 'ip.addr != 10.10.10.11').matchCount).toBe(53);
+    expect(evaluateDisplayFilter(baselinePackets, '!(ip.addr == 10.10.10.11)').matchCount).toBe(57);
     expect(evaluateDisplayFilter(baselinePackets, 'tcp.port == 80').matchCount).toBe(11);
     expect(evaluateDisplayFilter(baselinePackets, 'tcp.port != 80').matchCount).toBe(37);
     expect(
@@ -125,6 +126,12 @@ describe('Display Filter (tshark -Y style)', () => {
       evaluateDisplayFilter(baselinePackets, 'dns.qry.name matches "portal\\.example"').matchCount,
     ).toBe(2);
     expect(evaluateDisplayFilter(triagePackets, 'arp.opcode == 2').matchCount).toBe(3);
+    expect(
+      evaluateDisplayFilter(triagePackets, 'arp.duplicate-address-detected').matchedFrames,
+    ).toEqual([44, 45]);
+    expect(
+      evaluateDisplayFilter(triagePackets, 'arp.duplicate-address-frame').matchedFrames,
+    ).toEqual([44, 45]);
     expect(evaluateDisplayFilter(triagePackets, 'eth.src == 02:00:66:00:00:66').matchCount).toBe(
       12,
     );

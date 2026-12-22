@@ -36,6 +36,7 @@ export interface SamplePacket {
   arpOpcode: number | null;
   arpSrcIp?: string | null;
   arpDstIp?: string | null;
+  arpDuplicate?: boolean;
   dnsQuery: string | null;
   dnsQtype?: number | null;
   dnsRcode?: number | null;
@@ -432,6 +433,10 @@ const DISPLAY_PROTOCOL_MATCHERS: Record<string, PacketPredicate> = {
   dhcp: (p) => p.protocol === 'DHCP',
   ip: (p) => p.ipSrc !== null || p.ipDst !== null || p.ethType === '0x0800',
   eth: () => true,
+  'arp.duplicate-address-detected': (p) =>
+    Boolean(p.arpDuplicate) || (p.arpOpcode === 2 && p.info.toLowerCase().includes('duplicate')),
+  'arp.duplicate-address-frame': (p) =>
+    Boolean(p.arpDuplicate) || (p.arpOpcode === 2 && p.info.toLowerCase().includes('duplicate')),
 };
 
 type FieldKind = 'ip' | 'mac' | 'int' | 'bool' | 'str';

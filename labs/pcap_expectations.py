@@ -55,7 +55,7 @@ EXPECTATIONS: dict[str, dict[str, Any]] = {
             "udp": 3,
             "tcp": 9,
             "icmp": 1,
-            "port 5353": 2,
+            "port 53": 2,
         },
     },
     "m03-protocols/m03-arp-dhcp-dns-icmp.pcap": {

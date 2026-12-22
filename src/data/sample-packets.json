@@ -35,7 +35,8 @@
           "httpAuth": null,
           "tlsHandshakeType": null,
           "tlsSni": null,
-          "info": "Who has 10.10.10.1? Tell 10.10.10.11"
+          "info": "Who has 10.10.10.1? Tell 10.10.10.11",
+          "arpDuplicate": false
         },
         {
           "dataset": "baseline",
@@ -69,7 +70,8 @@
           "httpAuth": null,
           "tlsHandshakeType": null,
           "tlsSni": null,
-          "info": "10.10.10.1 is at 02:00:10:00:00:01"
+          "info": "10.10.10.1 is at 02:00:10:00:00:01",
+          "arpDuplicate": false
         },
         {
           "dataset": "baseline",
@@ -103,7 +105,8 @@
           "httpAuth": null,
           "tlsHandshakeType": null,
           "tlsSni": null,
-          "info": "NTP Version 4, client"
+          "info": "NTP Version 4, client",
+          "arpDuplicate": false
         },
         {
           "dataset": "baseline",
@@ -137,7 +140,8 @@
           "httpAuth": null,
           "tlsHandshakeType": null,
           "tlsSni": null,
-          "info": "NTP Version 4, server"
+          "info": "NTP Version 4, server",
+          "arpDuplicate": false
         },
         {
           "dataset": "baseline",
@@ -171,7 +175,8 @@
           "httpAuth": null,
           "tlsHandshakeType": null,
           "tlsSni": null,
-          "info": "Standard query 0x7001 A portal.example.com"
+          "info": "Standard query 0x7001 A portal.example.com",
+          "arpDuplicate": false
         },
         {
           "dataset": "baseline",
@@ -205,7 +210,8 @@
           "httpAuth": null,
           "tlsHandshakeType": null,
           "tlsSni": null,
-          "info": "Standard query response 0x7001 A portal.example.com A 10.10.20.20"
+          "info": "Standard query response 0x7001 A portal.example.com A 10.10.20.20",
+          "arpDuplicate": false
         },
         {
           "dataset": "baseline",
@@ -246,7 +252,8 @@
           "httpAuth": null,
           "tlsHandshakeType": null,
           "tlsSni": null,
-          "info": "51100 \u2192 80 [SYN] Seq=0 Win=65535 Len=0"
+          "info": "51100 \u2192 80 [SYN] Seq=0 Win=65535 Len=0",
+          "arpDuplicate": false
         },
         {
           "dataset": "baseline",
@@ -287,7 +294,8 @@
           "httpAuth": null,
           "tlsHandshakeType": null,
           "tlsSni": null,
-          "info": "80 \u2192 51100 [SYN, ACK] Seq=0 Ack=1 Win=65535 Len=0"
+          "info": "80 \u2192 51100 [SYN, ACK] Seq=0 Ack=1 Win=65535 Len=0",
+          "arpDuplicate": false
         },
         {
           "dataset": "baseline",
@@ -328,7 +336,8 @@
           "httpAuth": null,
           "tlsHandshakeType": null,
           "tlsSni": null,
-          "info": "51100 \u2192 80 [ACK] Seq=1 Ack=1 Win=65535 Len=0"
+          "info": "51100 \u2192 80 [ACK] Seq=1 Ack=1 Win=65535 Len=0",
+          "arpDuplicate": false
         },
         {
           "dataset": "baseline",
@@ -369,7 +378,8 @@
           "httpAuth": null,
           "tlsHandshakeType": null,
           "tlsSni": null,
-          "info": "GET /dashboard HTTP/1.1 "
+          "info": "GET /dashboard HTTP/1.1 ",
+          "arpDuplicate": false
         },
         {
           "dataset": "baseline",
@@ -410,7 +420,8 @@
           "httpAuth": null,
           "tlsHandshakeType": null,
           "tlsSni": null,
-          "info": "80 \u2192 51100 [ACK] Seq=1 Ack=73 Win=65535 Len=0"
+          "info": "80 \u2192 51100 [ACK] Seq=1 Ack=73 Win=65535 Len=0",
+          "arpDuplicate": false
         },
         {
           "dataset": "baseline",
@@ -451,7 +462,8 @@
           "httpAuth": null,
           "tlsHandshakeType": null,
           "tlsSni": null,
-          "info": "HTTP/1.1 200 OK , JSON (application/json)"
+          "info": "HTTP/1.1 200 OK , JSON (application/json)",
+          "arpDuplicate": false
         },
         {
           "dataset": "baseline",
@@ -492,7 +504,8 @@
           "httpAuth": null,
           "tlsHandshakeType": null,
           "tlsSni": null,
-          "info": "51100 \u2192 80 [ACK] Seq=73 Ack=87 Win=65535 Len=0"
+          "info": "51100 \u2192 80 [ACK] Seq=73 Ack=87 Win=65535 Len=0",
+          "arpDuplicate": false
         },
         {
           "dataset": "baseline",
@@ -533,7 +546,8 @@
           "httpAuth": null,
           "tlsHandshakeType": null,
           "tlsSni": null,
-          "info": "51100 \u2192 80 [FIN, ACK] Seq=73 Ack=87 Win=65535 Len=0"
+          "info": "51100 \u2192 80 [FIN, ACK] Seq=73 Ack=87 Win=65535 Len=0",
+          "arpDuplicate": false
         },
         {
           "dataset": "baseline",
@@ -574,7 +588,8 @@
           "httpAuth": null,
           "tlsHandshakeType": null,
           "tlsSni": null,
-          "info": "80 \u2192 51100 [ACK] Seq=87 Ack=74 Win=65535 Len=0"
+          "info": "80 \u2192 51100 [ACK] Seq=87 Ack=74 Win=65535 Len=0",
+          "arpDuplicate": false
         },
         {
           "dataset": "baseline",
@@ -615,7 +630,8 @@
           "httpAuth": null,
           "tlsHandshakeType": null,
           "tlsSni": null,
-          "info": "80 \u2192 51100 [FIN, ACK] Seq=87 Ack=74 Win=65535 Len=0"
+          "info": "80 \u2192 51100 [FIN, ACK] Seq=87 Ack=74 Win=65535 Len=0",
+          "arpDuplicate": false
         },
         {
           "dataset": "baseline",
@@ -656,7 +672,8 @@
           "httpAuth": null,
           "tlsHandshakeType": null,
           "tlsSni": null,
-          "info": "51100 \u2192 80 [ACK] Seq=74 Ack=88 Win=65535 Len=0"
+          "info": "51100 \u2192 80 [ACK] Seq=74 Ack=88 Win=65535 Len=0",
+          "arpDuplicate": false
         },
         {
           "dataset": "baseline",
@@ -690,7 +707,8 @@
           "httpAuth": null,
           "tlsHandshakeType": null,
           "tlsSni": null,
-          "info": "Standard query 0x7002 A cdm.example.net"
+          "info": "Standard query 0x7002 A cdm.example.net",
+          "arpDuplicate": false
         },
         {
           "dataset": "baseline",
@@ -724,7 +742,8 @@
           "httpAuth": null,
           "tlsHandshakeType": null,
           "tlsSni": null,
-          "info": "Standard query response 0x7002 No such name A cdm.example.net"
+          "info": "Standard query response 0x7002 No such name A cdm.example.net",
+          "arpDuplicate": false
         },
         {
           "dataset": "baseline",
@@ -758,7 +777,8 @@
           "httpAuth": null,
           "tlsHandshakeType": null,
           "tlsSni": null,
-          "info": "Standard query 0x7003 A cdn.example.net"
+          "info": "Standard query 0x7003 A cdn.example.net",
+          "arpDuplicate": false
         },
         {
           "dataset": "baseline",
@@ -792,7 +812,8 @@
           "httpAuth": null,
           "tlsHandshakeType": null,
           "tlsSni": null,
-          "info": "Standard query response 0x7003 A cdn.example.net A 192.0.2.50"
+          "info": "Standard query response 0x7003 A cdn.example.net A 192.0.2.50",
+          "arpDuplicate": false
         },
         {
           "dataset": "baseline",
@@ -833,7 +854,8 @@
           "httpAuth": null,
           "tlsHandshakeType": null,
           "tlsSni": null,
-          "info": "51243 \u2192 443 [SYN] Seq=0 Win=65535 Len=0"
+          "info": "51243 \u2192 443 [SYN] Seq=0 Win=65535 Len=0",
+          "arpDuplicate": false
         },
         {
           "dataset": "baseline",
@@ -874,7 +896,8 @@
           "httpAuth": null,
           "tlsHandshakeType": null,
           "tlsSni": null,
-          "info": "443 \u2192 51243 [SYN, ACK] Seq=0 Ack=1 Win=65535 Len=0"
+          "info": "443 \u2192 51243 [SYN, ACK] Seq=0 Ack=1 Win=65535 Len=0",
+          "arpDuplicate": false
         },
         {
           "dataset": "baseline",
@@ -915,7 +938,8 @@
           "httpAuth": null,
           "tlsHandshakeType": null,
           "tlsSni": null,
-          "info": "51243 \u2192 443 [ACK] Seq=1 Ack=1 Win=65535 Len=0"
+          "info": "51243 \u2192 443 [ACK] Seq=1 Ack=1 Win=65535 Len=0",
+          "arpDuplicate": false
         },
         {
           "dataset": "baseline",
@@ -956,7 +980,8 @@
           "httpAuth": null,
           "tlsHandshakeType": 1,
           "tlsSni": "cdn.example.net",
-          "info": "Client Hello (SNI=cdn.example.net)"
+          "info": "Client Hello (SNI=cdn.example.net)",
+          "arpDuplicate": false
         },
         {
           "dataset": "baseline",
@@ -997,7 +1022,8 @@
           "httpAuth": null,
           "tlsHandshakeType": null,
           "tlsSni": null,
-          "info": "443 \u2192 51243 [ACK] Seq=1 Ack=79 Win=65535 Len=0"
+          "info": "443 \u2192 51243 [ACK] Seq=1 Ack=79 Win=65535 Len=0",
+          "arpDuplicate": false
         },
         {
           "dataset": "baseline",
@@ -1038,7 +1064,8 @@
           "httpAuth": null,
           "tlsHandshakeType": 2,
           "tlsSni": null,
-          "info": "Server Hello"
+          "info": "Server Hello",
+          "arpDuplicate": false
         },
         {
           "dataset": "baseline",
@@ -1079,7 +1106,8 @@
           "httpAuth": null,
           "tlsHandshakeType": null,
           "tlsSni": null,
-          "info": "51243 \u2192 443 [ACK] Seq=79 Ack=48 Win=65535 Len=0"
+          "info": "51243 \u2192 443 [ACK] Seq=79 Ack=48 Win=65535 Len=0",
+          "arpDuplicate": false
         },
         {
           "dataset": "baseline",
@@ -1120,7 +1148,8 @@
           "httpAuth": null,
           "tlsHandshakeType": null,
           "tlsSni": null,
-          "info": "Application Data"
+          "info": "Application Data",
+          "arpDuplicate": false
         },
         {
           "dataset": "baseline",
@@ -1161,7 +1190,8 @@
           "httpAuth": null,
           "tlsHandshakeType": null,
           "tlsSni": null,
-          "info": "443 \u2192 51243 [ACK] Seq=48 Ack=138 Win=65535 Len=0"
+          "info": "443 \u2192 51243 [ACK] Seq=48 Ack=138 Win=65535 Len=0",
+          "arpDuplicate": false
         },
         {
           "dataset": "baseline",
@@ -1202,7 +1232,8 @@
           "httpAuth": null,
           "tlsHandshakeType": null,
           "tlsSni": null,
-          "info": "51243 \u2192 443 [FIN, ACK] Seq=138 Ack=48 Win=65535 Len=0"
+          "info": "51243 \u2192 443 [FIN, ACK] Seq=138 Ack=48 Win=65535 Len=0",
+          "arpDuplicate": false
         },
         {
           "dataset": "baseline",
@@ -1243,7 +1274,8 @@
           "httpAuth": null,
           "tlsHandshakeType": null,
           "tlsSni": null,
-          "info": "443 \u2192 51243 [ACK] Seq=48 Ack=139 Win=65535 Len=0"
+          "info": "443 \u2192 51243 [ACK] Seq=48 Ack=139 Win=65535 Len=0",
+          "arpDuplicate": false
         },
         {
           "dataset": "baseline",
@@ -1284,7 +1316,8 @@
           "httpAuth": null,
           "tlsHandshakeType": null,
           "tlsSni": null,
-          "info": "443 \u2192 51243 [FIN, ACK] Seq=48 Ack=139 Win=65535 Len=0"
+          "info": "443 \u2192 51243 [FIN, ACK] Seq=48 Ack=139 Win=65535 Len=0",
+          "arpDuplicate": false
         },
         {
           "dataset": "baseline",
@@ -1325,7 +1358,8 @@
           "httpAuth": null,
           "tlsHandshakeType": null,
           "tlsSni": null,
-          "info": "51243 \u2192 443 [ACK] Seq=139 Ack=49 Win=65535 Len=0"
+          "info": "51243 \u2192 443 [ACK] Seq=139 Ack=49 Win=65535 Len=0",
+          "arpDuplicate": false
         },
         {
           "dataset": "baseline",
@@ -1359,7 +1393,8 @@
           "httpAuth": null,
           "tlsHandshakeType": null,
           "tlsSni": null,
-          "info": "DHCP Request  - Transaction ID 0x44880002"
+          "info": "DHCP Request  - Transaction ID 0x44880002",
+          "arpDuplicate": false
         },
         {
           "dataset": "baseline",
@@ -1393,7 +1428,8 @@
           "httpAuth": null,
           "tlsHandshakeType": null,
           "tlsSni": null,
-          "info": "DHCP ACK      - Transaction ID 0x44880002"
+          "info": "DHCP ACK      - Transaction ID 0x44880002",
+          "arpDuplicate": false
         },
         {
           "dataset": "baseline",
@@ -1427,7 +1463,8 @@
           "httpAuth": null,
           "tlsHandshakeType": null,
           "tlsSni": null,
-          "info": "Who has 10.10.10.1? Tell 10.10.10.12"
+          "info": "Who has 10.10.10.1? Tell 10.10.10.12",
+          "arpDuplicate": false
         },
         {
           "dataset": "baseline",
@@ -1461,7 +1498,8 @@
           "httpAuth": null,
           "tlsHandshakeType": null,
           "tlsSni": null,
-          "info": "10.10.10.1 is at 02:00:10:00:00:01"
+          "info": "10.10.10.1 is at 02:00:10:00:00:01",
+          "arpDuplicate": false
         },
         {
           "dataset": "baseline",
@@ -1495,7 +1533,8 @@
           "httpAuth": null,
           "tlsHandshakeType": null,
           "tlsSni": null,
-          "info": "NTP Version 4, client"
+          "info": "NTP Version 4, client",
+          "arpDuplicate": false
         },
         {
           "dataset": "baseline",
@@ -1529,7 +1568,8 @@
           "httpAuth": null,
           "tlsHandshakeType": null,
           "tlsSni": null,
-          "info": "NTP Version 4, server"
+          "info": "NTP Version 4, server",
+          "arpDuplicate": false
         },
         {
           "dataset": "baseline",
@@ -1563,7 +1603,8 @@
           "httpAuth": null,
           "tlsHandshakeType": null,
           "tlsSni": null,
-          "info": "Standard query 0x7004 A docs.example.com"
+          "info": "Standard query 0x7004 A docs.example.com",
+          "arpDuplicate": false
         },
         {
           "dataset": "baseline",
@@ -1597,7 +1638,8 @@
           "httpAuth": null,
           "tlsHandshakeType": null,
           "tlsSni": null,
-          "info": "Standard query response 0x7004 A docs.example.com A 10.10.20.20"
+          "info": "Standard query response 0x7004 A docs.example.com A 10.10.20.20",
+          "arpDuplicate": false
         },
         {
           "dataset": "baseline",
@@ -1638,7 +1680,8 @@
           "httpAuth": null,
           "tlsHandshakeType": null,
           "tlsSni": null,
-          "info": "51343 \u2192 443 [SYN] Seq=0 Win=65535 Len=0"
+          "info": "51343 \u2192 443 [SYN] Seq=0 Win=65535 Len=0",
+          "arpDuplicate": false
         },
         {
           "dataset": "baseline",
@@ -1679,7 +1722,8 @@
           "httpAuth": null,
           "tlsHandshakeType": null,
           "tlsSni": null,
-          "info": "443 \u2192 51343 [SYN, ACK] Seq=0 Ack=1 Win=65535 Len=0"
+          "info": "443 \u2192 51343 [SYN, ACK] Seq=0 Ack=1 Win=65535 Len=0",
+          "arpDuplicate": false
         },
         {
           "dataset": "baseline",
@@ -1720,7 +1764,8 @@
           "httpAuth": null,
           "tlsHandshakeType": null,
           "tlsSni": null,
-          "info": "51343 \u2192 443 [ACK] Seq=1 Ack=1 Win=65535 Len=0"
+          "info": "51343 \u2192 443 [ACK] Seq=1 Ack=1 Win=65535 Len=0",
+          "arpDuplicate": false
         },
         {
           "dataset": "baseline",
@@ -1761,7 +1806,8 @@
           "httpAuth": null,
           "tlsHandshakeType": 1,
           "tlsSni": "docs.example.com",
-          "info": "Client Hello (SNI=docs.example.com)"
+          "info": "Client Hello (SNI=docs.example.com)",
+          "arpDuplicate": false
         },
         {
           "dataset": "baseline",
@@ -1802,7 +1848,8 @@
           "httpAuth": null,
           "tlsHandshakeType": null,
           "tlsSni": null,
-          "info": "443 \u2192 51343 [ACK] Seq=1 Ack=80 Win=65535 Len=0"
+          "info": "443 \u2192 51343 [ACK] Seq=1 Ack=80 Win=65535 Len=0",
+          "arpDuplicate": false
         },
         {
           "dataset": "baseline",
@@ -1843,7 +1890,8 @@
           "httpAuth": null,
           "tlsHandshakeType": 2,
           "tlsSni": null,
-          "info": "Server Hello"
+          "info": "Server Hello",
+          "arpDuplicate": false
         },
         {
           "dataset": "baseline",
@@ -1884,7 +1932,8 @@
           "httpAuth": null,
           "tlsHandshakeType": null,
           "tlsSni": null,
-          "info": "51343 \u2192 443 [ACK] Seq=80 Ack=48 Win=65535 Len=0"
+          "info": "51343 \u2192 443 [ACK] Seq=80 Ack=48 Win=65535 Len=0",
+          "arpDuplicate": false
         },
         {
           "dataset": "baseline",
@@ -1925,7 +1974,8 @@
           "httpAuth": null,
           "tlsHandshakeType": null,
           "tlsSni": null,
-          "info": "Application Data"
+          "info": "Application Data",
+          "arpDuplicate": false
         },
         {
           "dataset": "baseline",
@@ -1966,7 +2016,8 @@
           "httpAuth": null,
           "tlsHandshakeType": null,
           "tlsSni": null,
-          "info": "443 \u2192 51343 [ACK] Seq=48 Ack=140 Win=65535 Len=0"
+          "info": "443 \u2192 51343 [ACK] Seq=48 Ack=140 Win=65535 Len=0",
+          "arpDuplicate": false
         },
         {
           "dataset": "baseline",
@@ -2007,7 +2058,8 @@
           "httpAuth": null,
           "tlsHandshakeType": null,
           "tlsSni": null,
-          "info": "51343 \u2192 443 [FIN, ACK] Seq=140 Ack=48 Win=65535 Len=0"
+          "info": "51343 \u2192 443 [FIN, ACK] Seq=140 Ack=48 Win=65535 Len=0",
+          "arpDuplicate": false
         },
         {
           "dataset": "baseline",
@@ -2048,7 +2100,8 @@
           "httpAuth": null,
           "tlsHandshakeType": null,
           "tlsSni": null,
-          "info": "443 \u2192 51343 [ACK] Seq=48 Ack=141 Win=65535 Len=0"
+          "info": "443 \u2192 51343 [ACK] Seq=48 Ack=141 Win=65535 Len=0",
+          "arpDuplicate": false
         },
         {
           "dataset": "baseline",
@@ -2089,7 +2142,8 @@
           "httpAuth": null,
           "tlsHandshakeType": null,
           "tlsSni": null,
-          "info": "443 \u2192 51343 [FIN, ACK] Seq=48 Ack=141 Win=65535 Len=0"
+          "info": "443 \u2192 51343 [FIN, ACK] Seq=48 Ack=141 Win=65535 Len=0",
+          "arpDuplicate": false
         },
         {
           "dataset": "baseline",
@@ -2130,7 +2184,8 @@
           "httpAuth": null,
           "tlsHandshakeType": null,
           "tlsSni": null,
-          "info": "51343 \u2192 443 [ACK] Seq=141 Ack=49 Win=65535 Len=0"
+          "info": "51343 \u2192 443 [ACK] Seq=141 Ack=49 Win=65535 Len=0",
+          "arpDuplicate": false
         },
         {
           "dataset": "baseline",
@@ -2164,7 +2219,8 @@
           "httpAuth": null,
           "tlsHandshakeType": null,
           "tlsSni": null,
-          "info": "Echo (ping) request  id=0x0401, seq=1/256, ttl=64"
+          "info": "Echo (ping) request  id=0x0401, seq=1/256, ttl=64",
+          "arpDuplicate": false
         },
         {
           "dataset": "baseline",
@@ -2198,7 +2254,8 @@
           "httpAuth": null,
           "tlsHandshakeType": null,
           "tlsSni": null,
-          "info": "Echo (ping) reply    id=0x0401, seq=1/256, ttl=63 (request in 56)"
+          "info": "Echo (ping) reply    id=0x0401, seq=1/256, ttl=63 (request in 56)",
+          "arpDuplicate": false
         },
         {
           "dataset": "baseline",
@@ -2239,7 +2296,8 @@
           "httpAuth": null,
           "tlsHandshakeType": null,
           "tlsSni": null,
-          "info": "55122 \u2192 22 [SYN] Seq=0 Win=65535 Len=0"
+          "info": "55122 \u2192 22 [SYN] Seq=0 Win=65535 Len=0",
+          "arpDuplicate": false
         },
         {
           "dataset": "baseline",
@@ -2280,7 +2338,8 @@
           "httpAuth": null,
           "tlsHandshakeType": null,
           "tlsSni": null,
-          "info": "22 \u2192 55122 [SYN, ACK] Seq=0 Ack=1 Win=65535 Len=0"
+          "info": "22 \u2192 55122 [SYN, ACK] Seq=0 Ack=1 Win=65535 Len=0",
+          "arpDuplicate": false
         },
         {
           "dataset": "baseline",
@@ -2321,7 +2380,8 @@
           "httpAuth": null,
           "tlsHandshakeType": null,
           "tlsSni": null,
-          "info": "55122 \u2192 22 [ACK] Seq=1 Ack=1 Win=65535 Len=0"
+          "info": "55122 \u2192 22 [ACK] Seq=1 Ack=1 Win=65535 Len=0",
+          "arpDuplicate": false
         },
         {
           "dataset": "baseline",
@@ -2362,7 +2422,8 @@
           "httpAuth": null,
           "tlsHandshakeType": null,
           "tlsSni": null,
-          "info": "Server: Protocol (SSH-2.0-OpenSSH_9.6p1)"
+          "info": "Server: Protocol (SSH-2.0-OpenSSH_9.6p1)",
+          "arpDuplicate": false
         },
         {
           "dataset": "baseline",
@@ -2403,7 +2464,8 @@
           "httpAuth": null,
           "tlsHandshakeType": null,
           "tlsSni": null,
-          "info": "55122 \u2192 22 [ACK] Seq=1 Ack=24 Win=65535 Len=0"
+          "info": "55122 \u2192 22 [ACK] Seq=1 Ack=24 Win=65535 Len=0",
+          "arpDuplicate": false
         },
         {
           "dataset": "baseline",
@@ -2444,7 +2506,8 @@
           "httpAuth": null,
           "tlsHandshakeType": null,
           "tlsSni": null,
-          "info": "Client: Protocol (SSH-2.0-OpenSSH_9.6p1)"
+          "info": "Client: Protocol (SSH-2.0-OpenSSH_9.6p1)",
+          "arpDuplicate": false
         },
         {
           "dataset": "baseline",
@@ -2485,7 +2548,8 @@
           "httpAuth": null,
           "tlsHandshakeType": null,
           "tlsSni": null,
-          "info": "22 \u2192 55122 [ACK] Seq=24 Ack=24 Win=65535 Len=0"
+          "info": "22 \u2192 55122 [ACK] Seq=24 Ack=24 Win=65535 Len=0",
+          "arpDuplicate": false
         },
         {
           "dataset": "baseline",
@@ -2526,7 +2590,8 @@
           "httpAuth": null,
           "tlsHandshakeType": null,
           "tlsSni": null,
-          "info": "55122 \u2192 22 [FIN, ACK] Seq=24 Ack=24 Win=65535 Len=0"
+          "info": "55122 \u2192 22 [FIN, ACK] Seq=24 Ack=24 Win=65535 Len=0",
+          "arpDuplicate": false
         },
         {
           "dataset": "baseline",
@@ -2567,7 +2632,8 @@
           "httpAuth": null,
           "tlsHandshakeType": null,
           "tlsSni": null,
-          "info": "22 \u2192 55122 [ACK] Seq=24 Ack=25 Win=65535 Len=0"
+          "info": "22 \u2192 55122 [ACK] Seq=24 Ack=25 Win=65535 Len=0",
+          "arpDuplicate": false
         },
         {
           "dataset": "baseline",
@@ -2608,7 +2674,8 @@
           "httpAuth": null,
           "tlsHandshakeType": null,
           "tlsSni": null,
-          "info": "22 \u2192 55122 [FIN, ACK] Seq=24 Ack=25 Win=65535 Len=0"
+          "info": "22 \u2192 55122 [FIN, ACK] Seq=24 Ack=25 Win=65535 Len=0",
+          "arpDuplicate": false
         },
         {
           "dataset": "baseline",
@@ -2649,7 +2716,8 @@
           "httpAuth": null,
           "tlsHandshakeType": null,
           "tlsSni": null,
-          "info": "55122 \u2192 22 [ACK] Seq=25 Ack=25 Win=65535 Len=0"
+          "info": "55122 \u2192 22 [ACK] Seq=25 Ack=25 Win=65535 Len=0",
+          "arpDuplicate": false
         },
         {
           "dataset": "baseline",
@@ -2683,7 +2751,8 @@
           "httpAuth": null,
           "tlsHandshakeType": null,
           "tlsSni": null,
-          "info": "Standard query 0x7005 A time.example.com"
+          "info": "Standard query 0x7005 A time.example.com",
+          "arpDuplicate": false
         },
         {
           "dataset": "baseline",
@@ -2717,7 +2786,8 @@
           "httpAuth": null,
           "tlsHandshakeType": null,
           "tlsSni": null,
-          "info": "Standard query response 0x7005 A time.example.com A 192.0.2.123"
+          "info": "Standard query response 0x7005 A time.example.com A 192.0.2.123",
+          "arpDuplicate": false
         },
         {
           "dataset": "baseline",
@@ -2751,7 +2821,8 @@
           "httpAuth": null,
           "tlsHandshakeType": null,
           "tlsSni": null,
-          "info": "NTP Version 4, client"
+          "info": "NTP Version 4, client",
+          "arpDuplicate": false
         },
         {
           "dataset": "baseline",
@@ -2785,7 +2856,8 @@
           "httpAuth": null,
           "tlsHandshakeType": null,
           "tlsSni": null,
-          "info": "NTP Version 4, server"
+          "info": "NTP Version 4, server",
+          "arpDuplicate": false
         }
       ]
     },
@@ -2831,7 +2903,8 @@
           "httpAuth": null,
           "tlsHandshakeType": null,
           "tlsSni": null,
-          "info": "41000 \u2192 21 [SYN] Seq=0 Win=65535 Len=0"
+          "info": "41000 \u2192 21 [SYN] Seq=0 Win=65535 Len=0",
+          "arpDuplicate": false
         },
         {
           "dataset": "port-scans",
@@ -2872,7 +2945,8 @@
           "httpAuth": null,
           "tlsHandshakeType": null,
           "tlsSni": null,
-          "info": "21 \u2192 41000 [RST, ACK] Seq=1 Ack=1 Win=65535 Len=0"
+          "info": "21 \u2192 41000 [RST, ACK] Seq=1 Ack=1 Win=65535 Len=0",
+          "arpDuplicate": false
         },
         {
           "dataset": "port-scans",
@@ -2913,7 +2987,8 @@
           "httpAuth": null,
           "tlsHandshakeType": null,
           "tlsSni": null,
-          "info": "41001 \u2192 22 [SYN] Seq=0 Win=65535 Len=0"
+          "info": "41001 \u2192 22 [SYN] Seq=0 Win=65535 Len=0",
+          "arpDuplicate": false
         },
         {
           "dataset": "port-scans",
@@ -2954,7 +3029,8 @@
           "httpAuth": null,
           "tlsHandshakeType": null,
           "tlsSni": null,
-          "info": "22 \u2192 41001 [SYN, ACK] Seq=0 Ack=1 Win=65535 Len=0"
+          "info": "22 \u2192 41001 [SYN, ACK] Seq=0 Ack=1 Win=65535 Len=0",
+          "arpDuplicate": false
         },
         {
           "dataset": "port-scans",
@@ -2995,7 +3071,8 @@
           "httpAuth": null,
           "tlsHandshakeType": null,
           "tlsSni": null,
-          "info": "41001 \u2192 22 [RST] Seq=1 Win=65535 Len=0"
+          "info": "41001 \u2192 22 [RST] Seq=1 Win=65535 Len=0",
+          "arpDuplicate": false
         },
         {
           "dataset": "port-scans",
@@ -3036,7 +3113,8 @@
           "httpAuth": null,
           "tlsHandshakeType": null,
           "tlsSni": null,
-          "info": "41002 \u2192 23 [SYN] Seq=0 Win=65535 Len=0"
+          "info": "41002 \u2192 23 [SYN] Seq=0 Win=65535 Len=0",
+          "arpDuplicate": false
         },
         {
           "dataset": "port-scans",
@@ -3077,7 +3155,8 @@
           "httpAuth": null,
           "tlsHandshakeType": null,
           "tlsSni": null,
-          "info": "23 \u2192 41002 [RST, ACK] Seq=1 Ack=1 Win=65535 Len=0"
+          "info": "23 \u2192 41002 [RST, ACK] Seq=1 Ack=1 Win=65535 Len=0",
+          "arpDuplicate": false
         },
         {
           "dataset": "port-scans",
@@ -3118,7 +3197,8 @@
           "httpAuth": null,
           "tlsHandshakeType": null,
           "tlsSni": null,
-          "info": "41003 \u2192 25 [SYN] Seq=0 Win=65535 Len=0"
+          "info": "41003 \u2192 25 [SYN] Seq=0 Win=65535 Len=0",
+          "arpDuplicate": false
         },
         {
           "dataset": "port-scans",
@@ -3159,7 +3239,8 @@
           "httpAuth": null,
           "tlsHandshakeType": null,
           "tlsSni": null,
-          "info": "25 \u2192 41003 [RST, ACK] Seq=1 Ack=1 Win=65535 Len=0"
+          "info": "25 \u2192 41003 [RST, ACK] Seq=1 Ack=1 Win=65535 Len=0",
+          "arpDuplicate": false
         },
         {
           "dataset": "port-scans",
@@ -3200,7 +3281,8 @@
           "httpAuth": null,
           "tlsHandshakeType": null,
           "tlsSni": null,
-          "info": "41004 \u2192 80 [SYN] Seq=0 Win=65535 Len=0"
+          "info": "41004 \u2192 80 [SYN] Seq=0 Win=65535 Len=0",
+          "arpDuplicate": false
         },
         {
           "dataset": "port-scans",
@@ -3241,7 +3323,8 @@
           "httpAuth": null,
           "tlsHandshakeType": null,
           "tlsSni": null,
-          "info": "80 \u2192 41004 [SYN, ACK] Seq=0 Ack=1 Win=65535 Len=0"
+          "info": "80 \u2192 41004 [SYN, ACK] Seq=0 Ack=1 Win=65535 Len=0",
+          "arpDuplicate": false
         },
         {
           "dataset": "port-scans",
@@ -3282,7 +3365,8 @@
           "httpAuth": null,
           "tlsHandshakeType": null,
           "tlsSni": null,
-          "info": "41004 \u2192 80 [RST] Seq=1 Win=65535 Len=0"
+          "info": "41004 \u2192 80 [RST] Seq=1 Win=65535 Len=0",
+          "arpDuplicate": false
         },
         {
           "dataset": "port-scans",
@@ -3323,7 +3407,8 @@
           "httpAuth": null,
           "tlsHandshakeType": null,
           "tlsSni": null,
-          "info": "41005 \u2192 110 [SYN] Seq=0 Win=65535 Len=0"
+          "info": "41005 \u2192 110 [SYN] Seq=0 Win=65535 Len=0",
+          "arpDuplicate": false
         },
         {
           "dataset": "port-scans",
@@ -3364,7 +3449,8 @@
           "httpAuth": null,
           "tlsHandshakeType": null,
           "tlsSni": null,
-          "info": "110 \u2192 41005 [RST, ACK] Seq=1 Ack=1 Win=65535 Len=0"
+          "info": "110 \u2192 41005 [RST, ACK] Seq=1 Ack=1 Win=65535 Len=0",
+          "arpDuplicate": false
         },
         {
           "dataset": "port-scans",
@@ -3405,7 +3491,8 @@
           "httpAuth": null,
           "tlsHandshakeType": null,
           "tlsSni": null,
-          "info": "41006 \u2192 139 [SYN] Seq=0 Win=65535 Len=0"
+          "info": "41006 \u2192 139 [SYN] Seq=0 Win=65535 Len=0",
+          "arpDuplicate": false
         },
         {
           "dataset": "port-scans",
@@ -3446,7 +3533,8 @@
           "httpAuth": null,
           "tlsHandshakeType": null,
           "tlsSni": null,
-          "info": "139 \u2192 41006 [RST, ACK] Seq=1 Ack=1 Win=65535 Len=0"
+          "info": "139 \u2192 41006 [RST, ACK] Seq=1 Ack=1 Win=65535 Len=0",
+          "arpDuplicate": false
         },
         {
           "dataset": "port-scans",
@@ -3487,7 +3575,8 @@
           "httpAuth": null,
           "tlsHandshakeType": null,
           "tlsSni": null,
-          "info": "41007 \u2192 443 [SYN] Seq=0 Win=65535 Len=0"
+          "info": "41007 \u2192 443 [SYN] Seq=0 Win=65535 Len=0",
+          "arpDuplicate": false
         },
         {
           "dataset": "port-scans",
@@ -3528,7 +3617,8 @@
           "httpAuth": null,
           "tlsHandshakeType": null,
           "tlsSni": null,
-          "info": "443 \u2192 41007 [SYN, ACK] Seq=0 Ack=1 Win=65535 Len=0"
+          "info": "443 \u2192 41007 [SYN, ACK] Seq=0 Ack=1 Win=65535 Len=0",
+          "arpDuplicate": false
         },
         {
           "dataset": "port-scans",
@@ -3569,7 +3659,8 @@
           "httpAuth": null,
           "tlsHandshakeType": null,
           "tlsSni": null,
-          "info": "41007 \u2192 443 [RST] Seq=1 Win=65535 Len=0"
+          "info": "41007 \u2192 443 [RST] Seq=1 Win=65535 Len=0",
+          "arpDuplicate": false
         },
         {
           "dataset": "port-scans",
@@ -3610,7 +3701,8 @@
           "httpAuth": null,
           "tlsHandshakeType": null,
           "tlsSni": null,
-          "info": "41008 \u2192 445 [SYN] Seq=0 Win=65535 Len=0"
+          "info": "41008 \u2192 445 [SYN] Seq=0 Win=65535 Len=0",
+          "arpDuplicate": false
         },
         {
           "dataset": "port-scans",
@@ -3651,7 +3743,8 @@
           "httpAuth": null,
           "tlsHandshakeType": null,
           "tlsSni": null,
-          "info": "445 \u2192 41008 [RST, ACK] Seq=1 Ack=1 Win=65535 Len=0"
+          "info": "445 \u2192 41008 [RST, ACK] Seq=1 Ack=1 Win=65535 Len=0",
+          "arpDuplicate": false
         },
         {
           "dataset": "port-scans",
@@ -3692,7 +3785,8 @@
           "httpAuth": null,
           "tlsHandshakeType": null,
           "tlsSni": null,
-          "info": "41009 \u2192 3306 [SYN] Seq=0 Win=65535 Len=0"
+          "info": "41009 \u2192 3306 [SYN] Seq=0 Win=65535 Len=0",
+          "arpDuplicate": false
         },
         {
           "dataset": "port-scans",
@@ -3733,7 +3827,8 @@
           "httpAuth": null,
           "tlsHandshakeType": null,
           "tlsSni": null,
-          "info": "3306 \u2192 41009 [RST, ACK] Seq=1 Ack=1 Win=65535 Len=0"
+          "info": "3306 \u2192 41009 [RST, ACK] Seq=1 Ack=1 Win=65535 Len=0",
+          "arpDuplicate": false
         },
         {
           "dataset": "port-scans",
@@ -3774,7 +3869,8 @@
           "httpAuth": null,
           "tlsHandshakeType": null,
           "tlsSni": null,
-          "info": "41010 \u2192 3389 [SYN] Seq=0 Win=65535 Len=0"
+          "info": "41010 \u2192 3389 [SYN] Seq=0 Win=65535 Len=0",
+          "arpDuplicate": false
         },
         {
           "dataset": "port-scans",
@@ -3815,7 +3911,8 @@
           "httpAuth": null,
           "tlsHandshakeType": null,
           "tlsSni": null,
-          "info": "3389 \u2192 41010 [RST, ACK] Seq=1 Ack=1 Win=65535 Len=0"
+          "info": "3389 \u2192 41010 [RST, ACK] Seq=1 Ack=1 Win=65535 Len=0",
+          "arpDuplicate": false
         },
         {
           "dataset": "port-scans",
@@ -3856,7 +3953,8 @@
           "httpAuth": null,
           "tlsHandshakeType": null,
           "tlsSni": null,
-          "info": "41011 \u2192 8080 [SYN] Seq=0 Win=65535 Len=0"
+          "info": "41011 \u2192 8080 [SYN] Seq=0 Win=65535 Len=0",
+          "arpDuplicate": false
         },
         {
           "dataset": "port-scans",
@@ -3897,7 +3995,8 @@
           "httpAuth": null,
           "tlsHandshakeType": null,
           "tlsSni": null,
-          "info": "8080 \u2192 41011 [RST, ACK] Seq=1 Ack=1 Win=65535 Len=0"
+          "info": "8080 \u2192 41011 [RST, ACK] Seq=1 Ack=1 Win=65535 Len=0",
+          "arpDuplicate": false
         },
         {
           "dataset": "port-scans",
@@ -3938,7 +4037,8 @@
           "httpAuth": null,
           "tlsHandshakeType": null,
           "tlsSni": null,
-          "info": "42000 \u2192 21 [FIN] Seq=1 Win=65535 Len=0"
+          "info": "42000 \u2192 21 [FIN] Seq=1 Win=65535 Len=0",
+          "arpDuplicate": false
         },
         {
           "dataset": "port-scans",
@@ -3979,7 +4079,8 @@
           "httpAuth": null,
           "tlsHandshakeType": null,
           "tlsSni": null,
-          "info": "21 \u2192 42000 [RST, ACK] Seq=1 Ack=2 Win=65535 Len=0"
+          "info": "21 \u2192 42000 [RST, ACK] Seq=1 Ack=2 Win=65535 Len=0",
+          "arpDuplicate": false
         },
         {
           "dataset": "port-scans",
@@ -4020,7 +4121,8 @@
           "httpAuth": null,
           "tlsHandshakeType": null,
           "tlsSni": null,
-          "info": "42001 \u2192 22 [FIN] Seq=1 Win=65535 Len=0"
+          "info": "42001 \u2192 22 [FIN] Seq=1 Win=65535 Len=0",
+          "arpDuplicate": false
         },
         {
           "dataset": "port-scans",
@@ -4061,7 +4163,8 @@
           "httpAuth": null,
           "tlsHandshakeType": null,
           "tlsSni": null,
-          "info": "42002 \u2192 23 [FIN] Seq=1 Win=65535 Len=0"
+          "info": "42002 \u2192 23 [FIN] Seq=1 Win=65535 Len=0",
+          "arpDuplicate": false
         },
         {
           "dataset": "port-scans",
@@ -4102,7 +4205,8 @@
           "httpAuth": null,
           "tlsHandshakeType": null,
           "tlsSni": null,
-          "info": "23 \u2192 42002 [RST, ACK] Seq=1 Ack=2 Win=65535 Len=0"
+          "info": "23 \u2192 42002 [RST, ACK] Seq=1 Ack=2 Win=65535 Len=0",
+          "arpDuplicate": false
         },
         {
           "dataset": "port-scans",
@@ -4143,7 +4247,8 @@
           "httpAuth": null,
           "tlsHandshakeType": null,
           "tlsSni": null,
-          "info": "42003 \u2192 80 [FIN] Seq=1 Win=65535 Len=0"
+          "info": "42003 \u2192 80 [FIN] Seq=1 Win=65535 Len=0",
+          "arpDuplicate": false
         },
         {
           "dataset": "port-scans",
@@ -4184,7 +4289,8 @@
           "httpAuth": null,
           "tlsHandshakeType": null,
           "tlsSni": null,
-          "info": "42004 \u2192 443 [FIN] Seq=1 Win=65535 Len=0"
+          "info": "42004 \u2192 443 [FIN] Seq=1 Win=65535 Len=0",
+          "arpDuplicate": false
         },
         {
           "dataset": "port-scans",
@@ -4225,7 +4331,8 @@
           "httpAuth": null,
           "tlsHandshakeType": null,
           "tlsSni": null,
-          "info": "42005 \u2192 3306 [FIN] Seq=1 Win=65535 Len=0"
+          "info": "42005 \u2192 3306 [FIN] Seq=1 Win=65535 Len=0",
+          "arpDuplicate": false
         },
         {
           "dataset": "port-scans",
@@ -4266,7 +4373,8 @@
           "httpAuth": null,
           "tlsHandshakeType": null,
           "tlsSni": null,
-          "info": "3306 \u2192 42005 [RST, ACK] Seq=1 Ack=2 Win=65535 Len=0"
+          "info": "3306 \u2192 42005 [RST, ACK] Seq=1 Ack=2 Win=65535 Len=0",
+          "arpDuplicate": false
         },
         {
           "dataset": "port-scans",
@@ -4307,7 +4415,8 @@
           "httpAuth": null,
           "tlsHandshakeType": null,
           "tlsSni": null,
-          "info": "43000 \u2192 21 [FIN, PSH, URG] Seq=1 Win=65535 Urg=0 Len=0"
+          "info": "43000 \u2192 21 [FIN, PSH, URG] Seq=1 Win=65535 Urg=0 Len=0",
+          "arpDuplicate": false
         },
         {
           "dataset": "port-scans",
@@ -4348,7 +4457,8 @@
           "httpAuth": null,
           "tlsHandshakeType": null,
           "tlsSni": null,
-          "info": "21 \u2192 43000 [RST, ACK] Seq=1 Ack=2 Win=65535 Len=0"
+          "info": "21 \u2192 43000 [RST, ACK] Seq=1 Ack=2 Win=65535 Len=0",
+          "arpDuplicate": false
         },
         {
           "dataset": "port-scans",
@@ -4389,7 +4499,8 @@
           "httpAuth": null,
           "tlsHandshakeType": null,
           "tlsSni": null,
-          "info": "43001 \u2192 22 [FIN, PSH, URG] Seq=1 Win=65535 Urg=0 Len=0"
+          "info": "43001 \u2192 22 [FIN, PSH, URG] Seq=1 Win=65535 Urg=0 Len=0",
+          "arpDuplicate": false
         },
         {
           "dataset": "port-scans",
@@ -4430,7 +4541,8 @@
           "httpAuth": null,
           "tlsHandshakeType": null,
           "tlsSni": null,
-          "info": "43002 \u2192 25 [FIN, PSH, URG] Seq=1 Win=65535 Urg=0 Len=0"
+          "info": "43002 \u2192 25 [FIN, PSH, URG] Seq=1 Win=65535 Urg=0 Len=0",
+          "arpDuplicate": false
         },
         {
           "dataset": "port-scans",
@@ -4471,7 +4583,8 @@
           "httpAuth": null,
           "tlsHandshakeType": null,
           "tlsSni": null,
-          "info": "25 \u2192 43002 [RST, ACK] Seq=1 Ack=2 Win=65535 Len=0"
+          "info": "25 \u2192 43002 [RST, ACK] Seq=1 Ack=2 Win=65535 Len=0",
+          "arpDuplicate": false
         },
         {
           "dataset": "port-scans",
@@ -4512,7 +4625,8 @@
           "httpAuth": null,
           "tlsHandshakeType": null,
           "tlsSni": null,
-          "info": "43003 \u2192 80 [FIN, PSH, URG] Seq=1 Win=65535 Urg=0 Len=0"
+          "info": "43003 \u2192 80 [FIN, PSH, URG] Seq=1 Win=65535 Urg=0 Len=0",
+          "arpDuplicate": false
         },
         {
           "dataset": "port-scans",
@@ -4553,7 +4667,8 @@
           "httpAuth": null,
           "tlsHandshakeType": null,
           "tlsSni": null,
-          "info": "43004 \u2192 443 [FIN, PSH, URG] Seq=1 Win=65535 Urg=0 Len=0"
+          "info": "43004 \u2192 443 [FIN, PSH, URG] Seq=1 Win=65535 Urg=0 Len=0",
+          "arpDuplicate": false
         },
         {
           "dataset": "port-scans",
@@ -4594,7 +4709,8 @@
           "httpAuth": null,
           "tlsHandshakeType": null,
           "tlsSni": null,
-          "info": "43005 \u2192 8080 [FIN, PSH, URG] Seq=1 Win=65535 Urg=0 Len=0"
+          "info": "43005 \u2192 8080 [FIN, PSH, URG] Seq=1 Win=65535 Urg=0 Len=0",
+          "arpDuplicate": false
         },
         {
           "dataset": "port-scans",
@@ -4635,7 +4751,8 @@
           "httpAuth": null,
           "tlsHandshakeType": null,
           "tlsSni": null,
-          "info": "8080 \u2192 43005 [RST, ACK] Seq=1 Ack=2 Win=65535 Len=0"
+          "info": "8080 \u2192 43005 [RST, ACK] Seq=1 Ack=2 Win=65535 Len=0",
+          "arpDuplicate": false
         },
         {
           "dataset": "port-scans",
@@ -4669,7 +4786,8 @@
           "httpAuth": null,
           "tlsHandshakeType": null,
           "tlsSni": null,
-          "info": "44000 \u2192 53 Len=0"
+          "info": "44000 \u2192 53 Len=0",
+          "arpDuplicate": false
         },
         {
           "dataset": "port-scans",
@@ -4703,7 +4821,8 @@
           "httpAuth": null,
           "tlsHandshakeType": null,
           "tlsSni": null,
-          "info": "Destination unreachable (Port unreachable)"
+          "info": "Destination unreachable (Port unreachable)",
+          "arpDuplicate": false
         },
         {
           "dataset": "port-scans",
@@ -4737,7 +4856,8 @@
           "httpAuth": null,
           "tlsHandshakeType": null,
           "tlsSni": null,
-          "info": "44001 \u2192 69 Len=0"
+          "info": "44001 \u2192 69 Len=0",
+          "arpDuplicate": false
         },
         {
           "dataset": "port-scans",
@@ -4771,7 +4891,8 @@
           "httpAuth": null,
           "tlsHandshakeType": null,
           "tlsSni": null,
-          "info": "Destination unreachable (Port unreachable)"
+          "info": "Destination unreachable (Port unreachable)",
+          "arpDuplicate": false
         },
         {
           "dataset": "port-scans",
@@ -4805,7 +4926,8 @@
           "httpAuth": null,
           "tlsHandshakeType": null,
           "tlsSni": null,
-          "info": "44002 \u2192 123 Len=0"
+          "info": "44002 \u2192 123 Len=0",
+          "arpDuplicate": false
         },
         {
           "dataset": "port-scans",
@@ -4839,7 +4961,8 @@
           "httpAuth": null,
           "tlsHandshakeType": null,
           "tlsSni": null,
-          "info": "Destination unreachable (Port unreachable)"
+          "info": "Destination unreachable (Port unreachable)",
+          "arpDuplicate": false
         },
         {
           "dataset": "port-scans",
@@ -4873,7 +4996,8 @@
           "httpAuth": null,
           "tlsHandshakeType": null,
           "tlsSni": null,
-          "info": "44003 \u2192 161 Len=0"
+          "info": "44003 \u2192 161 Len=0",
+          "arpDuplicate": false
         },
         {
           "dataset": "port-scans",
@@ -4907,7 +5031,8 @@
           "httpAuth": null,
           "tlsHandshakeType": null,
           "tlsSni": null,
-          "info": "Destination unreachable (Port unreachable)"
+          "info": "Destination unreachable (Port unreachable)",
+          "arpDuplicate": false
         },
         {
           "dataset": "port-scans",
@@ -4941,7 +5066,8 @@
           "httpAuth": null,
           "tlsHandshakeType": null,
           "tlsSni": null,
-          "info": "44004 \u2192 500 Len=0"
+          "info": "44004 \u2192 500 Len=0",
+          "arpDuplicate": false
         },
         {
           "dataset": "port-scans",
@@ -4975,7 +5101,8 @@
           "httpAuth": null,
           "tlsHandshakeType": null,
           "tlsSni": null,
-          "info": "Destination unreachable (Port unreachable)"
+          "info": "Destination unreachable (Port unreachable)",
+          "arpDuplicate": false
         },
         {
           "dataset": "port-scans",
@@ -5009,7 +5136,8 @@
           "httpAuth": null,
           "tlsHandshakeType": null,
           "tlsSni": null,
-          "info": "44005 \u2192 1900 Len=0"
+          "info": "44005 \u2192 1900 Len=0",
+          "arpDuplicate": false
         },
         {
           "dataset": "port-scans",
@@ -5043,7 +5171,8 @@
           "httpAuth": null,
           "tlsHandshakeType": null,
           "tlsSni": null,
-          "info": "Destination unreachable (Port unreachable)"
+          "info": "Destination unreachable (Port unreachable)",
+          "arpDuplicate": false
         }
       ]
     },
@@ -5082,7 +5211,8 @@
           "httpAuth": null,
           "tlsHandshakeType": null,
           "tlsSni": null,
-          "info": "Standard query 0x8200 A www.example.com"
+          "info": "Standard query 0x8200 A www.example.com",
+          "arpDuplicate": false
         },
         {
           "dataset": "dns-beacon",
@@ -5116,7 +5246,8 @@
           "httpAuth": null,
           "tlsHandshakeType": null,
           "tlsSni": null,
-          "info": "Standard query response 0x8200 A www.example.com A 192.0.2.50"
+          "info": "Standard query response 0x8200 A www.example.com A 192.0.2.50",
+          "arpDuplicate": false
         },
         {
           "dataset": "dns-beacon",
@@ -5150,7 +5281,8 @@
           "httpAuth": null,
           "tlsHandshakeType": null,
           "tlsSni": null,
-          "info": "Standard query 0x8201 A api.example.com"
+          "info": "Standard query 0x8201 A api.example.com",
+          "arpDuplicate": false
         },
         {
           "dataset": "dns-beacon",
@@ -5184,7 +5316,8 @@
           "httpAuth": null,
           "tlsHandshakeType": null,
           "tlsSni": null,
-          "info": "Standard query response 0x8201 A api.example.com A 10.10.20.20"
+          "info": "Standard query response 0x8201 A api.example.com A 10.10.20.20",
+          "arpDuplicate": false
         },
         {
           "dataset": "dns-beacon",
@@ -5225,7 +5358,8 @@
           "httpAuth": null,
           "tlsHandshakeType": null,
           "tlsSni": null,
-          "info": "51700 \u2192 443 [SYN] Seq=0 Win=65535 Len=0"
+          "info": "51700 \u2192 443 [SYN] Seq=0 Win=65535 Len=0",
+          "arpDuplicate": false
         },
         {
           "dataset": "dns-beacon",
@@ -5266,7 +5400,8 @@
           "httpAuth": null,
           "tlsHandshakeType": null,
           "tlsSni": null,
-          "info": "443 \u2192 51700 [SYN, ACK] Seq=0 Ack=1 Win=65535 Len=0"
+          "info": "443 \u2192 51700 [SYN, ACK] Seq=0 Ack=1 Win=65535 Len=0",
+          "arpDuplicate": false
         },
         {
           "dataset": "dns-beacon",
@@ -5307,7 +5442,8 @@
           "httpAuth": null,
           "tlsHandshakeType": null,
           "tlsSni": null,
-          "info": "51700 \u2192 443 [ACK] Seq=1 Ack=1 Win=65535 Len=0"
+          "info": "51700 \u2192 443 [ACK] Seq=1 Ack=1 Win=65535 Len=0",
+          "arpDuplicate": false
         },
         {
           "dataset": "dns-beacon",
@@ -5348,7 +5484,8 @@
           "httpAuth": null,
           "tlsHandshakeType": 1,
           "tlsSni": "www.example.com",
-          "info": "Client Hello (SNI=www.example.com)"
+          "info": "Client Hello (SNI=www.example.com)",
+          "arpDuplicate": false
         },
         {
           "dataset": "dns-beacon",
@@ -5389,7 +5526,8 @@
           "httpAuth": null,
           "tlsHandshakeType": 2,
           "tlsSni": null,
-          "info": "Server Hello"
+          "info": "Server Hello",
+          "arpDuplicate": false
         },
         {
           "dataset": "dns-beacon",
@@ -5430,7 +5568,8 @@
           "httpAuth": null,
           "tlsHandshakeType": null,
           "tlsSni": null,
-          "info": "Application Data"
+          "info": "Application Data",
+          "arpDuplicate": false
         },
         {
           "dataset": "dns-beacon",
@@ -5471,7 +5610,8 @@
           "httpAuth": null,
           "tlsHandshakeType": null,
           "tlsSni": null,
-          "info": "443 \u2192 51700 [ACK] Seq=48 Ack=123 Win=65535 Len=0"
+          "info": "443 \u2192 51700 [ACK] Seq=48 Ack=123 Win=65535 Len=0",
+          "arpDuplicate": false
         },
         {
           "dataset": "dns-beacon",
@@ -5512,7 +5652,8 @@
           "httpAuth": null,
           "tlsHandshakeType": null,
           "tlsSni": null,
-          "info": "51700 \u2192 443 [FIN, ACK] Seq=123 Ack=48 Win=65535 Len=0"
+          "info": "51700 \u2192 443 [FIN, ACK] Seq=123 Ack=48 Win=65535 Len=0",
+          "arpDuplicate": false
         },
         {
           "dataset": "dns-beacon",
@@ -5553,7 +5694,8 @@
           "httpAuth": null,
           "tlsHandshakeType": null,
           "tlsSni": null,
-          "info": "443 \u2192 51700 [FIN, ACK] Seq=48 Ack=124 Win=65535 Len=0"
+          "info": "443 \u2192 51700 [FIN, ACK] Seq=48 Ack=124 Win=65535 Len=0",
+          "arpDuplicate": false
         },
         {
           "dataset": "dns-beacon",
@@ -5594,7 +5736,8 @@
           "httpAuth": null,
           "tlsHandshakeType": null,
           "tlsSni": null,
-          "info": "51700 \u2192 443 [ACK] Seq=124 Ack=49 Win=65535 Len=0"
+          "info": "51700 \u2192 443 [ACK] Seq=124 Ack=49 Win=65535 Len=0",
+          "arpDuplicate": false
         },
         {
           "dataset": "dns-beacon",
@@ -5635,7 +5778,8 @@
           "httpAuth": null,
           "tlsHandshakeType": null,
           "tlsSni": null,
-          "info": "51800 \u2192 80 [SYN] Seq=0 Win=65535 Len=0"
+          "info": "51800 \u2192 80 [SYN] Seq=0 Win=65535 Len=0",
+          "arpDuplicate": false
         },
         {
           "dataset": "dns-beacon",
@@ -5676,7 +5820,8 @@
           "httpAuth": null,
           "tlsHandshakeType": null,
           "tlsSni": null,
-          "info": "80 \u2192 51800 [SYN, ACK] Seq=0 Ack=1 Win=65535 Len=0"
+          "info": "80 \u2192 51800 [SYN, ACK] Seq=0 Ack=1 Win=65535 Len=0",
+          "arpDuplicate": false
         },
         {
           "dataset": "dns-beacon",
@@ -5717,7 +5862,8 @@
           "httpAuth": null,
           "tlsHandshakeType": null,
           "tlsSni": null,
-          "info": "51800 \u2192 80 [ACK] Seq=1 Ack=1 Win=65535 Len=0"
+          "info": "51800 \u2192 80 [ACK] Seq=1 Ack=1 Win=65535 Len=0",
+          "arpDuplicate": false
         },
         {
           "dataset": "dns-beacon",
@@ -5758,7 +5904,8 @@
           "httpAuth": "Basic YWRtaW46U3VwZXJTZWNyZXQxMjM=",
           "tlsHandshakeType": null,
           "tlsSni": null,
-          "info": "POST /auth/login HTTP/1.1 "
+          "info": "POST /auth/login HTTP/1.1 ",
+          "arpDuplicate": false
         },
         {
           "dataset": "dns-beacon",
@@ -5799,7 +5946,8 @@
           "httpAuth": null,
           "tlsHandshakeType": null,
           "tlsSni": null,
-          "info": "HTTP/1.1 200 OK "
+          "info": "HTTP/1.1 200 OK ",
+          "arpDuplicate": false
         },
         {
           "dataset": "dns-beacon",
@@ -5840,7 +5988,8 @@
           "httpAuth": null,
           "tlsHandshakeType": null,
           "tlsSni": null,
-          "info": "51800 \u2192 80 [FIN, ACK] Seq=159 Ack=60 Win=65535 Len=0"
+          "info": "51800 \u2192 80 [FIN, ACK] Seq=159 Ack=60 Win=65535 Len=0",
+          "arpDuplicate": false
         },
         {
           "dataset": "dns-beacon",
@@ -5881,7 +6030,8 @@
           "httpAuth": null,
           "tlsHandshakeType": null,
           "tlsSni": null,
-          "info": "80 \u2192 51800 [FIN, ACK] Seq=60 Ack=160 Win=65535 Len=0"
+          "info": "80 \u2192 51800 [FIN, ACK] Seq=60 Ack=160 Win=65535 Len=0",
+          "arpDuplicate": false
         },
         {
           "dataset": "dns-beacon",
@@ -5922,7 +6072,8 @@
           "httpAuth": null,
           "tlsHandshakeType": null,
           "tlsSni": null,
-          "info": "51800 \u2192 80 [ACK] Seq=160 Ack=61 Win=65535 Len=0"
+          "info": "51800 \u2192 80 [ACK] Seq=160 Ack=61 Win=65535 Len=0",
+          "arpDuplicate": false
         },
         {
           "dataset": "dns-beacon",
@@ -5956,7 +6107,8 @@
           "httpAuth": null,
           "tlsHandshakeType": null,
           "tlsSni": null,
-          "info": "Standard query 0x8300 TXT a7f9c2e10b4d88f12c9a.d1.tunnel.example.net"
+          "info": "Standard query 0x8300 TXT a7f9c2e10b4d88f12c9a.d1.tunnel.example.net",
+          "arpDuplicate": false
         },
         {
           "dataset": "dns-beacon",
@@ -5990,7 +6142,8 @@
           "httpAuth": null,
           "tlsHandshakeType": null,
           "tlsSni": null,
-          "info": "Standard query response 0x8300 TXT a7f9c2e10b4d88f12c9a.d1.tunnel.example.net TXT"
+          "info": "Standard query response 0x8300 TXT a7f9c2e10b4d88f12c9a.d1.tunnel.example.net TXT",
+          "arpDuplicate": false
         },
         {
           "dataset": "dns-beacon",
@@ -6024,7 +6177,8 @@
           "httpAuth": null,
           "tlsHandshakeType": null,
           "tlsSni": null,
-          "info": "Standard query 0x8301 TXT 9e4b1f7c3a8d02e65f11.d2.tunnel.example.net"
+          "info": "Standard query 0x8301 TXT 9e4b1f7c3a8d02e65f11.d2.tunnel.example.net",
+          "arpDuplicate": false
         },
         {
           "dataset": "dns-beacon",
@@ -6058,7 +6212,8 @@
           "httpAuth": null,
           "tlsHandshakeType": null,
           "tlsSni": null,
-          "info": "Standard query response 0x8301 TXT 9e4b1f7c3a8d02e65f11.d2.tunnel.example.net TXT"
+          "info": "Standard query response 0x8301 TXT 9e4b1f7c3a8d02e65f11.d2.tunnel.example.net TXT",
+          "arpDuplicate": false
         },
         {
           "dataset": "dns-beacon",
@@ -6092,7 +6247,8 @@
           "httpAuth": null,
           "tlsHandshakeType": null,
           "tlsSni": null,
-          "info": "Standard query 0x8302 TXT 4c8a91d2f0e73b6c5a29.d3.tunnel.example.net"
+          "info": "Standard query 0x8302 TXT 4c8a91d2f0e73b6c5a29.d3.tunnel.example.net",
+          "arpDuplicate": false
         },
         {
           "dataset": "dns-beacon",
@@ -6126,7 +6282,8 @@
           "httpAuth": null,
           "tlsHandshakeType": null,
           "tlsSni": null,
-          "info": "Standard query response 0x8302 TXT 4c8a91d2f0e73b6c5a29.d3.tunnel.example.net TXT"
+          "info": "Standard query response 0x8302 TXT 4c8a91d2f0e73b6c5a29.d3.tunnel.example.net TXT",
+          "arpDuplicate": false
         },
         {
           "dataset": "dns-beacon",
@@ -6160,7 +6317,8 @@
           "httpAuth": null,
           "tlsHandshakeType": null,
           "tlsSni": null,
-          "info": "Standard query 0x8303 TXT f1e3b7c90d2a48e57c63.d4.tunnel.example.net"
+          "info": "Standard query 0x8303 TXT f1e3b7c90d2a48e57c63.d4.tunnel.example.net",
+          "arpDuplicate": false
         },
         {
           "dataset": "dns-beacon",
@@ -6194,7 +6352,8 @@
           "httpAuth": null,
           "tlsHandshakeType": null,
           "tlsSni": null,
-          "info": "Standard query response 0x8303 TXT f1e3b7c90d2a48e57c63.d4.tunnel.example.net TXT"
+          "info": "Standard query response 0x8303 TXT f1e3b7c90d2a48e57c63.d4.tunnel.example.net TXT",
+          "arpDuplicate": false
         },
         {
           "dataset": "dns-beacon",
@@ -6228,7 +6387,8 @@
           "httpAuth": null,
           "tlsHandshakeType": null,
           "tlsSni": null,
-          "info": "Standard query 0x8304 TXT 6d2a8e4f1c9b73d05e82.d5.tunnel.example.net"
+          "info": "Standard query 0x8304 TXT 6d2a8e4f1c9b73d05e82.d5.tunnel.example.net",
+          "arpDuplicate": false
         },
         {
           "dataset": "dns-beacon",
@@ -6262,7 +6422,8 @@
           "httpAuth": null,
           "tlsHandshakeType": null,
           "tlsSni": null,
-          "info": "Standard query response 0x8304 TXT 6d2a8e4f1c9b73d05e82.d5.tunnel.example.net TXT"
+          "info": "Standard query response 0x8304 TXT 6d2a8e4f1c9b73d05e82.d5.tunnel.example.net TXT",
+          "arpDuplicate": false
         },
         {
           "dataset": "dns-beacon",
@@ -6296,7 +6457,8 @@
           "httpAuth": null,
           "tlsHandshakeType": null,
           "tlsSni": null,
-          "info": "Standard query 0x8305 TXT c3b5f9a18e7d24c60b94.d6.tunnel.example.net"
+          "info": "Standard query 0x8305 TXT c3b5f9a18e7d24c60b94.d6.tunnel.example.net",
+          "arpDuplicate": false
         },
         {
           "dataset": "dns-beacon",
@@ -6330,7 +6492,8 @@
           "httpAuth": null,
           "tlsHandshakeType": null,
           "tlsSni": null,
-          "info": "Standard query response 0x8305 TXT c3b5f9a18e7d24c60b94.d6.tunnel.example.net TXT"
+          "info": "Standard query response 0x8305 TXT c3b5f9a18e7d24c60b94.d6.tunnel.example.net TXT",
+          "arpDuplicate": false
         },
         {
           "dataset": "dns-beacon",
@@ -6364,7 +6527,8 @@
           "httpAuth": null,
           "tlsHandshakeType": null,
           "tlsSni": null,
-          "info": "Standard query 0x8306 TXT 8a1d4e7f2b9c63a50d17.d7.tunnel.example.net"
+          "info": "Standard query 0x8306 TXT 8a1d4e7f2b9c63a50d17.d7.tunnel.example.net",
+          "arpDuplicate": false
         },
         {
           "dataset": "dns-beacon",
@@ -6398,7 +6562,8 @@
           "httpAuth": null,
           "tlsHandshakeType": null,
           "tlsSni": null,
-          "info": "Standard query response 0x8306 TXT 8a1d4e7f2b9c63a50d17.d7.tunnel.example.net TXT"
+          "info": "Standard query response 0x8306 TXT 8a1d4e7f2b9c63a50d17.d7.tunnel.example.net TXT",
+          "arpDuplicate": false
         },
         {
           "dataset": "dns-beacon",
@@ -6432,7 +6597,8 @@
           "httpAuth": null,
           "tlsHandshakeType": null,
           "tlsSni": null,
-          "info": "Standard query 0x8307 TXT e5c9a2b47f1d83e60c45.d8.tunnel.example.net"
+          "info": "Standard query 0x8307 TXT e5c9a2b47f1d83e60c45.d8.tunnel.example.net",
+          "arpDuplicate": false
         },
         {
           "dataset": "dns-beacon",
@@ -6466,7 +6632,8 @@
           "httpAuth": null,
           "tlsHandshakeType": null,
           "tlsSni": null,
-          "info": "Standard query response 0x8307 TXT e5c9a2b47f1d83e60c45.d8.tunnel.example.net TXT"
+          "info": "Standard query response 0x8307 TXT e5c9a2b47f1d83e60c45.d8.tunnel.example.net TXT",
+          "arpDuplicate": false
         },
         {
           "dataset": "dns-beacon",
@@ -6500,7 +6667,8 @@
           "httpAuth": null,
           "tlsHandshakeType": null,
           "tlsSni": null,
-          "info": "Standard query 0x8308 A 2b7f4c9a1e8d35b60a79.d9.tunnel.example.net"
+          "info": "Standard query 0x8308 A 2b7f4c9a1e8d35b60a79.d9.tunnel.example.net",
+          "arpDuplicate": false
         },
         {
           "dataset": "dns-beacon",
@@ -6534,7 +6702,8 @@
           "httpAuth": null,
           "tlsHandshakeType": null,
           "tlsSni": null,
-          "info": "Standard query response 0x8308 A 2b7f4c9a1e8d35b60a79.d9.tunnel.example.net A 198.51.100.77"
+          "info": "Standard query response 0x8308 A 2b7f4c9a1e8d35b60a79.d9.tunnel.example.net A 198.51.100.77",
+          "arpDuplicate": false
         },
         {
           "dataset": "dns-beacon",
@@ -6568,7 +6737,8 @@
           "httpAuth": null,
           "tlsHandshakeType": null,
           "tlsSni": null,
-          "info": "Standard query 0x8309 A d9e1b4c72a8f63d50e18.d10.tunnel.example.net"
+          "info": "Standard query 0x8309 A d9e1b4c72a8f63d50e18.d10.tunnel.example.net",
+          "arpDuplicate": false
         },
         {
           "dataset": "dns-beacon",
@@ -6602,7 +6772,8 @@
           "httpAuth": null,
           "tlsHandshakeType": null,
           "tlsSni": null,
-          "info": "Standard query response 0x8309 A d9e1b4c72a8f63d50e18.d10.tunnel.example.net A 198.51.100.77"
+          "info": "Standard query response 0x8309 A d9e1b4c72a8f63d50e18.d10.tunnel.example.net A 198.51.100.77",
+          "arpDuplicate": false
         },
         {
           "dataset": "dns-beacon",
@@ -6636,7 +6807,8 @@
           "httpAuth": null,
           "tlsHandshakeType": null,
           "tlsSni": null,
-          "info": "Standard query 0x830a A 7f3a9c2e5b8d14f60c32.d11.tunnel.example.net"
+          "info": "Standard query 0x830a A 7f3a9c2e5b8d14f60c32.d11.tunnel.example.net",
+          "arpDuplicate": false
         },
         {
           "dataset": "dns-beacon",
@@ -6670,7 +6842,8 @@
           "httpAuth": null,
           "tlsHandshakeType": null,
           "tlsSni": null,
-          "info": "Standard query response 0x830a A 7f3a9c2e5b8d14f60c32.d11.tunnel.example.net A 198.51.100.77"
+          "info": "Standard query response 0x830a A 7f3a9c2e5b8d14f60c32.d11.tunnel.example.net A 198.51.100.77",
+          "arpDuplicate": false
         },
         {
           "dataset": "dns-beacon",
@@ -6704,7 +6877,8 @@
           "httpAuth": null,
           "tlsHandshakeType": null,
           "tlsSni": null,
-          "info": "Standard query 0x830b A 1c6e8a4f9d2b73e50a64.d12.tunnel.example.net"
+          "info": "Standard query 0x830b A 1c6e8a4f9d2b73e50a64.d12.tunnel.example.net",
+          "arpDuplicate": false
         },
         {
           "dataset": "dns-beacon",
@@ -6738,7 +6912,8 @@
           "httpAuth": null,
           "tlsHandshakeType": null,
           "tlsSni": null,
-          "info": "Standard query response 0x830b A 1c6e8a4f9d2b73e50a64.d12.tunnel.example.net A 198.51.100.77"
+          "info": "Standard query response 0x830b A 1c6e8a4f9d2b73e50a64.d12.tunnel.example.net A 198.51.100.77",
+          "arpDuplicate": false
         },
         {
           "dataset": "dns-beacon",
@@ -6779,7 +6954,8 @@
           "httpAuth": null,
           "tlsHandshakeType": null,
           "tlsSni": null,
-          "info": "56000 \u2192 8080 [SYN] Seq=0 Win=65535 Len=0"
+          "info": "56000 \u2192 8080 [SYN] Seq=0 Win=65535 Len=0",
+          "arpDuplicate": false
         },
         {
           "dataset": "dns-beacon",
@@ -6820,7 +6996,8 @@
           "httpAuth": null,
           "tlsHandshakeType": null,
           "tlsSni": null,
-          "info": "8080 \u2192 56000 [SYN, ACK] Seq=0 Ack=1 Win=65535 Len=0"
+          "info": "8080 \u2192 56000 [SYN, ACK] Seq=0 Ack=1 Win=65535 Len=0",
+          "arpDuplicate": false
         },
         {
           "dataset": "dns-beacon",
@@ -6861,7 +7038,8 @@
           "httpAuth": null,
           "tlsHandshakeType": null,
           "tlsSni": null,
-          "info": "56000 \u2192 8080 [ACK] Seq=1 Ack=1 Win=65535 Len=0"
+          "info": "56000 \u2192 8080 [ACK] Seq=1 Ack=1 Win=65535 Len=0",
+          "arpDuplicate": false
         },
         {
           "dataset": "dns-beacon",
@@ -6902,7 +7080,8 @@
           "httpAuth": null,
           "tlsHandshakeType": null,
           "tlsSni": null,
-          "info": "GET /beacon?id=ws3 HTTP/1.1 "
+          "info": "GET /beacon?id=ws3 HTTP/1.1 ",
+          "arpDuplicate": false
         },
         {
           "dataset": "dns-beacon",
@@ -6943,7 +7122,8 @@
           "httpAuth": null,
           "tlsHandshakeType": null,
           "tlsSni": null,
-          "info": "HTTP/1.1 200 OK "
+          "info": "HTTP/1.1 200 OK ",
+          "arpDuplicate": false
         },
         {
           "dataset": "dns-beacon",
@@ -6984,7 +7164,8 @@
           "httpAuth": null,
           "tlsHandshakeType": null,
           "tlsSni": null,
-          "info": "56000 \u2192 8080 [FIN, ACK] Seq=102 Ack=63 Win=65535 Len=0"
+          "info": "56000 \u2192 8080 [FIN, ACK] Seq=102 Ack=63 Win=65535 Len=0",
+          "arpDuplicate": false
         },
         {
           "dataset": "dns-beacon",
@@ -7025,7 +7206,8 @@
           "httpAuth": null,
           "tlsHandshakeType": null,
           "tlsSni": null,
-          "info": "56001 \u2192 8080 [SYN] Seq=0 Win=65535 Len=0"
+          "info": "56001 \u2192 8080 [SYN] Seq=0 Win=65535 Len=0",
+          "arpDuplicate": false
         },
         {
           "dataset": "dns-beacon",
@@ -7066,7 +7248,8 @@
           "httpAuth": null,
           "tlsHandshakeType": null,
           "tlsSni": null,
-          "info": "8080 \u2192 56001 [SYN, ACK] Seq=0 Ack=1 Win=65535 Len=0"
+          "info": "8080 \u2192 56001 [SYN, ACK] Seq=0 Ack=1 Win=65535 Len=0",
+          "arpDuplicate": false
         },
         {
           "dataset": "dns-beacon",
@@ -7107,7 +7290,8 @@
           "httpAuth": null,
           "tlsHandshakeType": null,
           "tlsSni": null,
-          "info": "56001 \u2192 8080 [ACK] Seq=1 Ack=1 Win=65535 Len=0"
+          "info": "56001 \u2192 8080 [ACK] Seq=1 Ack=1 Win=65535 Len=0",
+          "arpDuplicate": false
         },
         {
           "dataset": "dns-beacon",
@@ -7148,7 +7332,8 @@
           "httpAuth": null,
           "tlsHandshakeType": null,
           "tlsSni": null,
-          "info": "GET /beacon?id=ws3 HTTP/1.1 "
+          "info": "GET /beacon?id=ws3 HTTP/1.1 ",
+          "arpDuplicate": false
         },
         {
           "dataset": "dns-beacon",
@@ -7189,7 +7374,8 @@
           "httpAuth": null,
           "tlsHandshakeType": null,
           "tlsSni": null,
-          "info": "HTTP/1.1 200 OK "
+          "info": "HTTP/1.1 200 OK ",
+          "arpDuplicate": false
         },
         {
           "dataset": "dns-beacon",
@@ -7230,7 +7416,8 @@
           "httpAuth": null,
           "tlsHandshakeType": null,
           "tlsSni": null,
-          "info": "56001 \u2192 8080 [FIN, ACK] Seq=102 Ack=63 Win=65535 Len=0"
+          "info": "56001 \u2192 8080 [FIN, ACK] Seq=102 Ack=63 Win=65535 Len=0",
+          "arpDuplicate": false
         },
         {
           "dataset": "dns-beacon",
@@ -7271,7 +7458,8 @@
           "httpAuth": null,
           "tlsHandshakeType": null,
           "tlsSni": null,
-          "info": "56002 \u2192 8080 [SYN] Seq=0 Win=65535 Len=0"
+          "info": "56002 \u2192 8080 [SYN] Seq=0 Win=65535 Len=0",
+          "arpDuplicate": false
         },
         {
           "dataset": "dns-beacon",
@@ -7312,7 +7500,8 @@
           "httpAuth": null,
           "tlsHandshakeType": null,
           "tlsSni": null,
-          "info": "8080 \u2192 56002 [SYN, ACK] Seq=0 Ack=1 Win=65535 Len=0"
+          "info": "8080 \u2192 56002 [SYN, ACK] Seq=0 Ack=1 Win=65535 Len=0",
+          "arpDuplicate": false
         },
         {
           "dataset": "dns-beacon",
@@ -7353,7 +7542,8 @@
           "httpAuth": null,
           "tlsHandshakeType": null,
           "tlsSni": null,
-          "info": "56002 \u2192 8080 [ACK] Seq=1 Ack=1 Win=65535 Len=0"
+          "info": "56002 \u2192 8080 [ACK] Seq=1 Ack=1 Win=65535 Len=0",
+          "arpDuplicate": false
         },
         {
           "dataset": "dns-beacon",
@@ -7394,7 +7584,8 @@
           "httpAuth": null,
           "tlsHandshakeType": null,
           "tlsSni": null,
-          "info": "GET /beacon?id=ws3 HTTP/1.1 "
+          "info": "GET /beacon?id=ws3 HTTP/1.1 ",
+          "arpDuplicate": false
         },
         {
           "dataset": "dns-beacon",
@@ -7435,7 +7626,8 @@
           "httpAuth": null,
           "tlsHandshakeType": null,
           "tlsSni": null,
-          "info": "HTTP/1.1 200 OK "
+          "info": "HTTP/1.1 200 OK ",
+          "arpDuplicate": false
         },
         {
           "dataset": "dns-beacon",
@@ -7476,7 +7668,8 @@
           "httpAuth": null,
           "tlsHandshakeType": null,
           "tlsSni": null,
-          "info": "56002 \u2192 8080 [FIN, ACK] Seq=102 Ack=63 Win=65535 Len=0"
+          "info": "56002 \u2192 8080 [FIN, ACK] Seq=102 Ack=63 Win=65535 Len=0",
+          "arpDuplicate": false
         },
         {
           "dataset": "dns-beacon",
@@ -7517,7 +7710,8 @@
           "httpAuth": null,
           "tlsHandshakeType": null,
           "tlsSni": null,
-          "info": "56003 \u2192 8080 [SYN] Seq=0 Win=65535 Len=0"
+          "info": "56003 \u2192 8080 [SYN] Seq=0 Win=65535 Len=0",
+          "arpDuplicate": false
         },
         {
           "dataset": "dns-beacon",
@@ -7558,7 +7752,8 @@
           "httpAuth": null,
           "tlsHandshakeType": null,
           "tlsSni": null,
-          "info": "8080 \u2192 56003 [SYN, ACK] Seq=0 Ack=1 Win=65535 Len=0"
+          "info": "8080 \u2192 56003 [SYN, ACK] Seq=0 Ack=1 Win=65535 Len=0",
+          "arpDuplicate": false
         },
         {
           "dataset": "dns-beacon",
@@ -7599,7 +7794,8 @@
           "httpAuth": null,
           "tlsHandshakeType": null,
           "tlsSni": null,
-          "info": "56003 \u2192 8080 [ACK] Seq=1 Ack=1 Win=65535 Len=0"
+          "info": "56003 \u2192 8080 [ACK] Seq=1 Ack=1 Win=65535 Len=0",
+          "arpDuplicate": false
         },
         {
           "dataset": "dns-beacon",
@@ -7640,7 +7836,8 @@
           "httpAuth": null,
           "tlsHandshakeType": null,
           "tlsSni": null,
-          "info": "GET /beacon?id=ws3 HTTP/1.1 "
+          "info": "GET /beacon?id=ws3 HTTP/1.1 ",
+          "arpDuplicate": false
         },
         {
           "dataset": "dns-beacon",
@@ -7681,7 +7878,8 @@
           "httpAuth": null,
           "tlsHandshakeType": null,
           "tlsSni": null,
-          "info": "HTTP/1.1 200 OK "
+          "info": "HTTP/1.1 200 OK ",
+          "arpDuplicate": false
         },
         {
           "dataset": "dns-beacon",
@@ -7722,7 +7920,8 @@
           "httpAuth": null,
           "tlsHandshakeType": null,
           "tlsSni": null,
-          "info": "56003 \u2192 8080 [FIN, ACK] Seq=102 Ack=63 Win=65535 Len=0"
+          "info": "56003 \u2192 8080 [FIN, ACK] Seq=102 Ack=63 Win=65535 Len=0",
+          "arpDuplicate": false
         },
         {
           "dataset": "dns-beacon",
@@ -7763,7 +7962,8 @@
           "httpAuth": null,
           "tlsHandshakeType": null,
           "tlsSni": null,
-          "info": "56004 \u2192 8080 [SYN] Seq=0 Win=65535 Len=0"
+          "info": "56004 \u2192 8080 [SYN] Seq=0 Win=65535 Len=0",
+          "arpDuplicate": false
         },
         {
           "dataset": "dns-beacon",
@@ -7804,7 +8004,8 @@
           "httpAuth": null,
           "tlsHandshakeType": null,
           "tlsSni": null,
-          "info": "8080 \u2192 56004 [SYN, ACK] Seq=0 Ack=1 Win=65535 Len=0"
+          "info": "8080 \u2192 56004 [SYN, ACK] Seq=0 Ack=1 Win=65535 Len=0",
+          "arpDuplicate": false
         },
         {
           "dataset": "dns-beacon",
@@ -7845,7 +8046,8 @@
           "httpAuth": null,
           "tlsHandshakeType": null,
           "tlsSni": null,
-          "info": "56004 \u2192 8080 [ACK] Seq=1 Ack=1 Win=65535 Len=0"
+          "info": "56004 \u2192 8080 [ACK] Seq=1 Ack=1 Win=65535 Len=0",
+          "arpDuplicate": false
         },
         {
           "dataset": "dns-beacon",
@@ -7886,7 +8088,8 @@
           "httpAuth": null,
           "tlsHandshakeType": null,
           "tlsSni": null,
-          "info": "GET /beacon?id=ws3 HTTP/1.1 "
+          "info": "GET /beacon?id=ws3 HTTP/1.1 ",
+          "arpDuplicate": false
         },
         {
           "dataset": "dns-beacon",
@@ -7927,7 +8130,8 @@
           "httpAuth": null,
           "tlsHandshakeType": null,
           "tlsSni": null,
-          "info": "HTTP/1.1 200 OK "
+          "info": "HTTP/1.1 200 OK ",
+          "arpDuplicate": false
         },
         {
           "dataset": "dns-beacon",
@@ -7968,7 +8172,8 @@
           "httpAuth": null,
           "tlsHandshakeType": null,
           "tlsSni": null,
-          "info": "56004 \u2192 8080 [FIN, ACK] Seq=102 Ack=63 Win=65535 Len=0"
+          "info": "56004 \u2192 8080 [FIN, ACK] Seq=102 Ack=63 Win=65535 Len=0",
+          "arpDuplicate": false
         },
         {
           "dataset": "dns-beacon",
@@ -8009,7 +8214,8 @@
           "httpAuth": null,
           "tlsHandshakeType": null,
           "tlsSni": null,
-          "info": "56005 \u2192 8080 [SYN] Seq=0 Win=65535 Len=0"
+          "info": "56005 \u2192 8080 [SYN] Seq=0 Win=65535 Len=0",
+          "arpDuplicate": false
         },
         {
           "dataset": "dns-beacon",
@@ -8050,7 +8256,8 @@
           "httpAuth": null,
           "tlsHandshakeType": null,
           "tlsSni": null,
-          "info": "8080 \u2192 56005 [SYN, ACK] Seq=0 Ack=1 Win=65535 Len=0"
+          "info": "8080 \u2192 56005 [SYN, ACK] Seq=0 Ack=1 Win=65535 Len=0",
+          "arpDuplicate": false
         },
         {
           "dataset": "dns-beacon",
@@ -8091,7 +8298,8 @@
           "httpAuth": null,
           "tlsHandshakeType": null,
           "tlsSni": null,
-          "info": "56005 \u2192 8080 [ACK] Seq=1 Ack=1 Win=65535 Len=0"
+          "info": "56005 \u2192 8080 [ACK] Seq=1 Ack=1 Win=65535 Len=0",
+          "arpDuplicate": false
         },
         {
           "dataset": "dns-beacon",
@@ -8132,7 +8340,8 @@
           "httpAuth": null,
           "tlsHandshakeType": null,
           "tlsSni": null,
-          "info": "GET /beacon?id=ws3 HTTP/1.1 "
+          "info": "GET /beacon?id=ws3 HTTP/1.1 ",
+          "arpDuplicate": false
         },
         {
           "dataset": "dns-beacon",
@@ -8173,7 +8382,8 @@
           "httpAuth": null,
           "tlsHandshakeType": null,
           "tlsSni": null,
-          "info": "HTTP/1.1 200 OK "
+          "info": "HTTP/1.1 200 OK ",
+          "arpDuplicate": false
         },
         {
           "dataset": "dns-beacon",
@@ -8214,7 +8424,8 @@
           "httpAuth": null,
           "tlsHandshakeType": null,
           "tlsSni": null,
-          "info": "56005 \u2192 8080 [FIN, ACK] Seq=102 Ack=63 Win=65535 Len=0"
+          "info": "56005 \u2192 8080 [FIN, ACK] Seq=102 Ack=63 Win=65535 Len=0",
+          "arpDuplicate": false
         },
         {
           "dataset": "dns-beacon",
@@ -8255,7 +8466,8 @@
           "httpAuth": null,
           "tlsHandshakeType": null,
           "tlsSni": null,
-          "info": "56006 \u2192 8080 [SYN] Seq=0 Win=65535 Len=0"
+          "info": "56006 \u2192 8080 [SYN] Seq=0 Win=65535 Len=0",
+          "arpDuplicate": false
         },
         {
           "dataset": "dns-beacon",
@@ -8296,7 +8508,8 @@
           "httpAuth": null,
           "tlsHandshakeType": null,
           "tlsSni": null,
-          "info": "8080 \u2192 56006 [SYN, ACK] Seq=0 Ack=1 Win=65535 Len=0"
+          "info": "8080 \u2192 56006 [SYN, ACK] Seq=0 Ack=1 Win=65535 Len=0",
+          "arpDuplicate": false
         },
         {
           "dataset": "dns-beacon",
@@ -8337,7 +8550,8 @@
           "httpAuth": null,
           "tlsHandshakeType": null,
           "tlsSni": null,
-          "info": "56006 \u2192 8080 [ACK] Seq=1 Ack=1 Win=65535 Len=0"
+          "info": "56006 \u2192 8080 [ACK] Seq=1 Ack=1 Win=65535 Len=0",
+          "arpDuplicate": false
         },
         {
           "dataset": "dns-beacon",
@@ -8378,7 +8592,8 @@
           "httpAuth": null,
           "tlsHandshakeType": null,
           "tlsSni": null,
-          "info": "GET /beacon?id=ws3 HTTP/1.1 "
+          "info": "GET /beacon?id=ws3 HTTP/1.1 ",
+          "arpDuplicate": false
         },
         {
           "dataset": "dns-beacon",
@@ -8419,7 +8634,8 @@
           "httpAuth": null,
           "tlsHandshakeType": null,
           "tlsSni": null,
-          "info": "HTTP/1.1 200 OK "
+          "info": "HTTP/1.1 200 OK ",
+          "arpDuplicate": false
         },
         {
           "dataset": "dns-beacon",
@@ -8460,7 +8676,8 @@
           "httpAuth": null,
           "tlsHandshakeType": null,
           "tlsSni": null,
-          "info": "56006 \u2192 8080 [FIN, ACK] Seq=102 Ack=63 Win=65535 Len=0"
+          "info": "56006 \u2192 8080 [FIN, ACK] Seq=102 Ack=63 Win=65535 Len=0",
+          "arpDuplicate": false
         },
         {
           "dataset": "dns-beacon",
@@ -8501,7 +8718,8 @@
           "httpAuth": null,
           "tlsHandshakeType": null,
           "tlsSni": null,
-          "info": "56007 \u2192 8080 [SYN] Seq=0 Win=65535 Len=0"
+          "info": "56007 \u2192 8080 [SYN] Seq=0 Win=65535 Len=0",
+          "arpDuplicate": false
         },
         {
           "dataset": "dns-beacon",
@@ -8542,7 +8760,8 @@
           "httpAuth": null,
           "tlsHandshakeType": null,
           "tlsSni": null,
-          "info": "8080 \u2192 56007 [SYN, ACK] Seq=0 Ack=1 Win=65535 Len=0"
+          "info": "8080 \u2192 56007 [SYN, ACK] Seq=0 Ack=1 Win=65535 Len=0",
+          "arpDuplicate": false
         },
         {
           "dataset": "dns-beacon",
@@ -8583,7 +8802,8 @@
           "httpAuth": null,
           "tlsHandshakeType": null,
           "tlsSni": null,
-          "info": "56007 \u2192 8080 [ACK] Seq=1 Ack=1 Win=65535 Len=0"
+          "info": "56007 \u2192 8080 [ACK] Seq=1 Ack=1 Win=65535 Len=0",
+          "arpDuplicate": false
         },
         {
           "dataset": "dns-beacon",
@@ -8624,7 +8844,8 @@
           "httpAuth": null,
           "tlsHandshakeType": null,
           "tlsSni": null,
-          "info": "GET /beacon?id=ws3 HTTP/1.1 "
+          "info": "GET /beacon?id=ws3 HTTP/1.1 ",
+          "arpDuplicate": false
         },
         {
           "dataset": "dns-beacon",
@@ -8665,7 +8886,8 @@
           "httpAuth": null,
           "tlsHandshakeType": null,
           "tlsSni": null,
-          "info": "HTTP/1.1 200 OK "
+          "info": "HTTP/1.1 200 OK ",
+          "arpDuplicate": false
         },
         {
           "dataset": "dns-beacon",
@@ -8706,7 +8928,8 @@
           "httpAuth": null,
           "tlsHandshakeType": null,
           "tlsSni": null,
-          "info": "56007 \u2192 8080 [FIN, ACK] Seq=102 Ack=63 Win=65535 Len=0"
+          "info": "56007 \u2192 8080 [FIN, ACK] Seq=102 Ack=63 Win=65535 Len=0",
+          "arpDuplicate": false
         },
         {
           "dataset": "dns-beacon",
@@ -8747,7 +8970,8 @@
           "httpAuth": null,
           "tlsHandshakeType": null,
           "tlsSni": null,
-          "info": "57000 \u2192 8443 [SYN] Seq=0 Win=65535 Len=0"
+          "info": "57000 \u2192 8443 [SYN] Seq=0 Win=65535 Len=0",
+          "arpDuplicate": false
         },
         {
           "dataset": "dns-beacon",
@@ -8788,7 +9012,8 @@
           "httpAuth": null,
           "tlsHandshakeType": null,
           "tlsSni": null,
-          "info": "8443 \u2192 57000 [SYN, ACK] Seq=0 Ack=1 Win=65535 Len=0"
+          "info": "8443 \u2192 57000 [SYN, ACK] Seq=0 Ack=1 Win=65535 Len=0",
+          "arpDuplicate": false
         },
         {
           "dataset": "dns-beacon",
@@ -8829,7 +9054,8 @@
           "httpAuth": null,
           "tlsHandshakeType": null,
           "tlsSni": null,
-          "info": "57000 \u2192 8443 [ACK] Seq=1 Ack=1 Win=65535 Len=0"
+          "info": "57000 \u2192 8443 [ACK] Seq=1 Ack=1 Win=65535 Len=0",
+          "arpDuplicate": false
         },
         {
           "dataset": "dns-beacon",
@@ -8870,7 +9096,8 @@
           "httpAuth": null,
           "tlsHandshakeType": null,
           "tlsSni": null,
-          "info": "GET /poll?node=rogue HTTP/1.1 "
+          "info": "GET /poll?node=rogue HTTP/1.1 ",
+          "arpDuplicate": false
         },
         {
           "dataset": "dns-beacon",
@@ -8911,7 +9138,8 @@
           "httpAuth": null,
           "tlsHandshakeType": null,
           "tlsSni": null,
-          "info": "HTTP/1.1 200 OK "
+          "info": "HTTP/1.1 200 OK ",
+          "arpDuplicate": false
         },
         {
           "dataset": "dns-beacon",
@@ -8952,7 +9180,8 @@
           "httpAuth": null,
           "tlsHandshakeType": null,
           "tlsSni": null,
-          "info": "57000 \u2192 8443 [FIN, ACK] Seq=104 Ack=63 Win=65535 Len=0"
+          "info": "57000 \u2192 8443 [FIN, ACK] Seq=104 Ack=63 Win=65535 Len=0",
+          "arpDuplicate": false
         },
         {
           "dataset": "dns-beacon",
@@ -8993,7 +9222,8 @@
           "httpAuth": null,
           "tlsHandshakeType": null,
           "tlsSni": null,
-          "info": "57001 \u2192 8443 [SYN] Seq=0 Win=65535 Len=0"
+          "info": "57001 \u2192 8443 [SYN] Seq=0 Win=65535 Len=0",
+          "arpDuplicate": false
         },
         {
           "dataset": "dns-beacon",
@@ -9034,7 +9264,8 @@
           "httpAuth": null,
           "tlsHandshakeType": null,
           "tlsSni": null,
-          "info": "8443 \u2192 57001 [SYN, ACK] Seq=0 Ack=1 Win=65535 Len=0"
+          "info": "8443 \u2192 57001 [SYN, ACK] Seq=0 Ack=1 Win=65535 Len=0",
+          "arpDuplicate": false
         },
         {
           "dataset": "dns-beacon",
@@ -9075,7 +9306,8 @@
           "httpAuth": null,
           "tlsHandshakeType": null,
           "tlsSni": null,
-          "info": "57001 \u2192 8443 [ACK] Seq=1 Ack=1 Win=65535 Len=0"
+          "info": "57001 \u2192 8443 [ACK] Seq=1 Ack=1 Win=65535 Len=0",
+          "arpDuplicate": false
         },
         {
           "dataset": "dns-beacon",
@@ -9116,7 +9348,8 @@
           "httpAuth": null,
           "tlsHandshakeType": null,
           "tlsSni": null,
-          "info": "GET /poll?node=rogue HTTP/1.1 "
+          "info": "GET /poll?node=rogue HTTP/1.1 ",
+          "arpDuplicate": false
         },
         {
           "dataset": "dns-beacon",
@@ -9157,7 +9390,8 @@
           "httpAuth": null,
           "tlsHandshakeType": null,
           "tlsSni": null,
-          "info": "HTTP/1.1 200 OK "
+          "info": "HTTP/1.1 200 OK ",
+          "arpDuplicate": false
         },
         {
           "dataset": "dns-beacon",
@@ -9198,7 +9432,8 @@
           "httpAuth": null,
           "tlsHandshakeType": null,
           "tlsSni": null,
-          "info": "57001 \u2192 8443 [FIN, ACK] Seq=104 Ack=63 Win=65535 Len=0"
+          "info": "57001 \u2192 8443 [FIN, ACK] Seq=104 Ack=63 Win=65535 Len=0",
+          "arpDuplicate": false
         },
         {
           "dataset": "dns-beacon",
@@ -9239,7 +9474,8 @@
           "httpAuth": null,
           "tlsHandshakeType": null,
           "tlsSni": null,
-          "info": "57002 \u2192 8443 [SYN] Seq=0 Win=65535 Len=0"
+          "info": "57002 \u2192 8443 [SYN] Seq=0 Win=65535 Len=0",
+          "arpDuplicate": false
         },
         {
           "dataset": "dns-beacon",
@@ -9280,7 +9516,8 @@
           "httpAuth": null,
           "tlsHandshakeType": null,
           "tlsSni": null,
-          "info": "8443 \u2192 57002 [SYN, ACK] Seq=0 Ack=1 Win=65535 Len=0"
+          "info": "8443 \u2192 57002 [SYN, ACK] Seq=0 Ack=1 Win=65535 Len=0",
+          "arpDuplicate": false
         },
         {
           "dataset": "dns-beacon",
@@ -9321,7 +9558,8 @@
           "httpAuth": null,
           "tlsHandshakeType": null,
           "tlsSni": null,
-          "info": "57002 \u2192 8443 [ACK] Seq=1 Ack=1 Win=65535 Len=0"
+          "info": "57002 \u2192 8443 [ACK] Seq=1 Ack=1 Win=65535 Len=0",
+          "arpDuplicate": false
         },
         {
           "dataset": "dns-beacon",
@@ -9362,7 +9600,8 @@
           "httpAuth": null,
           "tlsHandshakeType": null,
           "tlsSni": null,
-          "info": "GET /poll?node=rogue HTTP/1.1 "
+          "info": "GET /poll?node=rogue HTTP/1.1 ",
+          "arpDuplicate": false
         },
         {
           "dataset": "dns-beacon",
@@ -9403,7 +9642,8 @@
           "httpAuth": null,
           "tlsHandshakeType": null,
           "tlsSni": null,
-          "info": "HTTP/1.1 200 OK "
+          "info": "HTTP/1.1 200 OK ",
+          "arpDuplicate": false
         },
         {
           "dataset": "dns-beacon",
@@ -9444,7 +9684,8 @@
           "httpAuth": null,
           "tlsHandshakeType": null,
           "tlsSni": null,
-          "info": "57002 \u2192 8443 [FIN, ACK] Seq=104 Ack=63 Win=65535 Len=0"
+          "info": "57002 \u2192 8443 [FIN, ACK] Seq=104 Ack=63 Win=65535 Len=0",
+          "arpDuplicate": false
         },
         {
           "dataset": "dns-beacon",
@@ -9485,7 +9726,8 @@
           "httpAuth": null,
           "tlsHandshakeType": null,
           "tlsSni": null,
-          "info": "57003 \u2192 8443 [SYN] Seq=0 Win=65535 Len=0"
+          "info": "57003 \u2192 8443 [SYN] Seq=0 Win=65535 Len=0",
+          "arpDuplicate": false
         },
         {
           "dataset": "dns-beacon",
@@ -9526,7 +9768,8 @@
           "httpAuth": null,
           "tlsHandshakeType": null,
           "tlsSni": null,
-          "info": "8443 \u2192 57003 [SYN, ACK] Seq=0 Ack=1 Win=65535 Len=0"
+          "info": "8443 \u2192 57003 [SYN, ACK] Seq=0 Ack=1 Win=65535 Len=0",
+          "arpDuplicate": false
         },
         {
           "dataset": "dns-beacon",
@@ -9567,7 +9810,8 @@
           "httpAuth": null,
           "tlsHandshakeType": null,
           "tlsSni": null,
-          "info": "57003 \u2192 8443 [ACK] Seq=1 Ack=1 Win=65535 Len=0"
+          "info": "57003 \u2192 8443 [ACK] Seq=1 Ack=1 Win=65535 Len=0",
+          "arpDuplicate": false
         },
         {
           "dataset": "dns-beacon",
@@ -9608,7 +9852,8 @@
           "httpAuth": null,
           "tlsHandshakeType": null,
           "tlsSni": null,
-          "info": "GET /poll?node=rogue HTTP/1.1 "
+          "info": "GET /poll?node=rogue HTTP/1.1 ",
+          "arpDuplicate": false
         },
         {
           "dataset": "dns-beacon",
@@ -9649,7 +9894,8 @@
           "httpAuth": null,
           "tlsHandshakeType": null,
           "tlsSni": null,
-          "info": "HTTP/1.1 200 OK "
+          "info": "HTTP/1.1 200 OK ",
+          "arpDuplicate": false
         },
         {
           "dataset": "dns-beacon",
@@ -9690,7 +9936,8 @@
           "httpAuth": null,
           "tlsHandshakeType": null,
           "tlsSni": null,
-          "info": "57003 \u2192 8443 [FIN, ACK] Seq=104 Ack=63 Win=65535 Len=0"
+          "info": "57003 \u2192 8443 [FIN, ACK] Seq=104 Ack=63 Win=65535 Len=0",
+          "arpDuplicate": false
         }
       ]
     },
@@ -9729,7 +9976,8 @@
           "httpAuth": null,
           "tlsHandshakeType": null,
           "tlsSni": null,
-          "info": "Who has 10.10.10.1? Tell 10.10.10.11"
+          "info": "Who has 10.10.10.1? Tell 10.10.10.11",
+          "arpDuplicate": false
         },
         {
           "dataset": "triage",
@@ -9763,7 +10011,8 @@
           "httpAuth": null,
           "tlsHandshakeType": null,
           "tlsSni": null,
-          "info": "10.10.10.1 is at 02:00:10:00:00:01"
+          "info": "10.10.10.1 is at 02:00:10:00:00:01",
+          "arpDuplicate": false
         },
         {
           "dataset": "triage",
@@ -9797,7 +10046,8 @@
           "httpAuth": null,
           "tlsHandshakeType": null,
           "tlsSni": null,
-          "info": "Standard query 0x9001 A portal.example.com"
+          "info": "Standard query 0x9001 A portal.example.com",
+          "arpDuplicate": false
         },
         {
           "dataset": "triage",
@@ -9831,7 +10081,8 @@
           "httpAuth": null,
           "tlsHandshakeType": null,
           "tlsSni": null,
-          "info": "Standard query response 0x9001 A portal.example.com A 10.10.20.20"
+          "info": "Standard query response 0x9001 A portal.example.com A 10.10.20.20",
+          "arpDuplicate": false
         },
         {
           "dataset": "triage",
@@ -9872,7 +10123,8 @@
           "httpAuth": null,
           "tlsHandshakeType": null,
           "tlsSni": null,
-          "info": "51100 \u2192 80 [SYN] Seq=0 Win=65535 Len=0"
+          "info": "51100 \u2192 80 [SYN] Seq=0 Win=65535 Len=0",
+          "arpDuplicate": false
         },
         {
           "dataset": "triage",
@@ -9913,7 +10165,8 @@
           "httpAuth": null,
           "tlsHandshakeType": null,
           "tlsSni": null,
-          "info": "80 \u2192 51100 [SYN, ACK] Seq=0 Ack=1 Win=65535 Len=0"
+          "info": "80 \u2192 51100 [SYN, ACK] Seq=0 Ack=1 Win=65535 Len=0",
+          "arpDuplicate": false
         },
         {
           "dataset": "triage",
@@ -9954,7 +10207,8 @@
           "httpAuth": null,
           "tlsHandshakeType": null,
           "tlsSni": null,
-          "info": "51100 \u2192 80 [ACK] Seq=1 Ack=1 Win=65535 Len=0"
+          "info": "51100 \u2192 80 [ACK] Seq=1 Ack=1 Win=65535 Len=0",
+          "arpDuplicate": false
         },
         {
           "dataset": "triage",
@@ -9995,7 +10249,8 @@
           "httpAuth": null,
           "tlsHandshakeType": null,
           "tlsSni": null,
-          "info": "GET /status HTTP/1.1 "
+          "info": "GET /status HTTP/1.1 ",
+          "arpDuplicate": false
         },
         {
           "dataset": "triage",
@@ -10036,7 +10291,8 @@
           "httpAuth": null,
           "tlsHandshakeType": null,
           "tlsSni": null,
-          "info": "80 \u2192 51100 [ACK] Seq=1 Ack=70 Win=65535 Len=0"
+          "info": "80 \u2192 51100 [ACK] Seq=1 Ack=70 Win=65535 Len=0",
+          "arpDuplicate": false
         },
         {
           "dataset": "triage",
@@ -10077,7 +10333,8 @@
           "httpAuth": null,
           "tlsHandshakeType": null,
           "tlsSni": null,
-          "info": "HTTP/1.1 200 OK "
+          "info": "HTTP/1.1 200 OK ",
+          "arpDuplicate": false
         },
         {
           "dataset": "triage",
@@ -10118,7 +10375,8 @@
           "httpAuth": null,
           "tlsHandshakeType": null,
           "tlsSni": null,
-          "info": "51100 \u2192 80 [ACK] Seq=70 Ack=60 Win=65535 Len=0"
+          "info": "51100 \u2192 80 [ACK] Seq=70 Ack=60 Win=65535 Len=0",
+          "arpDuplicate": false
         },
         {
           "dataset": "triage",
@@ -10159,7 +10417,8 @@
           "httpAuth": null,
           "tlsHandshakeType": null,
           "tlsSni": null,
-          "info": "51100 \u2192 80 [FIN, ACK] Seq=70 Ack=60 Win=65535 Len=0"
+          "info": "51100 \u2192 80 [FIN, ACK] Seq=70 Ack=60 Win=65535 Len=0",
+          "arpDuplicate": false
         },
         {
           "dataset": "triage",
@@ -10200,7 +10459,8 @@
           "httpAuth": null,
           "tlsHandshakeType": null,
           "tlsSni": null,
-          "info": "80 \u2192 51100 [ACK] Seq=60 Ack=71 Win=65535 Len=0"
+          "info": "80 \u2192 51100 [ACK] Seq=60 Ack=71 Win=65535 Len=0",
+          "arpDuplicate": false
         },
         {
           "dataset": "triage",
@@ -10241,7 +10501,8 @@
           "httpAuth": null,
           "tlsHandshakeType": null,
           "tlsSni": null,
-          "info": "80 \u2192 51100 [FIN, ACK] Seq=60 Ack=71 Win=65535 Len=0"
+          "info": "80 \u2192 51100 [FIN, ACK] Seq=60 Ack=71 Win=65535 Len=0",
+          "arpDuplicate": false
         },
         {
           "dataset": "triage",
@@ -10282,7 +10543,8 @@
           "httpAuth": null,
           "tlsHandshakeType": null,
           "tlsSni": null,
-          "info": "51100 \u2192 80 [ACK] Seq=71 Ack=61 Win=65535 Len=0"
+          "info": "51100 \u2192 80 [ACK] Seq=71 Ack=61 Win=65535 Len=0",
+          "arpDuplicate": false
         },
         {
           "dataset": "triage",
@@ -10316,7 +10578,8 @@
           "httpAuth": null,
           "tlsHandshakeType": null,
           "tlsSni": null,
-          "info": "Standard query 0x9002 A app.example.com"
+          "info": "Standard query 0x9002 A app.example.com",
+          "arpDuplicate": false
         },
         {
           "dataset": "triage",
@@ -10350,7 +10613,8 @@
           "httpAuth": null,
           "tlsHandshakeType": null,
           "tlsSni": null,
-          "info": "Standard query response 0x9002 A app.example.com A 10.10.20.20"
+          "info": "Standard query response 0x9002 A app.example.com A 10.10.20.20",
+          "arpDuplicate": false
         },
         {
           "dataset": "triage",
@@ -10391,7 +10655,8 @@
           "httpAuth": null,
           "tlsHandshakeType": null,
           "tlsSni": null,
-          "info": "51243 \u2192 443 [SYN] Seq=0 Win=65535 Len=0"
+          "info": "51243 \u2192 443 [SYN] Seq=0 Win=65535 Len=0",
+          "arpDuplicate": false
         },
         {
           "dataset": "triage",
@@ -10432,7 +10697,8 @@
           "httpAuth": null,
           "tlsHandshakeType": null,
           "tlsSni": null,
-          "info": "443 \u2192 51243 [SYN, ACK] Seq=0 Ack=1 Win=65535 Len=0"
+          "info": "443 \u2192 51243 [SYN, ACK] Seq=0 Ack=1 Win=65535 Len=0",
+          "arpDuplicate": false
         },
         {
           "dataset": "triage",
@@ -10473,7 +10739,8 @@
           "httpAuth": null,
           "tlsHandshakeType": null,
           "tlsSni": null,
-          "info": "51243 \u2192 443 [ACK] Seq=1 Ack=1 Win=65535 Len=0"
+          "info": "51243 \u2192 443 [ACK] Seq=1 Ack=1 Win=65535 Len=0",
+          "arpDuplicate": false
         },
         {
           "dataset": "triage",
@@ -10514,7 +10781,8 @@
           "httpAuth": null,
           "tlsHandshakeType": 1,
           "tlsSni": "app.example.com",
-          "info": "Client Hello (SNI=app.example.com)"
+          "info": "Client Hello (SNI=app.example.com)",
+          "arpDuplicate": false
         },
         {
           "dataset": "triage",
@@ -10555,7 +10823,8 @@
           "httpAuth": null,
           "tlsHandshakeType": null,
           "tlsSni": null,
-          "info": "443 \u2192 51243 [ACK] Seq=1 Ack=77 Win=65535 Len=0"
+          "info": "443 \u2192 51243 [ACK] Seq=1 Ack=77 Win=65535 Len=0",
+          "arpDuplicate": false
         },
         {
           "dataset": "triage",
@@ -10596,7 +10865,8 @@
           "httpAuth": null,
           "tlsHandshakeType": 2,
           "tlsSni": null,
-          "info": "Server Hello"
+          "info": "Server Hello",
+          "arpDuplicate": false
         },
         {
           "dataset": "triage",
@@ -10637,7 +10907,8 @@
           "httpAuth": null,
           "tlsHandshakeType": null,
           "tlsSni": null,
-          "info": "51243 \u2192 443 [ACK] Seq=77 Ack=48 Win=65535 Len=0"
+          "info": "51243 \u2192 443 [ACK] Seq=77 Ack=48 Win=65535 Len=0",
+          "arpDuplicate": false
         },
         {
           "dataset": "triage",
@@ -10678,7 +10949,8 @@
           "httpAuth": null,
           "tlsHandshakeType": null,
           "tlsSni": null,
-          "info": "Application Data"
+          "info": "Application Data",
+          "arpDuplicate": false
         },
         {
           "dataset": "triage",
@@ -10719,7 +10991,8 @@
           "httpAuth": null,
           "tlsHandshakeType": null,
           "tlsSni": null,
-          "info": "443 \u2192 51243 [ACK] Seq=48 Ack=123 Win=65535 Len=0"
+          "info": "443 \u2192 51243 [ACK] Seq=48 Ack=123 Win=65535 Len=0",
+          "arpDuplicate": false
         },
         {
           "dataset": "triage",
@@ -10760,7 +11033,8 @@
           "httpAuth": null,
           "tlsHandshakeType": null,
           "tlsSni": null,
-          "info": "51243 \u2192 443 [FIN, ACK] Seq=123 Ack=48 Win=65535 Len=0"
+          "info": "51243 \u2192 443 [FIN, ACK] Seq=123 Ack=48 Win=65535 Len=0",
+          "arpDuplicate": false
         },
         {
           "dataset": "triage",
@@ -10801,7 +11075,8 @@
           "httpAuth": null,
           "tlsHandshakeType": null,
           "tlsSni": null,
-          "info": "443 \u2192 51243 [ACK] Seq=48 Ack=124 Win=65535 Len=0"
+          "info": "443 \u2192 51243 [ACK] Seq=48 Ack=124 Win=65535 Len=0",
+          "arpDuplicate": false
         },
         {
           "dataset": "triage",
@@ -10842,7 +11117,8 @@
           "httpAuth": null,
           "tlsHandshakeType": null,
           "tlsSni": null,
-          "info": "443 \u2192 51243 [FIN, ACK] Seq=48 Ack=124 Win=65535 Len=0"
+          "info": "443 \u2192 51243 [FIN, ACK] Seq=48 Ack=124 Win=65535 Len=0",
+          "arpDuplicate": false
         },
         {
           "dataset": "triage",
@@ -10883,7 +11159,8 @@
           "httpAuth": null,
           "tlsHandshakeType": null,
           "tlsSni": null,
-          "info": "51243 \u2192 443 [ACK] Seq=124 Ack=49 Win=65535 Len=0"
+          "info": "51243 \u2192 443 [ACK] Seq=124 Ack=49 Win=65535 Len=0",
+          "arpDuplicate": false
         },
         {
           "dataset": "triage",
@@ -10917,7 +11194,8 @@
           "httpAuth": null,
           "tlsHandshakeType": null,
           "tlsSni": null,
-          "info": "NTP Version 4, client"
+          "info": "NTP Version 4, client",
+          "arpDuplicate": false
         },
         {
           "dataset": "triage",
@@ -10951,7 +11229,8 @@
           "httpAuth": null,
           "tlsHandshakeType": null,
           "tlsSni": null,
-          "info": "NTP Version 4, server"
+          "info": "NTP Version 4, server",
+          "arpDuplicate": false
         },
         {
           "dataset": "triage",
@@ -10992,7 +11271,8 @@
           "httpAuth": null,
           "tlsHandshakeType": null,
           "tlsSni": null,
-          "info": "55022 \u2192 22 [SYN] Seq=0 Win=65535 Len=0"
+          "info": "55022 \u2192 22 [SYN] Seq=0 Win=65535 Len=0",
+          "arpDuplicate": false
         },
         {
           "dataset": "triage",
@@ -11033,7 +11313,8 @@
           "httpAuth": null,
           "tlsHandshakeType": null,
           "tlsSni": null,
-          "info": "22 \u2192 55022 [SYN, ACK] Seq=0 Ack=1 Win=65535 Len=0"
+          "info": "22 \u2192 55022 [SYN, ACK] Seq=0 Ack=1 Win=65535 Len=0",
+          "arpDuplicate": false
         },
         {
           "dataset": "triage",
@@ -11074,7 +11355,8 @@
           "httpAuth": null,
           "tlsHandshakeType": null,
           "tlsSni": null,
-          "info": "55022 \u2192 22 [ACK] Seq=1 Ack=1 Win=65535 Len=0"
+          "info": "55022 \u2192 22 [ACK] Seq=1 Ack=1 Win=65535 Len=0",
+          "arpDuplicate": false
         },
         {
           "dataset": "triage",
@@ -11115,7 +11397,8 @@
           "httpAuth": null,
           "tlsHandshakeType": null,
           "tlsSni": null,
-          "info": "Server: Protocol (SSH-2.0-OpenSSH_9.6p1)"
+          "info": "Server: Protocol (SSH-2.0-OpenSSH_9.6p1)",
+          "arpDuplicate": false
         },
         {
           "dataset": "triage",
@@ -11156,7 +11439,8 @@
           "httpAuth": null,
           "tlsHandshakeType": null,
           "tlsSni": null,
-          "info": "55022 \u2192 22 [ACK] Seq=1 Ack=24 Win=65535 Len=0"
+          "info": "55022 \u2192 22 [ACK] Seq=1 Ack=24 Win=65535 Len=0",
+          "arpDuplicate": false
         },
         {
           "dataset": "triage",
@@ -11197,7 +11481,8 @@
           "httpAuth": null,
           "tlsHandshakeType": null,
           "tlsSni": null,
-          "info": "Client: Protocol (SSH-2.0-OpenSSH_9.6p1)"
+          "info": "Client: Protocol (SSH-2.0-OpenSSH_9.6p1)",
+          "arpDuplicate": false
         },
         {
           "dataset": "triage",
@@ -11238,7 +11523,8 @@
           "httpAuth": null,
           "tlsHandshakeType": null,
           "tlsSni": null,
-          "info": "22 \u2192 55022 [ACK] Seq=24 Ack=24 Win=65535 Len=0"
+          "info": "22 \u2192 55022 [ACK] Seq=24 Ack=24 Win=65535 Len=0",
+          "arpDuplicate": false
         },
         {
           "dataset": "triage",
@@ -11279,7 +11565,8 @@
           "httpAuth": null,
           "tlsHandshakeType": null,
           "tlsSni": null,
-          "info": "55022 \u2192 22 [FIN, ACK] Seq=24 Ack=24 Win=65535 Len=0"
+          "info": "55022 \u2192 22 [FIN, ACK] Seq=24 Ack=24 Win=65535 Len=0",
+          "arpDuplicate": false
         },
         {
           "dataset": "triage",
@@ -11320,7 +11607,8 @@
           "httpAuth": null,
           "tlsHandshakeType": null,
           "tlsSni": null,
-          "info": "22 \u2192 55022 [ACK] Seq=24 Ack=25 Win=65535 Len=0"
+          "info": "22 \u2192 55022 [ACK] Seq=24 Ack=25 Win=65535 Len=0",
+          "arpDuplicate": false
         },
         {
           "dataset": "triage",
@@ -11361,7 +11649,8 @@
           "httpAuth": null,
           "tlsHandshakeType": null,
           "tlsSni": null,
-          "info": "22 \u2192 55022 [FIN, ACK] Seq=24 Ack=25 Win=65535 Len=0"
+          "info": "22 \u2192 55022 [FIN, ACK] Seq=24 Ack=25 Win=65535 Len=0",
+          "arpDuplicate": false
         },
         {
           "dataset": "triage",
@@ -11402,7 +11691,8 @@
           "httpAuth": null,
           "tlsHandshakeType": null,
           "tlsSni": null,
-          "info": "55022 \u2192 22 [ACK] Seq=25 Ack=25 Win=65535 Len=0"
+          "info": "55022 \u2192 22 [ACK] Seq=25 Ack=25 Win=65535 Len=0",
+          "arpDuplicate": false
         },
         {
           "dataset": "triage",
@@ -11436,7 +11726,8 @@
           "httpAuth": null,
           "tlsHandshakeType": null,
           "tlsSni": null,
-          "info": "10.10.10.1 is at 02:00:66:00:00:66"
+          "info": "10.10.10.1 is at 02:00:66:00:00:66",
+          "arpDuplicate": true
         },
         {
           "dataset": "triage",
@@ -11470,7 +11761,8 @@
           "httpAuth": null,
           "tlsHandshakeType": null,
           "tlsSni": null,
-          "info": "Gratuitous ARP for 10.10.10.1 (Reply) (duplicate use of 10.10.10.1 detected!)"
+          "info": "Gratuitous ARP for 10.10.10.1 (Reply) (duplicate use of 10.10.10.1 detected!)",
+          "arpDuplicate": true
         },
         {
           "dataset": "triage",
@@ -11511,7 +11803,8 @@
           "httpAuth": null,
           "tlsHandshakeType": null,
           "tlsSni": null,
-          "info": "51199 \u2192 443 [SYN] Seq=0 Win=65535 Len=0"
+          "info": "51199 \u2192 443 [SYN] Seq=0 Win=65535 Len=0",
+          "arpDuplicate": false
         },
         {
           "dataset": "triage",
@@ -11552,7 +11845,8 @@
           "httpAuth": null,
           "tlsHandshakeType": null,
           "tlsSni": null,
-          "info": "51200 \u2192 80 [SYN] Seq=0 Win=65535 Len=0"
+          "info": "51200 \u2192 80 [SYN] Seq=0 Win=65535 Len=0",
+          "arpDuplicate": false
         },
         {
           "dataset": "triage",
@@ -11593,7 +11887,8 @@
           "httpAuth": null,
           "tlsHandshakeType": null,
           "tlsSni": null,
-          "info": "46000 \u2192 21 [SYN] Seq=0 Win=65535 Len=0"
+          "info": "46000 \u2192 21 [SYN] Seq=0 Win=65535 Len=0",
+          "arpDuplicate": false
         },
         {
           "dataset": "triage",
@@ -11634,7 +11929,8 @@
           "httpAuth": null,
           "tlsHandshakeType": null,
           "tlsSni": null,
-          "info": "21 \u2192 46000 [RST, ACK] Seq=1 Ack=1 Win=65535 Len=0"
+          "info": "21 \u2192 46000 [RST, ACK] Seq=1 Ack=1 Win=65535 Len=0",
+          "arpDuplicate": false
         },
         {
           "dataset": "triage",
@@ -11675,7 +11971,8 @@
           "httpAuth": null,
           "tlsHandshakeType": null,
           "tlsSni": null,
-          "info": "46001 \u2192 22 [SYN] Seq=0 Win=65535 Len=0"
+          "info": "46001 \u2192 22 [SYN] Seq=0 Win=65535 Len=0",
+          "arpDuplicate": false
         },
         {
           "dataset": "triage",
@@ -11716,7 +12013,8 @@
           "httpAuth": null,
           "tlsHandshakeType": null,
           "tlsSni": null,
-          "info": "22 \u2192 46001 [SYN, ACK] Seq=0 Ack=1 Win=65535 Len=0"
+          "info": "22 \u2192 46001 [SYN, ACK] Seq=0 Ack=1 Win=65535 Len=0",
+          "arpDuplicate": false
         },
         {
           "dataset": "triage",
@@ -11757,7 +12055,8 @@
           "httpAuth": null,
           "tlsHandshakeType": null,
           "tlsSni": null,
-          "info": "46001 \u2192 22 [RST] Seq=1 Win=65535 Len=0"
+          "info": "46001 \u2192 22 [RST] Seq=1 Win=65535 Len=0",
+          "arpDuplicate": false
         },
         {
           "dataset": "triage",
@@ -11798,7 +12097,8 @@
           "httpAuth": null,
           "tlsHandshakeType": null,
           "tlsSni": null,
-          "info": "46002 \u2192 23 [SYN] Seq=0 Win=65535 Len=0"
+          "info": "46002 \u2192 23 [SYN] Seq=0 Win=65535 Len=0",
+          "arpDuplicate": false
         },
         {
           "dataset": "triage",
@@ -11839,7 +12139,8 @@
           "httpAuth": null,
           "tlsHandshakeType": null,
           "tlsSni": null,
-          "info": "23 \u2192 46002 [RST, ACK] Seq=1 Ack=1 Win=65535 Len=0"
+          "info": "23 \u2192 46002 [RST, ACK] Seq=1 Ack=1 Win=65535 Len=0",
+          "arpDuplicate": false
         },
         {
           "dataset": "triage",
@@ -11880,7 +12181,8 @@
           "httpAuth": null,
           "tlsHandshakeType": null,
           "tlsSni": null,
-          "info": "46003 \u2192 80 [SYN] Seq=0 Win=65535 Len=0"
+          "info": "46003 \u2192 80 [SYN] Seq=0 Win=65535 Len=0",
+          "arpDuplicate": false
         },
         {
           "dataset": "triage",
@@ -11921,7 +12223,8 @@
           "httpAuth": null,
           "tlsHandshakeType": null,
           "tlsSni": null,
-          "info": "80 \u2192 46003 [SYN, ACK] Seq=0 Ack=1 Win=65535 Len=0"
+          "info": "80 \u2192 46003 [SYN, ACK] Seq=0 Ack=1 Win=65535 Len=0",
+          "arpDuplicate": false
         },
         {
           "dataset": "triage",
@@ -11962,7 +12265,8 @@
           "httpAuth": null,
           "tlsHandshakeType": null,
           "tlsSni": null,
-          "info": "46003 \u2192 80 [RST] Seq=1 Win=65535 Len=0"
+          "info": "46003 \u2192 80 [RST] Seq=1 Win=65535 Len=0",
+          "arpDuplicate": false
         },
         {
           "dataset": "triage",
@@ -12003,7 +12307,8 @@
           "httpAuth": null,
           "tlsHandshakeType": null,
           "tlsSni": null,
-          "info": "46004 \u2192 443 [SYN] Seq=0 Win=65535 Len=0"
+          "info": "46004 \u2192 443 [SYN] Seq=0 Win=65535 Len=0",
+          "arpDuplicate": false
         },
         {
           "dataset": "triage",
@@ -12044,7 +12349,8 @@
           "httpAuth": null,
           "tlsHandshakeType": null,
           "tlsSni": null,
-          "info": "443 \u2192 46004 [SYN, ACK] Seq=0 Ack=1 Win=65535 Len=0"
+          "info": "443 \u2192 46004 [SYN, ACK] Seq=0 Ack=1 Win=65535 Len=0",
+          "arpDuplicate": false
         },
         {
           "dataset": "triage",
@@ -12085,7 +12391,8 @@
           "httpAuth": null,
           "tlsHandshakeType": null,
           "tlsSni": null,
-          "info": "46004 \u2192 443 [RST] Seq=1 Win=65535 Len=0"
+          "info": "46004 \u2192 443 [RST] Seq=1 Win=65535 Len=0",
+          "arpDuplicate": false
         },
         {
           "dataset": "triage",
@@ -12126,7 +12433,8 @@
           "httpAuth": null,
           "tlsHandshakeType": null,
           "tlsSni": null,
-          "info": "46005 \u2192 3306 [SYN] Seq=0 Win=65535 Len=0"
+          "info": "46005 \u2192 3306 [SYN] Seq=0 Win=65535 Len=0",
+          "arpDuplicate": false
         },
         {
           "dataset": "triage",
@@ -12167,7 +12475,8 @@
           "httpAuth": null,
           "tlsHandshakeType": null,
           "tlsSni": null,
-          "info": "3306 \u2192 46005 [RST, ACK] Seq=1 Ack=1 Win=65535 Len=0"
+          "info": "3306 \u2192 46005 [RST, ACK] Seq=1 Ack=1 Win=65535 Len=0",
+          "arpDuplicate": false
         },
         {
           "dataset": "triage",
@@ -12208,7 +12517,8 @@
           "httpAuth": null,
           "tlsHandshakeType": null,
           "tlsSni": null,
-          "info": "46006 \u2192 8080 [SYN] Seq=0 Win=65535 Len=0"
+          "info": "46006 \u2192 8080 [SYN] Seq=0 Win=65535 Len=0",
+          "arpDuplicate": false
         },
         {
           "dataset": "triage",
@@ -12249,7 +12559,8 @@
           "httpAuth": null,
           "tlsHandshakeType": null,
           "tlsSni": null,
-          "info": "8080 \u2192 46006 [RST, ACK] Seq=1 Ack=1 Win=65535 Len=0"
+          "info": "8080 \u2192 46006 [RST, ACK] Seq=1 Ack=1 Win=65535 Len=0",
+          "arpDuplicate": false
         },
         {
           "dataset": "triage",
@@ -12290,7 +12601,8 @@
           "httpAuth": null,
           "tlsHandshakeType": null,
           "tlsSni": null,
-          "info": "47000 \u2192 21 [FIN, PSH, URG] Seq=1 Win=65535 Urg=0 Len=0"
+          "info": "47000 \u2192 21 [FIN, PSH, URG] Seq=1 Win=65535 Urg=0 Len=0",
+          "arpDuplicate": false
         },
         {
           "dataset": "triage",
@@ -12331,7 +12643,8 @@
           "httpAuth": null,
           "tlsHandshakeType": null,
           "tlsSni": null,
-          "info": "21 \u2192 47000 [RST, ACK] Seq=1 Ack=2 Win=65535 Len=0"
+          "info": "21 \u2192 47000 [RST, ACK] Seq=1 Ack=2 Win=65535 Len=0",
+          "arpDuplicate": false
         },
         {
           "dataset": "triage",
@@ -12372,7 +12685,8 @@
           "httpAuth": null,
           "tlsHandshakeType": null,
           "tlsSni": null,
-          "info": "47001 \u2192 25 [FIN, PSH, URG] Seq=1 Win=65535 Urg=0 Len=0"
+          "info": "47001 \u2192 25 [FIN, PSH, URG] Seq=1 Win=65535 Urg=0 Len=0",
+          "arpDuplicate": false
         },
         {
           "dataset": "triage",
@@ -12413,7 +12727,8 @@
           "httpAuth": null,
           "tlsHandshakeType": null,
           "tlsSni": null,
-          "info": "25 \u2192 47001 [RST, ACK] Seq=1 Ack=2 Win=65535 Len=0"
+          "info": "25 \u2192 47001 [RST, ACK] Seq=1 Ack=2 Win=65535 Len=0",
+          "arpDuplicate": false
         },
         {
           "dataset": "triage",
@@ -12454,7 +12769,8 @@
           "httpAuth": null,
           "tlsHandshakeType": null,
           "tlsSni": null,
-          "info": "47002 \u2192 80 [FIN, PSH, URG] Seq=1 Win=65535 Urg=0 Len=0"
+          "info": "47002 \u2192 80 [FIN, PSH, URG] Seq=1 Win=65535 Urg=0 Len=0",
+          "arpDuplicate": false
         },
         {
           "dataset": "triage",
@@ -12495,7 +12811,8 @@
           "httpAuth": null,
           "tlsHandshakeType": null,
           "tlsSni": null,
-          "info": "47003 \u2192 8080 [FIN, PSH, URG] Seq=1 Win=65535 Urg=0 Len=0"
+          "info": "47003 \u2192 8080 [FIN, PSH, URG] Seq=1 Win=65535 Urg=0 Len=0",
+          "arpDuplicate": false
         },
         {
           "dataset": "triage",
@@ -12536,7 +12853,8 @@
           "httpAuth": null,
           "tlsHandshakeType": null,
           "tlsSni": null,
-          "info": "8080 \u2192 47003 [RST, ACK] Seq=1 Ack=2 Win=65535 Len=0"
+          "info": "8080 \u2192 47003 [RST, ACK] Seq=1 Ack=2 Win=65535 Len=0",
+          "arpDuplicate": false
         },
         {
           "dataset": "triage",
@@ -12577,7 +12895,8 @@
           "httpAuth": null,
           "tlsHandshakeType": null,
           "tlsSni": null,
-          "info": "47100 \u2192 22 [SYN] Seq=0 Win=65535 Len=0"
+          "info": "47100 \u2192 22 [SYN] Seq=0 Win=65535 Len=0",
+          "arpDuplicate": false
         },
         {
           "dataset": "triage",
@@ -12618,7 +12937,8 @@
           "httpAuth": null,
           "tlsHandshakeType": null,
           "tlsSni": null,
-          "info": "22 \u2192 47100 [SYN, ACK] Seq=0 Ack=1 Win=65535 Len=0"
+          "info": "22 \u2192 47100 [SYN, ACK] Seq=0 Ack=1 Win=65535 Len=0",
+          "arpDuplicate": false
         },
         {
           "dataset": "triage",
@@ -12659,7 +12979,8 @@
           "httpAuth": null,
           "tlsHandshakeType": null,
           "tlsSni": null,
-          "info": "47100 \u2192 22 [RST] Seq=1 Win=65535 Len=0"
+          "info": "47100 \u2192 22 [RST] Seq=1 Win=65535 Len=0",
+          "arpDuplicate": false
         },
         {
           "dataset": "triage",
@@ -12700,7 +13021,8 @@
           "httpAuth": null,
           "tlsHandshakeType": null,
           "tlsSni": null,
-          "info": "47101 \u2192 23 [SYN] Seq=0 Win=65535 Len=0"
+          "info": "47101 \u2192 23 [SYN] Seq=0 Win=65535 Len=0",
+          "arpDuplicate": false
         },
         {
           "dataset": "triage",
@@ -12741,7 +13063,8 @@
           "httpAuth": null,
           "tlsHandshakeType": null,
           "tlsSni": null,
-          "info": "23 \u2192 47101 [RST, ACK] Seq=1 Ack=1 Win=65535 Len=0"
+          "info": "23 \u2192 47101 [RST, ACK] Seq=1 Ack=1 Win=65535 Len=0",
+          "arpDuplicate": false
         },
         {
           "dataset": "triage",
@@ -12782,7 +13105,8 @@
           "httpAuth": null,
           "tlsHandshakeType": null,
           "tlsSni": null,
-          "info": "47102 \u2192 443 [SYN] Seq=0 Win=65535 Len=0"
+          "info": "47102 \u2192 443 [SYN] Seq=0 Win=65535 Len=0",
+          "arpDuplicate": false
         },
         {
           "dataset": "triage",
@@ -12823,7 +13147,8 @@
           "httpAuth": null,
           "tlsHandshakeType": null,
           "tlsSni": null,
-          "info": "443 \u2192 47102 [SYN, ACK] Seq=0 Ack=1 Win=65535 Len=0"
+          "info": "443 \u2192 47102 [SYN, ACK] Seq=0 Ack=1 Win=65535 Len=0",
+          "arpDuplicate": false
         },
         {
           "dataset": "triage",
@@ -12864,7 +13189,8 @@
           "httpAuth": null,
           "tlsHandshakeType": null,
           "tlsSni": null,
-          "info": "47102 \u2192 443 [RST] Seq=1 Win=65535 Len=0"
+          "info": "47102 \u2192 443 [RST] Seq=1 Win=65535 Len=0",
+          "arpDuplicate": false
         },
         {
           "dataset": "triage",
@@ -12905,7 +13231,8 @@
           "httpAuth": null,
           "tlsHandshakeType": null,
           "tlsSni": null,
-          "info": "47103 \u2192 3389 [SYN] Seq=0 Win=65535 Len=0"
+          "info": "47103 \u2192 3389 [SYN] Seq=0 Win=65535 Len=0",
+          "arpDuplicate": false
         },
         {
           "dataset": "triage",
@@ -12946,7 +13273,8 @@
           "httpAuth": null,
           "tlsHandshakeType": null,
           "tlsSni": null,
-          "info": "3389 \u2192 47103 [RST, ACK] Seq=1 Ack=1 Win=65535 Len=0"
+          "info": "3389 \u2192 47103 [RST, ACK] Seq=1 Ack=1 Win=65535 Len=0",
+          "arpDuplicate": false
         },
         {
           "dataset": "triage",
@@ -12980,7 +13308,8 @@
           "httpAuth": null,
           "tlsHandshakeType": null,
           "tlsSni": null,
-          "info": "Standard query 0x9500 TXT d4f1a9c2e8b703a19e2c.s1.exfil.example.net"
+          "info": "Standard query 0x9500 TXT d4f1a9c2e8b703a19e2c.s1.exfil.example.net",
+          "arpDuplicate": false
         },
         {
           "dataset": "triage",
@@ -13014,7 +13343,8 @@
           "httpAuth": null,
           "tlsHandshakeType": null,
           "tlsSni": null,
-          "info": "Standard query response 0x9500 TXT d4f1a9c2e8b703a19e2c.s1.exfil.example.net TXT"
+          "info": "Standard query response 0x9500 TXT d4f1a9c2e8b703a19e2c.s1.exfil.example.net TXT",
+          "arpDuplicate": false
         },
         {
           "dataset": "triage",
@@ -13048,7 +13378,8 @@
           "httpAuth": null,
           "tlsHandshakeType": null,
           "tlsSni": null,
-          "info": "Standard query 0x9501 TXT 7a3e9c1b5d8f24a60e71.s2.exfil.example.net"
+          "info": "Standard query 0x9501 TXT 7a3e9c1b5d8f24a60e71.s2.exfil.example.net",
+          "arpDuplicate": false
         },
         {
           "dataset": "triage",
@@ -13082,7 +13413,8 @@
           "httpAuth": null,
           "tlsHandshakeType": null,
           "tlsSni": null,
-          "info": "Standard query response 0x9501 TXT 7a3e9c1b5d8f24a60e71.s2.exfil.example.net TXT"
+          "info": "Standard query response 0x9501 TXT 7a3e9c1b5d8f24a60e71.s2.exfil.example.net TXT",
+          "arpDuplicate": false
         },
         {
           "dataset": "triage",
@@ -13116,7 +13448,8 @@
           "httpAuth": null,
           "tlsHandshakeType": null,
           "tlsSni": null,
-          "info": "Standard query 0x9502 TXT c8b2e4f9a1d735c60b83.s3.exfil.example.net"
+          "info": "Standard query 0x9502 TXT c8b2e4f9a1d735c60b83.s3.exfil.example.net",
+          "arpDuplicate": false
         },
         {
           "dataset": "triage",
@@ -13150,7 +13483,8 @@
           "httpAuth": null,
           "tlsHandshakeType": null,
           "tlsSni": null,
-          "info": "Standard query response 0x9502 TXT c8b2e4f9a1d735c60b83.s3.exfil.example.net TXT"
+          "info": "Standard query response 0x9502 TXT c8b2e4f9a1d735c60b83.s3.exfil.example.net TXT",
+          "arpDuplicate": false
         },
         {
           "dataset": "triage",
@@ -13184,7 +13518,8 @@
           "httpAuth": null,
           "tlsHandshakeType": null,
           "tlsSni": null,
-          "info": "Standard query 0x9503 TXT 9f1d3a7c5e2b84f60a19.s4.exfil.example.net"
+          "info": "Standard query 0x9503 TXT 9f1d3a7c5e2b84f60a19.s4.exfil.example.net",
+          "arpDuplicate": false
         },
         {
           "dataset": "triage",
@@ -13218,7 +13553,8 @@
           "httpAuth": null,
           "tlsHandshakeType": null,
           "tlsSni": null,
-          "info": "Standard query response 0x9503 TXT 9f1d3a7c5e2b84f60a19.s4.exfil.example.net TXT"
+          "info": "Standard query response 0x9503 TXT 9f1d3a7c5e2b84f60a19.s4.exfil.example.net TXT",
+          "arpDuplicate": false
         },
         {
           "dataset": "triage",
@@ -13252,7 +13588,8 @@
           "httpAuth": null,
           "tlsHandshakeType": null,
           "tlsSni": null,
-          "info": "Standard query 0x9504 TXT 3e7b5c9a1d4f82e60c35.s5.exfil.example.net"
+          "info": "Standard query 0x9504 TXT 3e7b5c9a1d4f82e60c35.s5.exfil.example.net",
+          "arpDuplicate": false
         },
         {
           "dataset": "triage",
@@ -13286,7 +13623,8 @@
           "httpAuth": null,
           "tlsHandshakeType": null,
           "tlsSni": null,
-          "info": "Standard query response 0x9504 TXT 3e7b5c9a1d4f82e60c35.s5.exfil.example.net TXT"
+          "info": "Standard query response 0x9504 TXT 3e7b5c9a1d4f82e60c35.s5.exfil.example.net TXT",
+          "arpDuplicate": false
         },
         {
           "dataset": "triage",
@@ -13327,7 +13665,8 @@
           "httpAuth": null,
           "tlsHandshakeType": null,
           "tlsSni": null,
-          "info": "56300 \u2192 8080 [SYN] Seq=0 Win=65535 Len=0"
+          "info": "56300 \u2192 8080 [SYN] Seq=0 Win=65535 Len=0",
+          "arpDuplicate": false
         },
         {
           "dataset": "triage",
@@ -13368,7 +13707,8 @@
           "httpAuth": null,
           "tlsHandshakeType": null,
           "tlsSni": null,
-          "info": "8080 \u2192 56300 [SYN, ACK] Seq=0 Ack=1 Win=65535 Len=0"
+          "info": "8080 \u2192 56300 [SYN, ACK] Seq=0 Ack=1 Win=65535 Len=0",
+          "arpDuplicate": false
         },
         {
           "dataset": "triage",
@@ -13409,7 +13749,8 @@
           "httpAuth": null,
           "tlsHandshakeType": null,
           "tlsSni": null,
-          "info": "56300 \u2192 8080 [ACK] Seq=1 Ack=1 Win=65535 Len=0"
+          "info": "56300 \u2192 8080 [ACK] Seq=1 Ack=1 Win=65535 Len=0",
+          "arpDuplicate": false
         },
         {
           "dataset": "triage",
@@ -13450,7 +13791,8 @@
           "httpAuth": null,
           "tlsHandshakeType": null,
           "tlsSni": null,
-          "info": "GET /checkin?host=ws3 HTTP/1.1 "
+          "info": "GET /checkin?host=ws3 HTTP/1.1 ",
+          "arpDuplicate": false
         },
         {
           "dataset": "triage",
@@ -13491,7 +13833,8 @@
           "httpAuth": null,
           "tlsHandshakeType": null,
           "tlsSni": null,
-          "info": "HTTP/1.1 200 OK "
+          "info": "HTTP/1.1 200 OK ",
+          "arpDuplicate": false
         },
         {
           "dataset": "triage",
@@ -13532,7 +13875,8 @@
           "httpAuth": null,
           "tlsHandshakeType": null,
           "tlsSni": null,
-          "info": "56300 \u2192 8080 [FIN, ACK] Seq=80 Ack=63 Win=65535 Len=0"
+          "info": "56300 \u2192 8080 [FIN, ACK] Seq=80 Ack=63 Win=65535 Len=0",
+          "arpDuplicate": false
         },
         {
           "dataset": "triage",
@@ -13573,7 +13917,8 @@
           "httpAuth": null,
           "tlsHandshakeType": null,
           "tlsSni": null,
-          "info": "56301 \u2192 8080 [SYN] Seq=0 Win=65535 Len=0"
+          "info": "56301 \u2192 8080 [SYN] Seq=0 Win=65535 Len=0",
+          "arpDuplicate": false
         },
         {
           "dataset": "triage",
@@ -13614,7 +13959,8 @@
           "httpAuth": null,
           "tlsHandshakeType": null,
           "tlsSni": null,
-          "info": "8080 \u2192 56301 [SYN, ACK] Seq=0 Ack=1 Win=65535 Len=0"
+          "info": "8080 \u2192 56301 [SYN, ACK] Seq=0 Ack=1 Win=65535 Len=0",
+          "arpDuplicate": false
         },
         {
           "dataset": "triage",
@@ -13655,7 +14001,8 @@
           "httpAuth": null,
           "tlsHandshakeType": null,
           "tlsSni": null,
-          "info": "56301 \u2192 8080 [ACK] Seq=1 Ack=1 Win=65535 Len=0"
+          "info": "56301 \u2192 8080 [ACK] Seq=1 Ack=1 Win=65535 Len=0",
+          "arpDuplicate": false
         },
         {
           "dataset": "triage",
@@ -13696,7 +14043,8 @@
           "httpAuth": null,
           "tlsHandshakeType": null,
           "tlsSni": null,
-          "info": "GET /checkin?host=ws3 HTTP/1.1 "
+          "info": "GET /checkin?host=ws3 HTTP/1.1 ",
+          "arpDuplicate": false
         },
         {
           "dataset": "triage",
@@ -13737,7 +14085,8 @@
           "httpAuth": null,
           "tlsHandshakeType": null,
           "tlsSni": null,
-          "info": "HTTP/1.1 200 OK "
+          "info": "HTTP/1.1 200 OK ",
+          "arpDuplicate": false
         },
         {
           "dataset": "triage",
@@ -13778,7 +14127,8 @@
           "httpAuth": null,
           "tlsHandshakeType": null,
           "tlsSni": null,
-          "info": "56301 \u2192 8080 [FIN, ACK] Seq=80 Ack=63 Win=65535 Len=0"
+          "info": "56301 \u2192 8080 [FIN, ACK] Seq=80 Ack=63 Win=65535 Len=0",
+          "arpDuplicate": false
         },
         {
           "dataset": "triage",
@@ -13819,7 +14169,8 @@
           "httpAuth": null,
           "tlsHandshakeType": null,
           "tlsSni": null,
-          "info": "56302 \u2192 8080 [SYN] Seq=0 Win=65535 Len=0"
+          "info": "56302 \u2192 8080 [SYN] Seq=0 Win=65535 Len=0",
+          "arpDuplicate": false
         },
         {
           "dataset": "triage",
@@ -13860,7 +14211,8 @@
           "httpAuth": null,
           "tlsHandshakeType": null,
           "tlsSni": null,
-          "info": "8080 \u2192 56302 [SYN, ACK] Seq=0 Ack=1 Win=65535 Len=0"
+          "info": "8080 \u2192 56302 [SYN, ACK] Seq=0 Ack=1 Win=65535 Len=0",
+          "arpDuplicate": false
         },
         {
           "dataset": "triage",
@@ -13901,7 +14253,8 @@
           "httpAuth": null,
           "tlsHandshakeType": null,
           "tlsSni": null,
-          "info": "56302 \u2192 8080 [ACK] Seq=1 Ack=1 Win=65535 Len=0"
+          "info": "56302 \u2192 8080 [ACK] Seq=1 Ack=1 Win=65535 Len=0",
+          "arpDuplicate": false
         },
         {
           "dataset": "triage",
@@ -13942,7 +14295,8 @@
           "httpAuth": null,
           "tlsHandshakeType": null,
           "tlsSni": null,
-          "info": "GET /checkin?host=ws3 HTTP/1.1 "
+          "info": "GET /checkin?host=ws3 HTTP/1.1 ",
+          "arpDuplicate": false
         },
         {
           "dataset": "triage",
@@ -13983,7 +14337,8 @@
           "httpAuth": null,
           "tlsHandshakeType": null,
           "tlsSni": null,
-          "info": "HTTP/1.1 200 OK "
+          "info": "HTTP/1.1 200 OK ",
+          "arpDuplicate": false
         },
         {
           "dataset": "triage",
@@ -14024,7 +14379,8 @@
           "httpAuth": null,
           "tlsHandshakeType": null,
           "tlsSni": null,
-          "info": "56302 \u2192 8080 [FIN, ACK] Seq=80 Ack=63 Win=65535 Len=0"
+          "info": "56302 \u2192 8080 [FIN, ACK] Seq=80 Ack=63 Win=65535 Len=0",
+          "arpDuplicate": false
         }
       ]
     }

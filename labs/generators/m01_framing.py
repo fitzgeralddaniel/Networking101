@@ -95,7 +95,7 @@ def generate() -> dict[str, Any]:
     # Frame 8-9: Oversized 2000-byte ICMP payload fragmented across 1500-byte Ethernet MTU
     # fragsize=1480 yields Fragment 1 (1480B IP payload: 8B ICMP hdr + 1472B data, MF=1, frag=0)
     # and Fragment 2 (528B IP payload, MF=0, frag=185 since 1480 / 8 = 185)
-    big_payload = b"FRAGDEMO-" + bytes((i % 26) + 65 for i in range(1991))
+    big_payload = bytes((i % 56) + 0x10 for i in range(2000))
     base_ip = IP(
         finalize_ip_for_fragmentation(
             IP(src=IPS["ws1"], dst=IPS["srv_web"], id=0x1A2B, ttl=64)

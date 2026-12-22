@@ -1,0 +1,164 @@
+---
+title: Wireshark & Capture Primer
+description: How packet capture works, Wireshark's three-pane workflow, macro-first Statistics triage, display-filter traps, TLS key logging, and synthetic vs. real PCAPs.
+---
+
+import { Aside } from '@astrojs/starlight/components';
+import KnowledgeCheck from '../../../components/KnowledgeCheck.astro';
+
+When you open a `.pcap` file, you are looking at the exact frame bytes observed by a specific network interface at a specific point in the topology—never the entire network. Understanding what a capture _can_ and _cannot_ see keeps you from misreading missing traffic as "nothing happened."
+
+---
+
+## 1. Where Packets Come From: Capture Modes & Visibility
+
+A network interface card (**NIC**) normally drops unicast frames whose destination MAC does not match its own hardware address, passing only its own traffic, broadcasts, and subscribed multicast up to the OS. Enabling **promiscuous mode** tells the NIC to forward _every_ frame arriving on that link to the capture buffer.
+
+However, promiscuous mode alone does not bypass modern switching:
+
+| Capture Vantage                      | What You Actually See                                                    | Blind Spots / Tradeoffs                                                                                                   |
+| :----------------------------------- | :----------------------------------------------------------------------- | :------------------------------------------------------------------------------------------------------------------------ |
+| **Host NIC (Normal or Promiscuous)** | Traffic entering/leaving that host, plus local L2 broadcasts (ARP, DHCP) | On a switched network, unicast traffic between _other_ hosts never reaches your port, even in promiscuous mode.           |
+| **Switch SPAN / Mirror Port**        | Copies of frames traversing chosen switch ports or VLANs                 | Switches drop mirrored frames under heavy oversubscription, and VLAN tags or malformed frames may be stripped or altered. |
+| **Inline Network TAP**               | Full-duplex passive optical or copper copy of every frame on the link    | Preserves timing, VLAN tags, and error frames, but requires physical inline access and a dedicated capture interface.     |
+
+<Aside type="note" title="Wi-Fi Monitor Mode">
+  On wireless links, promiscuous mode only sees frames on the associated SSID after decryption.
+  Capturing raw 802.11 management/beacon frames across channels requires **monitor mode** plus
+  compatible hardware/drivers.
+</Aside>
+
+---
+
+## 2. Wireshark's Three Panes & Time Display
+
+Every packet analysis session uses the same three synchronized views (mirrored by this course's built-in viewer):
+
+1. **Packet List (top pane):** One summary row per frame (`No.`, `Time`, `Source`, `Destination`, `Protocol`, `Len`, `Info`). Color rules highlight TCP resets, ICMP errors, ARP, DNS, HTTP, and TLS at a glance.
+2. **Packet Details (middle pane):** Decoded protocol tree from outside in (`Frame` → `Ethernet II` → `IPv4`/`IPv6` → `TCP`/`UDP`/`ICMP` → `Application`). Right-click any field and choose **Apply as Filter** or **Prepare as Filter** instead of memorizing field names.
+3. **Packet Bytes (bottom pane):** Raw hexadecimal bytes and ASCII alongside the selected header field. Useful when validating exact byte offsets, padding, or unexpected payload encodings.
+
+### Time Display Formats (`View → Time Display Format`)
+
+- **Seconds since beginning of capture (default):** Fast for ordering events inside a single trace.
+- **Date and Time of Day (UTC recommended):** Essential when correlating captures against firewall, DNS, or server logs across machines.
+- **Seconds since previous displayed packet (Delta):** Immediately exposes pauses, TCP retransmission backoff delays, or periodic C2 beaconing intervals once you filter down to one flow.
+
+---
+
+## 3. Macro First: Use `Statistics` Before Reading Row 1
+
+Reading a 50,000-packet capture from Frame 1 onward causes tunnel vision. Always establish baseline context in Wireshark Desktop's **`Statistics`** menu (or the **`Statistics`** tab in the built-in viewer) before chasing individual frames:
+
+- **`Protocol Hierarchy`:** Shows frame and byte shares by protocol. A surprise spike in `ICMP`, `DNS`, or an unexpected port protocol stands out immediately.
+- **`Conversations` / `Endpoints`:** Ranks who talks to whom and how much data moves in each direction (one-way SYN bursts, unexpected external IPs, or asymmetric exfiltration ratios).
+- **`Packet Lengths`:** Clusters traffic into tiny control frames (ACKs, keepalives, beacons) versus full-MTU bulk transfers.
+- **`I/O Graphs`:** Plots packet/byte rates over time so floods, scan bursts, and periodic polling timers appear visually instead of hiding inside raw rows.
+
+CLI equivalents with `tshark` avoid scrolling altogether:
+
+```bash
+tshark -r capture.pcap -q -z io,phs
+tshark -r capture.pcap -q -z conv,ip
+tshark -r capture.pcap -q -z endpoints,ip
+```
+
+---
+
+## 4. Display Filters vs. Capture Filters — and the `!=` Trap
+
+Wireshark uses two distinct filter languages because they run at different stages:
+
+- **Capture Filters (BPF / `tcpdump` syntax):** Compiled into kernel bytecode _before_ packets hit disk (e.g., `host 10.10.10.11 and tcp port 443`). Fast and compact, but they inspect raw offsets and cannot match decoded application fields like `http.request.uri`.
+- **Display Filters (Wireshark / `tshark -Y` syntax):** Run _after_ full protocol dissection (e.g., `dns.qry.name contains "example"` or `tcp.flags.reset == 1`). Non-matching packets stay saved in the file—they are only hidden from view.
+
+<Aside type="caution" title="The Multi-Occurrence != Trap (Wireshark 4.x vs. <3.6)">
+  Fields like `ip.addr`, `eth.addr`, `tcp.port`, and `udp.port` occur **twice** in most frames (source and destination).
+  - **Wireshark `<3.6`:** `ip.addr != 10.10.10.11` meant `ip.src != 10.10.10.11 || ip.dst != 10.10.10.11`, which matched **nearly every packet** (because the *other* IP differed!).
+  - **Wireshark `3.6+/4.x`:** `!=` changed to `all_ne` (every occurrence differs), which fixes that bug *but* silently **skips frames lacking `ip.addr`** (like ARP and IPv6). Legacy `any_ne` moved to `!==`.
+  - **Safest habit everywhere:** Write **`!(ip.addr == 10.10.10.11)`**. On the Module 4 baseline capture (`72` frames), `ip.addr != 10.10.10.11` returns `53` IP frames (dropping `4` ARP frames), whereas `!(ip.addr == 10.10.10.11)` returns all `57` non-host frames consistently across every Wireshark version.
+</Aside>
+
+---
+
+## 5. Handy Triage Features (and One Habit to Avoid)
+
+- **`Follow → TCP Stream` (use, do not stop there):** Reassembling bytes into a readable transcript is ideal for plaintext HTTP, SMTP, or custom ASCII protocols. However, it strips away **TCP flags, retransmissions, packet timing, TTLs, and Layer 2/3 headers**. Always return to the filtered packet list to confirm _how_ the bytes arrived.
+- **`File → Export Objects`:** Carves transferred HTTP, SMB, or IMF files straight from a capture for offline inspection (handle untrusted extracted files in an isolated sandbox).
+- **Mark & Ignore (`Ctrl+M` / `Ctrl+D`):** Bookmark pivot frames during an investigation, or temporarily ignore noisy keepalives while keeping packet numbers intact.
+
+---
+
+## 6. Conceptual Note: Decrypting TLS With `SSLKEYLOGFILE`
+
+TLS encrypts HTTP headers and bodies on the wire, leaving only connection metadata visible (`IP:port`, TLS version, SNI hostname in ClientHello, ALPN, and record sizes). On a **controlled client you own** (never by breaking TLS on the wire), browsers and `curl` can export per-session symmetric secrets when the `SSLKEYLOGFILE` environment variable points to a file. Loading that keylog file in Wireshark (**Edit → Preferences → Protocols → TLS → (Pre)-Master-Secret log filename**) lets Wireshark decrypt that session cleanly for debugging—while keeping Perfect Forward Secrecy intact for everyone else.
+
+---
+
+## 7. Synthetic Lab PCAPs vs. Live Production Captures
+
+Every `.pcap` in this course was deterministically generated with Scapy so the packet counts and edge cases stay reproducible. Real production captures differ in predictable ways:
+
+- **Background chatter:** Expect mDNS, SSDP, STP BPDUs, ARP refreshes, IPv6 Neighbor Discovery, keepalives, and browser prefetching alongside your target flow.
+- **Offload artifacts:** NIC **TSO/LRO** (segmentation/receive offload) can produce frames appearing larger than `1514 B` in a host capture, and **checksum offload** causes outgoing frames to display "incorrect" checksums because the NIC fills them in _after_ the OS capture hook fires.
+- **Padding & FCS:** Physical Ethernet requires at least `60 B` (`64 B` with `4 B` FCS) on the wire. Scapy-synthesized ARP frames appear as `42 B` in these labs because no hardware NIC padded them to `60 B`.
+
+---
+
+<KnowledgeCheck
+  title="Check Your Understanding: Wireshark & Capture Fundamentals"
+  questions={[
+    {
+      prompt:
+        'You plug a laptop into an ordinary port on a managed Ethernet switch and enable promiscuous mode in Wireshark. Which unicast traffic will you capture?',
+      options: [
+        'Only traffic sent to/from your laptop (plus local broadcasts/multicast), because switches isolate unicast traffic per port',
+        'Every unicast conversation on the entire VLAN automatically',
+        'All routed traffic across every VLAN on the switch',
+        'Zero packets, because promiscuous mode blocks broadcasts',
+      ],
+      correctIndex: 0,
+      explanation:
+        'Promiscuous mode only stops your NIC from filtering frames that already reach its cable. A switch only forwards unicast frames to the learned destination port, so seeing other hosts requires a SPAN/mirror port or inline TAP.',
+    },
+    {
+      prompt:
+        'When opening an unfamiliar 25,000-packet capture during an incident, which action should come first?',
+      options: [
+        'Right-click Frame 1 and run Follow TCP Stream until something looks suspicious',
+        'Apply a capture filter of ip.addr == 0.0.0.0 to hide noise',
+        'Open Statistics (Protocol Hierarchy, Conversations, Endpoints, I/O Graphs) to identify dominant hosts, protocols, and timing spikes',
+        'Sort packets alphabetically by Info column to group errors together',
+      ],
+      correctIndex: 2,
+      explanation:
+        'Establishing macro-level distribution first reveals outliers (unexpected protocols, top talkers, bursts, or one-way flows) before you drill into individual packets.',
+    },
+    {
+      prompt:
+        'In Wireshark 4.x, why is !(ip.addr == 10.10.10.11) preferred over ip.addr != 10.10.10.11 when excluding a host from view?',
+      options: [
+        'ip.addr != uses BPF syntax and fails to parse in Wireshark 4.x',
+        'ip.addr != skips frames without an ip.addr field (like ARP and IPv6) and behaved differently (any_ne) on Wireshark <3.6',
+        '!(ip.addr == ...) automatically decrypts TLS packets for that host',
+        'ip.addr != only filters source addresses while ignoring destinations',
+      ],
+      correctIndex: 1,
+      explanation:
+        'Because ip.addr appears twice per IP packet, != meant any_ne before Wireshark 3.6 and all_ne in 3.6+/4.x (which omits non-IP frames). !(ip.addr == x) behaves consistently across versions and keeps non-IP frames visible.',
+    },
+    {
+      prompt:
+        'A teammate relies solely on Follow TCP Stream to diagnose a slow file transfer and concludes the network is healthy because the text looks intact. What critical evidence did Follow TCP Stream hide?',
+      options: [
+        'The application-layer HTTP status code',
+        'The ASCII contents of the request headers',
+        'Whether the stream used port 80 or port 443',
+        'TCP retransmissions, duplicate ACKs, window-size collapses, inter-packet delays, and L2/L3 header anomalies',
+      ],
+      correctIndex: 3,
+      explanation:
+        'Follow TCP Stream displays reassembled application payload bytes only. Performance failures and network anomalies live in packet flags, sequence numbers, timing deltas, and L2/L3 headers back in the Packet List.',
+    },
+  ]}
+/>

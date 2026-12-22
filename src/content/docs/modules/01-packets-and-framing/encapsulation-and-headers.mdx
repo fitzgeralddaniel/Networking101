@@ -1,6 +1,6 @@
 ---
 title: '1.1 Encapsulation & Header Anatomy'
-description: How networks wrap data inside nested layers (encapsulation), why each layer has a specific job, and an interactive packet header explorer.
+description: Why bare wires fail, how the OS kernel and NIC split encapsulation, the demux chain, header overhead, network byte order, and an interactive packet explorer.
 sidebar:
   order: 2
 ---
@@ -9,16 +9,16 @@ import { Aside } from '@astrojs/starlight/components';
 import PacketExplorer from '../../../../components/widgets/PacketExplorer.astro';
 import KnowledgeCheck from '../../../../components/KnowledgeCheck.astro';
 
-## The Big Picture: Envelopes Inside Envelopes
+## Why Bare Wires Fail
 
-Imagine mailing a confidential letter to a colleague inside a large office building. You put the letter (**your app data**) inside an inner envelope labeled with their name and desk number (**port number**). Then you put that envelope inside a padded mailer labeled with the building's street address (**IP address**). Finally, your local courier puts the mailer inside a bin labeled for the next loading dock down the street (**MAC address**).
+Suppose two processes on different machines simply wrote raw application bytes directly onto a shared Ethernet cable. That naive design breaks immediately in four ways: receivers cannot locate message boundaries in a continuous bitstream, switches cannot tell which attached machine should receive the bytes, routers cannot forward past the local wire, and the destination OS cannot decide whether incoming bytes belong to the browser, SSH daemon, or DNS resolver.
 
-In networking, this wrapping process is called **encapsulation**. When your computer sends data, each layer of the network stack adds a small **header** (like a shipping label) to the front of your message. When the message arrives, the receiving device strips off one label at a time—from the outside in—until only your original data remains.
+**Encapsulation** solves each failure independently by prepending a small, fixed-format **header** as data moves down the stack. Consequently, a switch can forward frames by inspecting only the outer Ethernet header, a router inspects only the IP header, and the destination OS demultiplexes upward one header at a time without parsing application syntax inside the kernel.
 
 <div
   class="n101-diagram"
   role="img"
-  aria-label="Nested envelopes diagram showing Application message wrapped inside Transport, Network, and Ethernet frame"
+  aria-label="Nested encapsulation diagram showing Application data wrapped inside Transport, Network, and Ethernet frame headers"
 >
   <svg viewBox="0 0 820 190" xmlns="http://www.w3.org/2000/svg" font-family="var(--sl-font-mono)">
     <text
@@ -29,7 +29,7 @@ In networking, this wrapping process is called **encapsulation**. When your comp
       font-size="13"
       font-weight="700"
     >
-      {'Encapsulation: Envelopes Inside Envelopes'}
+      {'Encapsulation: Independent Headers Down the Stack'}
     </text>
     <rect
       x="20"
@@ -42,7 +42,7 @@ In networking, this wrapping process is called **encapsulation**. When your comp
       stroke-width="1.5"
     />
     <text x="36" y="56" fill="var(--n101-accent-high)" font-size="11.5" font-weight="700">
-      {'Layer 2 — Ethernet Frame (Local MAC Addresses + Error Check)'}
+      {'Layer 2 — Ethernet Frame (Link-Local MACs + EtherType)'}
     </text>
     <rect
       x="44"
@@ -55,7 +55,7 @@ In networking, this wrapping process is called **encapsulation**. When your comp
       stroke-width="1.5"
     />
     <text x="60" y="88" fill="var(--n101-accent-high)" font-size="11.5" font-weight="700">
-      {'Layer 3 — IP Packet (Source & Destination IP Addresses)'}
+      {'Layer 3 — IP Packet (End-to-End IPs + Protocol / Next Header)'}
     </text>
     <rect
       x="68"
@@ -68,7 +68,7 @@ In networking, this wrapping process is called **encapsulation**. When your comp
       stroke-width="1.5"
     />
     <text x="84" y="120" fill="var(--n101-accent-high)" font-size="11" font-weight="700">
-      {'Layer 4 — TCP / UDP (App Port Numbers)'}
+      {'Layer 4 — TCP / UDP (Process Port Numbers)'}
     </text>
     <rect
       x="420"
@@ -88,33 +88,37 @@ In networking, this wrapping process is called **encapsulation**. When your comp
       font-size="11"
       font-weight="700"
     >
-      {'Layer 7 — Your Actual Data (Web / DNS)'}
+      {'Layer 7 — App Payload (HTTP / DNS / SSH)'}
     </text>
   </svg>
 </div>
 
 ---
 
-## Why It Matters ("So What?")
+## OS Kernel vs. NIC: Who Builds What?
 
-- **Different devices only read their own envelope:** A local Wi-Fi switch only needs the outer **Layer 2** MAC label to pass traffic across a room. A router reads **Layer 3** IP addresses to steer traffic across the Internet. Neither needs to peek inside your encrypted web page.
-- **Headers cost space (overhead):** Every envelope adds extra bytes (`14 B` Ethernet + `20 B` IPv4 + `20 B` TCP = `54 B` before any data!). Adding a VPN adds _another_ set of headers, which is why VPNs slightly shrink how much payload fits in one packet.
-- **Wireshark mirrors this exact stack:** When you click a packet in Wireshark, the middle pane lists **Frame → Ethernet II → IPv4/IPv6 → TCP/UDP → HTTP/DNS**. You are literally opening those envelopes from the outside in.
+Encapsulation is split between **user space**, the **OS kernel**, and the **NIC hardware** because each boundary optimizes a different tradeoff (flexibility vs. wire-speed framing):
+
+1. **User-space process:** Calls `send()` with application bytes only (for example, `GET / HTTP/1.1\r\n...`). The app never crafts IP or Ethernet headers during normal sockets programming.
+2. **OS kernel network stack:** Allocates a packet buffer (e.g., Linux `sk_buff`), prepends the **TCP/UDP header** (`20 B`/`8 B`), prepends the **IP header** (`20 B`/`40 B`), selects the egress interface and next-hop MAC, and prepends the **14-byte Ethernet II header**. Because host packet capture (`libpcap`) hooks right here, Wireshark sees outgoing packets _after_ kernel headers exist—but _before_ the NIC finishes transmitting.
+3. **NIC hardware:** Appends the **8-byte Preamble/SFD** (clock sync) before transmission, computes and appends the **4-byte CRC-32 FCS** (Frame Check Sequence) error trailer, and enforces the interframe gap. Because checksums and FCS are often **offloaded** to NIC silicon, Wireshark captures normally omit the FCS and may flag outgoing TCP/IP checksums as "incorrect" even though the hardware fixes them on the wire.
 
 ---
 
-## Visual Walkthrough: Inside a Wrapped Packet
+## The Demultiplexing Chain & Header Overhead
 
-Each layer uses its own name for the wrapped package (**Protocol Data Unit**, or **PDU**) and includes two essential clues: **how big the envelope is** and **what protocol is tucked inside**.
+Every layer carries an explicit **"next parser" field** so the receiver knows how to hand bytes upward (called **demultiplexing**):
 
-| Layer                | Common Name (PDU)              | Typical Header Size       | "What's Inside?" Label                                           |
-| :------------------- | :----------------------------- | :------------------------ | :--------------------------------------------------------------- |
-| **L7 (Application)** | Data / Message                 | Varies by app             | App format (for example, HTTP request or DNS query)              |
-| **L4 (Transport)**   | Segment (TCP) / Datagram (UDP) | `20 B` TCP / `8 B` UDP    | **Port Number** (for example, `443` for HTTPS, `53` for DNS)     |
-| **L3 (Network)**     | Packet                         | `20 B` IPv4 / `40 B` IPv6 | **Protocol / Next Header** (`6` = TCP, `17` = UDP, `1` = ICMP)   |
-| **L2 (Data Link)**   | Frame                          | `14 B` Ethernet II        | **EtherType** (`0x0800` = IPv4, `0x86DD` = IPv6, `0x0806` = ARP) |
+| Layer              | PDU Name                       | Typical Header Size       | Demux Field → Next Layer                                   |
+| :----------------- | :----------------------------- | :------------------------ | :--------------------------------------------------------- |
+| **L7 Application** | Message / Data                 | Varies by protocol        | Parsed by socket owner (browser, DNS client, SSH)          |
+| **L4 Transport**   | Segment (TCP) / Datagram (UDP) | `20 B` TCP / `8 B` UDP    | **Destination Port** (`443` HTTPS, `53` DNS, `22` SSH)     |
+| **L3 Network**     | Packet                         | `20 B` IPv4 / `40 B` IPv6 | **Protocol / Next Header** (`6` TCP, `17` UDP, `1` ICMP)   |
+| **L2 Data Link**   | Frame                          | `14 B` Ethernet II        | **EtherType** (`0x0800` IPv4, `0x86DD` IPv6, `0x0806` ARP) |
 
-For example, sending a tiny **64-byte** web message over TCP/IPv4 on Ethernet looks like this on the wire (`14 + 20 + 20 + 64 = 118 bytes` captured in Wireshark, plus a 4-byte hardware error check added by your network card):
+### Overhead Math & Network Byte Order
+
+Because every header consumes link capacity, small messages pay disproportionately high framing overhead. A `64 B` HTTP payload over IPv4/TCP/Ethernet requires `14 + 20 + 20 = 54 B` of headers (`118 B` captured in Wireshark, `122 B` with NIC FCS)—nearly **46% overhead**. Adding IPv6 (`+20 B`) or a VPN tunnel header shrinks usable payload space even further.
 
 <div
   class="n101-diagram"
@@ -273,19 +277,29 @@ For example, sending a tiny **64-byte** web message over TCP/IPv4 on Ethernet lo
   </svg>
 </div>
 
-### Interactive Header Explorer
+Because x86-64/ARM hosts store multi-byte integers **little-endian** in memory while legacy network hardware varied, Internet protocols mandate **network byte order (big-endian, most significant byte first)** on the wire. Without that convention, port `443` (`0x01BB`) would be misread as `47873` (`0xBB01`) across mismatched CPUs.
 
-Click through the **Ethernet II**, **IPv4**, and **TCP** tabs in the **Packet Explorer** below to inspect real header fields and see how fields like `Protocol`, `Total Length`, and `Destination Port` fit together:
+---
+
+## Interactive Header Inspection
+
+<Aside type="tip" title="Predict Before Clicking">
+  Before opening **Packet Explorer**, predict:
+  1. In an IPv4 header with no options, what single byte appears at offset `0`, and why does it encode **both** `Version` and `IHL`?
+  2. Which exact field inside **IPv4** tells the receiver to hand the payload to TCP rather than UDP or ICMP?
+
+Click through the **Ethernet II**, **IPv4**, and **TCP** tabs below to verify your predictions, then confirm whether TCP's header size changes when options are present.
+
+</Aside>
 
 <PacketExplorer initialProtocol="ipv4" />
 
 ---
 
-## Practical Networking 101 Takeaways
+## Failure Modes & Security Visibility
 
-1. **Follow the "What's Inside?" chain when reading captures:** Ethernet's `EtherType` points to IPv4 or IPv6; IP's `Protocol` (or `Next Header`) points to TCP, UDP, or ICMP; TCP/UDP's `Destination Port` hands the payload to the right app (such as a browser or SSH server).
-2. **Error checks live at multiple layers:** Your network card checks the Ethernet **FCS (Frame Check Sequence)** for damaged bits on the cable and silently drops broken frames. TCP and UDP also include their own checksum so the receiving computer knows your data arrived intact end-to-end.
-3. **One byte order for everyone:** Different computer processors store multi-byte numbers in memory differently, so Internet protocols standardized on a single shared order (**network byte order**, most significant byte first) so every phone, laptop, and router reads port `443` the same way.
+- **Header spoofing & stateless blind spots:** L2 switches check Ethernet MACs, not IP addresses; routers check destination IPs, not payload contents. Consequently, trusting lower-layer headers for authentication lets attackers spoof source MACs or IPs (explored in Module 6).
+- **Wireshark mirrors demux order:** Whenever Wireshark marks a frame as "Malformed Packet" or fails to decode an app protocol, check the demux chain from outside in—an unexpected `EtherType`, truncated `Total Length`, or non-standard port often stops dissection early.
 
 <details class="n101-rfc-ref">
 <summary>Standards & RFC Reference (Optional)</summary>
@@ -304,42 +318,55 @@ Click through the **Ethernet II**, **IPv4**, and **TCP** tabs in the **Packet Ex
   questions={[
     {
       prompt:
-        'When your laptop sends an HTTPS webpage request through a local Ethernet switch and then across an Internet router, which header does the local switch inspect to forward the frame?',
+        'A host sends a 64-byte HTTP request over IPv4 and TCP on untagged Ethernet. Why does Wireshark report 118 bytes instead of 122 or 130 bytes?',
       options: [
-        'Only the Layer 7 HTTP URL inside the payload',
-        'The Layer 2 Ethernet header (Destination MAC address)',
-        'Only the Layer 4 TCP destination port (443)',
-        'The Layer 3 IPv4 TTL field',
+        'TCP automatically compresses the 4-byte checksum out of small packets',
+        'Wireshark hides the 14-byte Ethernet header unless promiscuous mode is enabled',
+        'The capture hook records Ethernet (14 B) + IPv4 (20 B) + TCP (20 B) + payload (64 B) before the NIC adds Preamble/SFD and usually strips the 4 B FCS on receive',
+        'IPv4 routers remove the TCP header before forwarding frames to the local switch',
       ],
-      correctIndex: 1,
+      correctIndex: 2,
       explanation:
-        'A Layer 2 switch forwards frames locally using the outer Ethernet Destination MAC address without needing to open the inner IP or TCP headers.',
+        '14 + 20 + 20 + 64 = 118 B. Physical Ethernet adds an 8 B Preamble/SFD and a 4 B FCS trailer in hardware, which libpcap normally omits from frame.len.',
     },
     {
       prompt:
-        'When a server receives an Ethernet frame from the wire, how does it know whether the payload inside the IPv4 packet belongs to TCP, UDP, or ICMP?',
+        'After passing an Ethernet frame to the OS kernel, how does the IPv4 layer know whether to invoke the TCP, UDP, or ICMP handler?',
       options: [
-        'It guesses based on the total packet size',
-        'It checks the IPv4 Protocol field (for example, 6 for TCP, 17 for UDP, 1 for ICMP)',
-        'It reads the MAC address of the sender',
-        'It asks the DNS server before unpacking the packet',
+        'It reads the IPv4 Protocol field (6 = TCP, 17 = UDP, 1 = ICMP)',
+        'It inspects the Ethernet Destination MAC OUI bytes',
+        'It checks whether the Destination Port is below 1024',
+        'It compares frame.len against the 1500-byte Ethernet MTU',
       ],
-      correctIndex: 1,
+      correctIndex: 0,
       explanation:
-        'Each layer includes a "what is inside" label: Ethernet EtherType points to IPv4/IPv6, IPv4 Protocol points to TCP/UDP/ICMP, and TCP/UDP Port points to the application.',
+        'Each layer carries an explicit demultiplexing field: Ethernet EtherType selects IPv4/IPv6/ARP, IPv4 Protocol selects TCP/UDP/ICMP, and TCP/UDP ports select the socket.',
     },
     {
       prompt:
-        'Why do Internet protocols standardize on a single "network byte order" (big-endian) for numbers like port 443 and IP addresses?',
+        'A developer writes a raw C network parser on x86-64 (little-endian) and forgets to call ntohs() on the TCP destination port field 0x01BB. What bug occurs?',
       options: [
-        'To encrypt the packet payload automatically',
-        'So computers and routers with different CPU architectures all interpret multi-byte numbers identically',
-        'Because Ethernet cables can only carry 1 byte per second',
-        'To prevent routers from changing MAC addresses',
+        'The Ethernet FCS fails and the NIC drops the packet',
+        'The OS assumes the packet is IPv6 instead of IPv4',
+        'TCP switches from reliable mode to UDP datagrams',
+        'Port 443 (0x01BB) is misinterpreted as 47873 (0xBB01) because wire headers use big-endian network byte order',
+      ],
+      correctIndex: 3,
+      explanation:
+        'Network byte order is big-endian (MSB first). Reading wire bytes directly into a little-endian integer reverses byte order and corrupts ports, lengths, and sequence numbers.',
+    },
+    {
+      prompt:
+        'On an outgoing packet capture taken directly on the sending Linux laptop, Wireshark flags "Header checksum incorrect" on healthy TCP frames that the server accepts normally. Why?',
+      options: [
+        'TCP ignores checksum errors on local Ethernet segments',
+        'Checksum offloading lets the NIC compute the checksum after the OS capture hook copies the packet buffer',
+        'Wireshark cannot compute IPv4 or TCP checksums on 64-bit CPUs',
+        'The laptop must be running a VPN tunnel that rewrites checksums',
       ],
       correctIndex: 1,
       explanation:
-        'Different CPUs store multi-byte integers differently in memory. Network byte order ensures every device on the Internet reads ports, lengths, and addresses the same way.',
+        'With NIC checksum offload enabled, the kernel leaves placeholder values in the checksum field, libpcap captures that pre-offload buffer, and the NIC fills in the valid checksum during wire transmission.',
     },
   ]}
 />

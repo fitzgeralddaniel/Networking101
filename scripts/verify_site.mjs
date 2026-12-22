@@ -125,6 +125,7 @@ if (existsSync(MANIFEST_PATH)) {
 if (!allowForwardLinks) {
   const requiredRoutes = [
     'getting-started/setup/index.html',
+    'getting-started/wireshark-primer/index.html',
     'labs/index.html',
     'reference/glossary/index.html',
     'reference/cheatsheet/index.html',

@@ -12,6 +12,7 @@ interface Props {
   title?: string;
   quickFilters?: QuickFilter[];
   showCaptureSelector?: boolean;
+  hideExplanationsByDefault?: boolean;
 }
 
 const {
@@ -19,6 +20,7 @@ const {
   title = 'Built-In Wireshark Packet Viewer',
   quickFilters = [],
   showCaptureSelector = false,
+  hideExplanationsByDefault = false,
 } = Astro.props;
 
 type CaptureMeta = {
@@ -115,6 +117,7 @@ const withBase = (p: string) =>
   </div>
 
   <div class="n101-ws-error" hidden role="alert" data-ws-filter-error></div>
+  <div class="n101-ws-note" hidden role="status" data-ws-filter-note></div>
 
   {quickFilters.length > 0 && (
     <div class="n101-ws-presets" role="group" aria-label="Quick display filters">
@@ -132,36 +135,103 @@ const withBase = (p: string) =>
     </div>
   )}
 
-  <div class="n101-ws-table-wrap" tabindex="0" role="region" aria-label="Captured packet list">
-    <table class="n101-ws-table">
-      <thead>
-        <tr>
-          <th scope="col">No.</th>
-          <th scope="col">Time</th>
-          <th scope="col">Source</th>
-          <th scope="col">Destination</th>
-          <th scope="col">Protocol</th>
-          <th scope="col">Len</th>
-          <th scope="col">Info</th>
-        </tr>
-      </thead>
-      <tbody data-ws-tbody>
-        <tr>
-          <td colspan="7" class="n101-ws-loading">
-            Loading packet capture...
-          </td>
-        </tr>
-      </tbody>
-    </table>
+  <div class="n101-ws-tabs" role="tablist" aria-label="Viewer mode">
+    <button
+      type="button"
+      class="n101-btn n101-ws-tab-btn"
+      role="tab"
+      data-ws-tab="list"
+      aria-selected="true"
+    >
+      Packet List
+    </button>
+    <button
+      type="button"
+      class="n101-btn n101-ws-tab-btn"
+      role="tab"
+      data-ws-tab="stats"
+      aria-selected="false"
+    >
+      Statistics
+    </button>
   </div>
 
-  <div class="n101-ws-details-pane" data-ws-details-pane>
-    <div class="n101-ws-plain-card" aria-live="polite">
-      <strong class="n101-ws-plain-tag">What this packet is doing:</strong>
-      <p data-ws-plain-english>Select a packet row above to see a plain-English breakdown.</p>
+  <div data-ws-panel="list">
+    <div class="n101-ws-table-wrap" tabindex="0" role="region" aria-label="Captured packet list">
+      <table class="n101-ws-table">
+        <thead>
+          <tr>
+            <th scope="col">No.</th>
+            <th scope="col">Time</th>
+            <th scope="col">Source</th>
+            <th scope="col">Destination</th>
+            <th scope="col">Protocol</th>
+            <th scope="col">Len</th>
+            <th scope="col">Info</th>
+          </tr>
+        </thead>
+        <tbody data-ws-tbody>
+          <tr>
+            <td colspan="7" class="n101-ws-loading">
+              Loading packet capture...
+            </td>
+          </tr>
+        </tbody>
+      </table>
     </div>
 
-    <div class="n101-ws-layers" data-ws-layers></div>
+    <div class="n101-ws-details-pane" data-ws-details-pane>
+      {hideExplanationsByDefault ? (
+        <details class="n101-ws-plain-details" data-ws-plain-details>
+          <summary class="n101-ws-plain-tag">Show Plain-English Note</summary>
+          <div class="n101-ws-plain-card" aria-live="polite">
+            <p data-ws-plain-english>Select a packet row above to inspect its summary.</p>
+          </div>
+        </details>
+      ) : (
+        <div class="n101-ws-plain-card" aria-live="polite">
+          <strong class="n101-ws-plain-tag">What this packet is doing:</strong>
+          <p data-ws-plain-english>Select a packet row above to see a plain-English breakdown.</p>
+        </div>
+      )}
+
+      <div class="n101-ws-layers" data-ws-layers></div>
+    </div>
+  </div>
+
+  <div class="n101-ws-stats-panel" hidden data-ws-panel="stats">
+    <p class="n101-ws-stats-sub" data-ws-stats-sub>
+      Showing summary statistics for loaded packets.
+    </p>
+    <div class="n101-ws-stats-grid">
+      <div class="n101-ws-stats-card">
+        <h4>Protocol Hierarchy</h4>
+        <table class="n101-ws-table">
+          <thead>
+            <tr>
+              <th scope="col">Protocol</th>
+              <th scope="col">Frames</th>
+              <th scope="col">%</th>
+              <th scope="col">Bytes</th>
+            </tr>
+          </thead>
+          <tbody data-ws-stats-proto></tbody>
+        </table>
+      </div>
+      <div class="n101-ws-stats-card">
+        <h4>Top IP / Host Conversations</h4>
+        <table class="n101-ws-table">
+          <thead>
+            <tr>
+              <th scope="col">Endpoints</th>
+              <th scope="col">Frames</th>
+              <th scope="col">Bytes</th>
+            </tr>
+          </thead>
+          <tbody data-ws-stats-conv></tbody>
+        </table>
+      </div>
+    </div>
   </div>
 </section>
 
@@ -177,10 +247,16 @@ const withBase = (p: string) =>
     packets: ViewerPacket[];
   }
 
+  const MULTI_NE_RE = /\b(?:ip\.addr|eth\.addr|tcp\.port|udp\.port)\s*!=/i;
+
   document.querySelectorAll<HTMLElement>('[data-widget="wireshark-viewer"]').forEach((root) => {
+    if (root.dataset.initialized === 'true') return;
+    root.dataset.initialized = 'true';
+
     const filterInput = root.querySelector<HTMLInputElement>('[data-ws-filter-input]');
     const clearBtn = root.querySelector<HTMLButtonElement>('[data-ws-filter-clear]');
     const filterError = root.querySelector<HTMLElement>('[data-ws-filter-error]');
+    const filterNote = root.querySelector<HTMLElement>('[data-ws-filter-note]');
     const countEl = root.querySelector<HTMLElement>('[data-ws-count]');
     const descEl = root.querySelector<HTMLElement>('[data-ws-desc]');
     const downloadEl = root.querySelector<HTMLAnchorElement>('[data-ws-download]');
@@ -189,11 +265,18 @@ const withBase = (p: string) =>
     const plainEl = root.querySelector<HTMLElement>('[data-ws-plain-english]');
     const layersEl = root.querySelector<HTMLElement>('[data-ws-layers]');
     const presetButtons = Array.from(root.querySelectorAll<HTMLButtonElement>('[data-ws-preset]'));
+    const tabButtons = Array.from(root.querySelectorAll<HTMLButtonElement>('[data-ws-tab]'));
+    const listPanel = root.querySelector<HTMLElement>('[data-ws-panel="list"]');
+    const statsPanel = root.querySelector<HTMLElement>('[data-ws-panel="stats"]');
+    const statsSub = root.querySelector<HTMLElement>('[data-ws-stats-sub]');
+    const statsProtoBody = root.querySelector<HTMLTableSectionElement>('[data-ws-stats-proto]');
+    const statsConvBody = root.querySelector<HTMLTableSectionElement>('[data-ws-stats-conv]');
     const basePrefix = (root.dataset.baseUrl ?? '').replace(/\/+$/, '');
     const withBase = (p: string) =>
       p.startsWith('/') && basePrefix && !p.startsWith(`${basePrefix}/`) ? `${basePrefix}${p}` : p;
 
     let packets: ViewerPacket[] = [];
+    let visiblePackets: ViewerPacket[] = [];
     let selectedFrame: number | null = null;
 
     const showMessageRow = (msg: string) => {
@@ -205,6 +288,86 @@ const withBase = (p: string) =>
       td.textContent = msg;
       tr.appendChild(td);
       tbody.replaceChildren(tr);
+    };
+
+    const renderStats = (subset: ViewerPacket[]) => {
+      if (!statsProtoBody || !statsConvBody) return;
+      const total = subset.length;
+      if (statsSub) {
+        statsSub.textContent =
+          total === packets.length
+            ? `Showing summary statistics across all ${packets.length} frames.`
+            : `Showing summary statistics for ${total} matched / ${packets.length} total frames.`;
+      }
+
+      const protoCounts = new Map<string, { frames: number; bytes: number }>();
+      const convCounts = new Map<string, { frames: number; bytes: number }>();
+      for (const pkt of subset) {
+        const pEntry = protoCounts.get(pkt.protocol) ?? { frames: 0, bytes: 0 };
+        pEntry.frames += 1;
+        pEntry.bytes += pkt.length;
+        protoCounts.set(pkt.protocol, pEntry);
+
+        const a = pkt.ipSrc ?? pkt.ethSrc;
+        const b = pkt.ipDst ?? pkt.ethDst;
+        const key = a <= b ? `${a} ↔ ${b}` : `${b} ↔ ${a}`;
+        const cEntry = convCounts.get(key) ?? { frames: 0, bytes: 0 };
+        cEntry.frames += 1;
+        cEntry.bytes += pkt.length;
+        convCounts.set(key, cEntry);
+      }
+
+      const protoRows = Array.from(protoCounts.entries())
+        .sort((x, y) => y[1].frames - x[1].frames || y[1].bytes - x[1].bytes)
+        .map(([proto, data]) => {
+          const tr = document.createElement('tr');
+          const pct = total > 0 ? ((data.frames / total) * 100).toFixed(1) : '0.0';
+          for (const val of [proto, String(data.frames), `${pct}%`, String(data.bytes)]) {
+            const td = document.createElement('td');
+            td.className = 'n101-mono';
+            td.textContent = val;
+            tr.appendChild(td);
+          }
+          return tr;
+        });
+
+      if (protoRows.length === 0) {
+        const tr = document.createElement('tr');
+        const td = document.createElement('td');
+        td.setAttribute('colspan', '4');
+        td.className = 'n101-ws-loading';
+        td.textContent = 'No packets match the active filter.';
+        tr.appendChild(td);
+        statsProtoBody.replaceChildren(tr);
+      } else {
+        statsProtoBody.replaceChildren(...protoRows);
+      }
+
+      const convRows = Array.from(convCounts.entries())
+        .sort((x, y) => y[1].frames - x[1].frames || y[1].bytes - x[1].bytes)
+        .slice(0, 12)
+        .map(([pair, data]) => {
+          const tr = document.createElement('tr');
+          for (const val of [pair, String(data.frames), String(data.bytes)]) {
+            const td = document.createElement('td');
+            td.className = 'n101-mono';
+            td.textContent = val;
+            tr.appendChild(td);
+          }
+          return tr;
+        });
+
+      if (convRows.length === 0) {
+        const tr = document.createElement('tr');
+        const td = document.createElement('td');
+        td.setAttribute('colspan', '3');
+        td.className = 'n101-ws-loading';
+        td.textContent = 'No conversations match the active filter.';
+        tr.appendChild(td);
+        statsConvBody.replaceChildren(tr);
+      } else {
+        statsConvBody.replaceChildren(...convRows);
+      }
     };
 
     const renderDetails = (pkt: ViewerPacket | undefined) => {
@@ -247,6 +410,20 @@ const withBase = (p: string) =>
       layersEl.replaceChildren(...nodes);
     };
 
+    const highlightSelectedRow = () => {
+      if (!tbody) return;
+      tbody.querySelectorAll<HTMLTableRowElement>('tr[data-frame]').forEach((row) => {
+        const isSel = Number(row.dataset.frame) === selectedFrame;
+        row.classList.toggle('is-selected', isSel);
+        if (isSel) {
+          row.setAttribute('aria-selected', 'true');
+        } else {
+          row.removeAttribute('aria-selected');
+        }
+      });
+      renderDetails(visiblePackets.find((p) => p.frame === selectedFrame));
+    };
+
     const renderTable = () => {
       if (!tbody || !filterInput) return;
       const expr = filterInput.value;
@@ -267,30 +444,43 @@ const withBase = (p: string) =>
         }
       }
 
+      if (filterNote) {
+        if (result.valid && MULTI_NE_RE.test(expr)) {
+          filterNote.hidden = false;
+          filterNote.textContent =
+            'Wireshark 4.x note: != on multi-occurrence fields (ip.addr, eth.addr, tcp.port, udp.port) uses all_ne and skips frames missing that field (such as ARP or IPv6). Older Wireshark (<3.6) used any_ne, matching nearly every packet. Use !(ip.addr == ...) to exclude consistently across versions.';
+        } else {
+          filterNote.hidden = true;
+          filterNote.textContent = '';
+        }
+      }
+
       const matchedSet = new Set(result.matchedFrames);
-      const visible = packets.filter((p) => matchedSet.has(p.frame));
+      visiblePackets = packets.filter((p) => matchedSet.has(p.frame));
+      renderStats(visiblePackets);
 
       if (countEl) {
         countEl.textContent =
-          visible.length === packets.length
+          visiblePackets.length === packets.length
             ? `${packets.length} packets`
-            : `${visible.length} / ${packets.length} shown`;
+            : `${visiblePackets.length} / ${packets.length} shown`;
       }
 
-      if (visible.length === 0) {
+      if (visiblePackets.length === 0) {
         showMessageRow('No packets matched this filter.');
         selectedFrame = null;
         renderDetails(undefined);
         return;
       }
 
-      if (selectedFrame === null || !visible.some((p) => p.frame === selectedFrame)) {
-        selectedFrame = visible[0].frame;
+      if (selectedFrame === null || !visiblePackets.some((p) => p.frame === selectedFrame)) {
+        selectedFrame = visiblePackets[0].frame;
       }
 
-      const rows = visible.map((pkt) => {
+      const rows = visiblePackets.map((pkt) => {
         const tr = document.createElement('tr');
         tr.className = `n101-ws-row n101-ws-color-${pkt.colorGroup}`;
+        tr.dataset.frame = String(pkt.frame);
         if (pkt.frame === selectedFrame) {
           tr.classList.add('is-selected');
           tr.setAttribute('aria-selected', 'true');
@@ -316,8 +506,9 @@ const withBase = (p: string) =>
         }
 
         const selectPacket = () => {
+          if (selectedFrame === pkt.frame) return;
           selectedFrame = pkt.frame;
-          renderTable();
+          highlightSelectedRow();
         };
         tr.addEventListener('click', selectPacket);
         tr.addEventListener('keydown', (ev) => {
@@ -330,7 +521,7 @@ const withBase = (p: string) =>
       });
 
       tbody.replaceChildren(...rows);
-      renderDetails(visible.find((p) => p.frame === selectedFrame));
+      renderDetails(visiblePackets.find((p) => p.frame === selectedFrame));
     };
 
     const loadCapture = async (previewUrl: string) => {
@@ -353,6 +544,15 @@ const withBase = (p: string) =>
         );
       }
     };
+
+    tabButtons.forEach((tab) => {
+      tab.addEventListener('click', () => {
+        const mode = tab.dataset.wsTab;
+        tabButtons.forEach((t) => t.setAttribute('aria-selected', String(t === tab)));
+        if (listPanel) listPanel.hidden = mode !== 'list';
+        if (statsPanel) statsPanel.hidden = mode !== 'stats';
+      });
+    });
 
     filterInput?.addEventListener('input', () => {
       presetButtons.forEach((b) =>
@@ -487,6 +687,75 @@ const withBase = (p: string) =>
     border: 1px solid var(--n101-err);
     background: var(--n101-err-bg);
     font-size: 0.84rem;
+  }
+
+  .n101-ws-note {
+    margin-bottom: 0.5rem;
+    padding: 0.45rem 0.7rem;
+    border-radius: 0.4rem;
+    border: 1px solid var(--n101-warn);
+    background: var(--n101-warn-bg);
+    color: var(--n101-text);
+    font-size: 0.83rem;
+  }
+
+  .n101-ws-tabs {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.4rem;
+    margin-bottom: 0.65rem;
+  }
+
+  .n101-ws-tab-btn[aria-selected='true'] {
+    border-color: var(--n101-accent);
+    background: var(--n101-accent-low);
+    color: var(--n101-text);
+    font-weight: 600;
+  }
+
+  .n101-ws-stats-panel {
+    border: 1px solid var(--n101-border);
+    border-radius: 0.5rem;
+    padding: 0.75rem;
+    background: var(--n101-surface-alt);
+  }
+
+  .n101-ws-stats-sub {
+    margin: 0 0 0.65rem;
+    font-size: 0.84rem;
+    color: var(--n101-muted);
+  }
+
+  .n101-ws-stats-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+    gap: 0.75rem;
+  }
+
+  .n101-ws-stats-card {
+    border: 1px solid var(--n101-border);
+    border-radius: 0.45rem;
+    padding: 0.5rem 0.65rem;
+    background: var(--n101-surface);
+    overflow: auto;
+  }
+
+  .n101-ws-stats-card h4 {
+    margin: 0 0 0.4rem;
+    font-size: 0.88rem;
+  }
+
+  .n101-ws-plain-details summary {
+    cursor: pointer;
+    padding: 0.35rem 0.6rem;
+    border-radius: 0.4rem;
+    border: 1px solid var(--n101-border);
+    background: var(--n101-surface-alt);
+    display: inline-block;
+  }
+
+  .n101-ws-plain-details[open] .n101-ws-plain-card {
+    margin-top: 0.45rem;
   }
 
   .n101-ws-presets {

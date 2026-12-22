@@ -34,10 +34,20 @@ def _tcp_pkt(
     ttl: int = 64,
     payload: bytes = b"",
 ) -> Ether:
+    tcp_kwargs: dict[str, Any] = {
+        "sport": sport,
+        "dport": dport,
+        "flags": flags,
+        "seq": seq,
+        "ack": ack,
+        "window": 65535,
+    }
+    if "S" in flags:
+        tcp_kwargs["options"] = [("MSS", 1460)]
     pkt = (
         Ether(src=src_mac, dst=dst_mac)
         / IP(src=src_ip, dst=dst_ip, id=ip_id, flags="DF", ttl=ttl)
-        / TCP(sport=sport, dport=dport, flags=flags, seq=seq, ack=ack, window=65535)
+        / TCP(**tcp_kwargs)
     )
     if payload:
         pkt = pkt / Raw(load=payload)
@@ -176,13 +186,13 @@ def _generate_udp_vs_tcp_ttl() -> dict[str, Any]:
     clk = DeterministicClock()
     pkts = []
 
-    # Connectionless UDP exchange (ws1:52000 -> srv_dns:5353 and reply)
+    # Connectionless UDP DNS exchange (ws1:52000 -> srv_dns:53 and reply)
     pkts.append(
         finalize_packet(
             Ether(src=MACS["ws1"], dst=MACS["rtr_v10"])
             / IP(src=IPS["ws1"], dst=IPS["srv_dns"], id=0x2101, flags="DF", ttl=64)
-            / UDP(sport=52000, dport=5353)
-            / DNS(id=0x5353, rd=1, qd=DNSQR(qname="metrics.local", qtype="A")),
+            / UDP(sport=52000, dport=53)
+            / DNS(id=0x5301, rd=1, qd=DNSQR(qname="metrics.example.internal", qtype="A")),
             clk.tick(0.002),
         )
     )
@@ -190,15 +200,15 @@ def _generate_udp_vs_tcp_ttl() -> dict[str, Any]:
         finalize_packet(
             Ether(src=MACS["rtr_v10"], dst=MACS["ws1"])
             / IP(src=IPS["srv_dns"], dst=IPS["ws1"], id=0x3101, flags="DF", ttl=63)
-            / UDP(sport=5353, dport=52000)
+            / UDP(sport=53, dport=52000)
             / DNS(
-                id=0x5353,
+                id=0x5301,
                 qr=1,
                 aa=1,
                 rd=1,
                 ra=1,
-                qd=DNSQR(qname="metrics.local", qtype="A"),
-                an=DNSRR(rrname="metrics.local", type="A", ttl=120, rdata=IPS["srv_web"]),
+                qd=DNSQR(qname="metrics.example.internal", qtype="A"),
+                an=DNSRR(rrname="metrics.example.internal", type="A", ttl=120, rdata=IPS["srv_web"]),
             ),
             clk.tick(0.002),
         )

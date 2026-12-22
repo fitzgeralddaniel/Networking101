@@ -1,3 +1,5 @@
+import { analyzeCidr, parseIpv4 } from './subnetting';
+
 export interface ViewerTcpFlags {
   syn: boolean;
   ack: boolean;
@@ -31,12 +33,16 @@ export interface ViewerPacket {
   transport: 'TCP' | 'UDP' | null;
   srcPort: number | null;
   dstPort: number | null;
+  quotedTransport?: 'TCP' | 'UDP' | null;
+  quotedSrcPort?: number | null;
+  quotedDstPort?: number | null;
   tcpFlags: ViewerTcpFlags | null;
   icmpType: number | null;
   icmpCode: number | null;
   arpOpcode: number | null;
   arpSrcIp: string | null;
   arpDstIp: string | null;
+  arpDuplicate?: boolean;
   dnsQuery: string | null;
   dnsQtype: number | null;
   dnsRcode: number | null;
@@ -123,9 +129,9 @@ function tokenize(input: string): Token[] {
       tokens.push({ type: 'string', value: val });
       continue;
     }
-    if (/[a-zA-Z0-9_.:-]/.test(ch)) {
+    if (/[a-zA-Z0-9_.:/-]/.test(ch)) {
       let val = '';
-      while (i < input.length && /[a-zA-Z0-9_.:-]/.test(input[i])) {
+      while (i < input.length && /[a-zA-Z0-9_.:/-]/.test(input[i])) {
         val += input[i];
         i += 1;
       }
@@ -192,23 +198,81 @@ function compareText(actual: string | null, op: string, target: string): boolean
   throw new Error(`Unsupported text operator '${op}'`);
 }
 
+function compareIpValue(
+  actual: string | null,
+  op: string,
+  target: string,
+  isIpv6: boolean,
+): boolean {
+  if (!actual) return false;
+  if (op !== 'contains' && target.includes('/') && !isIpv6) {
+    const { networkInt, netmaskInt } = analyzeCidr(target);
+    if (!/^\d{1,3}(?:\.\d{1,3}){3}$/.test(actual)) return false;
+    const ipInt = parseIpv4(actual);
+    const inNet = (ipInt & netmaskInt) >>> 0 === networkInt;
+    if (op === '==') return inNet;
+    if (op === '!=') return !inNet;
+    throw new Error(`Unsupported CIDR operator '${op}'`);
+  }
+  return compareText(actual, op, target);
+}
+
+function evalMulti<T>(vals: T[], op: string, matchFn: (v: T, testOp: string) => boolean): boolean {
+  if (vals.length === 0) return false;
+  if (op === '!=') {
+    return vals.every((v) => !matchFn(v, '=='));
+  }
+  return vals.some((v) => matchFn(v, op));
+}
+
+function getTransportPorts(
+  p: ViewerPacket,
+  proto: 'TCP' | 'UDP',
+): { src: number[]; dst: number[]; both: number[] } {
+  const src: number[] = [];
+  const dst: number[] = [];
+  if (p.transport === proto) {
+    if (p.srcPort !== null) src.push(p.srcPort);
+    if (p.dstPort !== null) dst.push(p.dstPort);
+  }
+  if (p.quotedTransport === proto) {
+    if (p.quotedSrcPort !== undefined && p.quotedSrcPort !== null) src.push(p.quotedSrcPort);
+    if (p.quotedDstPort !== undefined && p.quotedDstPort !== null) dst.push(p.quotedDstPort);
+  }
+  return { src, dst, both: [...src, ...dst] };
+}
+
+function isArpDuplicate(p: ViewerPacket): boolean {
+  return (
+    Boolean(p.arpDuplicate) || (p.arpOpcode === 2 && p.info.toLowerCase().includes('duplicate'))
+  );
+}
+
 function evalFieldPresence(field: string, p: ViewerPacket): boolean {
   const f = field.toLowerCase();
   const proto = p.protocol.toUpperCase();
   switch (f) {
+    case 'frame.number':
+      return true;
     case 'arp':
       return p.arpOpcode !== null || proto.includes('ARP');
     case 'dns':
       return p.dnsQuery !== null || proto.includes('DNS');
+    case 'dns.flags.response':
+      return p.dnsIsResponse !== null;
     case 'http':
       return p.httpMethod !== null || p.httpCode !== null || proto.includes('HTTP');
     case 'http.request':
       return p.httpMethod !== null;
     case 'http.authorization':
-      return p.httpAuth !== null;
+      return Boolean(p.httpAuth);
     case 'tls':
     case 'ssl':
       return p.tlsHandshakeType !== null || proto.includes('TLS');
+    case 'tls.handshake.type':
+      return p.tlsHandshakeType !== null;
+    case 'tls.handshake.extensions_server_name':
+      return p.tlsSni !== null;
     case 'dhcp':
     case 'bootp':
       return p.dhcpType !== null || proto.includes('DHCP') || proto.includes('BOOTP');
@@ -221,9 +285,9 @@ function evalFieldPresence(field: string, p: ViewerPacket): boolean {
     case 'icmpv6':
       return proto.includes('ICMPV6');
     case 'tcp':
-      return p.transport === 'TCP';
+      return p.transport === 'TCP' || p.quotedTransport === 'TCP';
     case 'udp':
-      return p.transport === 'UDP';
+      return p.transport === 'UDP' || p.quotedTransport === 'UDP';
     case 'ip':
       return p.ipSrc !== null && !p.isIpv6;
     case 'ipv6':
@@ -233,7 +297,7 @@ function evalFieldPresence(field: string, p: ViewerPacket): boolean {
       return p.vlanId !== null;
     case 'arp.duplicate-address-detected':
     case 'arp.duplicate-address-frame':
-      return p.arpOpcode === 2 && p.info.toLowerCase().includes('duplicate');
+      return isArpDuplicate(p);
     default:
       throw new Error(`Unknown filter field or protocol '${field}'`);
   }
@@ -242,14 +306,33 @@ function evalFieldPresence(field: string, p: ViewerPacket): boolean {
 function evalComparison(field: string, op: string, val: string, p: ViewerPacket): boolean {
   const f = field.toLowerCase();
   switch (f) {
-    case 'ip.addr':
-      return compareText(p.ipSrc, op, val) || compareText(p.ipDst, op, val);
-    case 'ip.src':
+    case 'ip.addr': {
+      if (op !== 'contains' && val.includes('/')) analyzeCidr(val);
+      if (p.isIpv6) return false;
+      const ips = [p.ipSrc, p.ipDst].filter((v): v is string => v !== null);
+      return evalMulti(ips, op, (v, testOp) => compareIpValue(v, testOp, val, false));
+    }
+    case 'ip.src': {
+      if (op !== 'contains' && val.includes('/')) analyzeCidr(val);
+      if (p.isIpv6) return false;
+      return compareIpValue(p.ipSrc, op, val, false);
+    }
+    case 'ip.dst': {
+      if (op !== 'contains' && val.includes('/')) analyzeCidr(val);
+      if (p.isIpv6) return false;
+      return compareIpValue(p.ipDst, op, val, false);
+    }
+    case 'ipv6.addr': {
+      if (!p.isIpv6) return false;
+      const ips = [p.ipSrc, p.ipDst].filter((v): v is string => v !== null);
+      return evalMulti(ips, op, (v, testOp) => compareIpValue(v, testOp, val, true));
+    }
     case 'ipv6.src':
-      return compareText(p.ipSrc, op, val);
-    case 'ip.dst':
+      if (!p.isIpv6) return false;
+      return compareIpValue(p.ipSrc, op, val, true);
     case 'ipv6.dst':
-      return compareText(p.ipDst, op, val);
+      if (!p.isIpv6) return false;
+      return compareIpValue(p.ipDst, op, val, true);
     case 'ip.ttl':
     case 'ipv6.hlim':
       return compareNumber(p.ttl, op, val);
@@ -263,8 +346,10 @@ function evalComparison(field: string, op: string, val: string, p: ViewerPacket)
       return compareNumber(p.ipFlagsMf === null ? null : p.ipFlagsMf ? 1 : 0, op, val);
     case 'ip.frag_offset':
       return compareNumber(p.ipFragOffset, op, val);
-    case 'eth.addr':
-      return compareText(p.ethSrc, op, val) || compareText(p.ethDst, op, val);
+    case 'eth.addr': {
+      const macs = [p.ethSrc, p.ethDst].filter((v): v is string => Boolean(v));
+      return evalMulti(macs, op, (v, testOp) => compareText(v, testOp, val));
+    }
     case 'eth.src':
       return compareText(p.ethSrc, op, val);
     case 'eth.dst':
@@ -274,23 +359,29 @@ function evalComparison(field: string, op: string, val: string, p: ViewerPacket)
     case 'vlan.id':
       return compareNumber(p.vlanId, op, val);
     case 'tcp.port':
-      return (
-        p.transport === 'TCP' &&
-        (compareNumber(p.srcPort, op, val) || compareNumber(p.dstPort, op, val))
+      return evalMulti(getTransportPorts(p, 'TCP').both, op, (v, testOp) =>
+        compareNumber(v, testOp, val),
       );
     case 'tcp.srcport':
-      return p.transport === 'TCP' && compareNumber(p.srcPort, op, val);
+      return evalMulti(getTransportPorts(p, 'TCP').src, op, (v, testOp) =>
+        compareNumber(v, testOp, val),
+      );
     case 'tcp.dstport':
-      return p.transport === 'TCP' && compareNumber(p.dstPort, op, val);
+      return evalMulti(getTransportPorts(p, 'TCP').dst, op, (v, testOp) =>
+        compareNumber(v, testOp, val),
+      );
     case 'udp.port':
-      return (
-        p.transport === 'UDP' &&
-        (compareNumber(p.srcPort, op, val) || compareNumber(p.dstPort, op, val))
+      return evalMulti(getTransportPorts(p, 'UDP').both, op, (v, testOp) =>
+        compareNumber(v, testOp, val),
       );
     case 'udp.srcport':
-      return p.transport === 'UDP' && compareNumber(p.srcPort, op, val);
+      return evalMulti(getTransportPorts(p, 'UDP').src, op, (v, testOp) =>
+        compareNumber(v, testOp, val),
+      );
     case 'udp.dstport':
-      return p.transport === 'UDP' && compareNumber(p.dstPort, op, val);
+      return evalMulti(getTransportPorts(p, 'UDP').dst, op, (v, testOp) =>
+        compareNumber(v, testOp, val),
+      );
     case 'tcp.flags.syn':
       return compareNumber(p.tcpFlags ? (p.tcpFlags.syn ? 1 : 0) : null, op, val);
     case 'tcp.flags.ack':
@@ -320,16 +411,29 @@ function evalComparison(field: string, op: string, val: string, p: ViewerPacket)
       return compareNumber(p.icmpCode, op, val);
     case 'arp.opcode':
       return compareNumber(p.arpOpcode, op, val);
+    case 'arp.duplicate-address-detected':
+    case 'arp.duplicate-address-frame':
+      return isArpDuplicate(p) ? compareNumber(1, op, val) : false;
     case 'dns.qry.name':
       return compareText(p.dnsQuery, op, val);
     case 'dns.qry.type':
       return compareNumber(p.dnsQtype, op, val);
     case 'dns.flags.rcode':
       return compareNumber(p.dnsRcode, op, val);
+    case 'dns.flags.response':
+      return compareNumber(p.dnsIsResponse === null ? null : p.dnsIsResponse ? 1 : 0, op, val);
     case 'http.request.method':
       return compareText(p.httpMethod, op, val);
     case 'http.request.uri':
       return compareText(p.httpUri, op, val);
+    case 'http.authorization':
+      return compareText(p.httpAuth, op, val);
+    case 'tls.handshake.type':
+      return compareNumber(p.tlsHandshakeType, op, val);
+    case 'tls.handshake.extensions_server_name':
+      return compareText(p.tlsSni, op, val);
+    case 'frame.number':
+      return compareNumber(p.frame, op, val);
     case 'frame.len':
       return compareNumber(p.length, op, val);
     default:
