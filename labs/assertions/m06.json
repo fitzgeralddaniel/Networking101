@@ -131,7 +131,7 @@
       "pcap": "m06-abnormal/m06-icmp-syn-floods.pcap",
       "tool": "tshark",
       "filter": "frame.number > 0",
-      "expected_count": 80
+      "expected_count": 90
     },
     {
       "id": "m06-floods-icmp-echo",
@@ -163,7 +163,7 @@
       "pcap": "m06-abnormal/m06-icmp-syn-floods.pcap",
       "tool": "tshark",
       "filter": "tcp.flags.syn == 1 && tcp.flags.ack == 1",
-      "expected_count": 1
+      "expected_count": 11
     },
     {
       "id": "m06-floods-spoof-subnet",
@@ -172,6 +172,14 @@
       "tool": "tshark",
       "filter": "ip.src >= 198.51.100.0 && ip.src <= 198.51.100.255",
       "expected_count": 40
+    },
+    {
+      "id": "m06-floods-spoof-ack-zero",
+      "source_files": ["modules/06-abnormal-and-malicious-traffic/lab.mdx", "instructor/m06-guide.mdx"],
+      "pcap": "m06-abnormal/m06-icmp-syn-floods.pcap",
+      "tool": "tshark",
+      "filter": "ip.src >= 198.51.100.0 && ip.src <= 198.51.100.255 && tcp.flags.ack == 1",
+      "expected_count": 0
     },
     {
       "id": "m06-beacon-total",

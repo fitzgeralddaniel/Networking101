@@ -77,8 +77,8 @@
       "filename": "m06-icmp-syn-floods.pcap",
       "url": "/pcaps/m06-abnormal/m06-icmp-syn-floods.pcap",
       "previewUrl": "/pcaps/preview/m06-icmp-syn-floods.json",
-      "description": "Normal baseline contrasted with 30-packet ICMP Echo flood (incl. 1400B probes) and 40-packet spoofed-source TCP SYN flood.",
-      "packetCount": 80
+      "description": "Normal baseline contrasted with 30-packet ICMP Echo flood (incl. 1400B probes) and 40-packet spoofed-source TCP SYN flood with 10 unanswered SYN+ACKs before backlog exhaustion.",
+      "packetCount": 90
     },
     "m06-dns-tunneling-beaconing": {
       "id": "m06-dns-tunneling-beaconing",
@@ -93,7 +93,7 @@
       "filename": "m07-incident-triage-mixed.pcap",
       "url": "/pcaps/m07-remediation/m07-incident-triage-mixed.pcap",
       "previewUrl": "/pcaps/preview/m07-incident-triage-mixed.json",
-      "description": "Capstone incident triage mixing healthy VLAN 10/20/99 baseline with ARP spoofing, internal/external scans, DNS exfiltration, and HTTP C2 beacons.",
+      "description": "Capstone incident triage interleaving healthy VLAN 10/20/99 baseline chronologically with ARP spoofing, internal/external scans, DNS exfiltration, and HTTP C2 beacons.",
       "packetCount": 109
     },
     "m07-post-remediation-verify": {

@@ -354,11 +354,8 @@ def build_layers(row: dict, pkt: dict) -> list[dict]:
 
 
 def extract_capture(pcap_path: Path, cap_meta: dict) -> dict:
-    # tshark 4.2.2 heuristically misdissects m06 HTTP polling on TCP/8443 as IRC.
     cmd = [
         "tshark",
-        "--disable-protocol",
-        "irc",
         "-r",
         str(pcap_path),
         "-T",

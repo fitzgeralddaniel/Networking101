@@ -1611,7 +1611,7 @@ export const SANDBOX_CHALLENGES: readonly TriageChallenge[] = [
     hint: 'Join both conditions with || (or).',
     sampleSolution: 'tcp.flags == 0x029 || dns.qry.name contains "exfil.example.net"',
     expectedCount: 14,
-    expectedFrames: [65, 67, 69, 70, 82, 83, 84, 85, 86, 87, 88, 89, 90, 91],
+    expectedFrames: [16, 17, 18, 19, 26, 28, 30, 31, 65, 66, 67, 68, 98, 99],
   },
   {
     id: 'triage-c2-and-rogue-bpf',
@@ -1625,8 +1625,8 @@ export const SANDBOX_CHALLENGES: readonly TriageChallenge[] = [
     sampleSolution: 'host 198.51.100.77 or host 10.10.10.66',
     expectedCount: 35,
     expectedFrames: [
-      48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60, 61, 62, 63, 64, 92, 93, 94, 95, 96, 97,
-      98, 99, 100, 101, 102, 103, 104, 105, 106, 107, 108, 109,
+      20, 21, 22, 23, 24, 25, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60, 61, 62, 63, 64,
+      69, 70, 71, 72, 73, 74, 100, 101, 102, 103, 104, 105,
     ],
   },
   {
@@ -1639,6 +1639,6 @@ export const SANDBOX_CHALLENGES: readonly TriageChallenge[] = [
     hint: 'Combine arp.opcode == 2 && eth.src == 02:00:66:00:00:66.',
     sampleSolution: 'arp.opcode == 2 && eth.src == 02:00:66:00:00:66',
     expectedCount: 2,
-    expectedFrames: [44, 45],
+    expectedFrames: [106, 107],
   },
 ];

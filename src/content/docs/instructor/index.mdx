@@ -1,15 +1,29 @@
 ---
 title: Instructor Handbook
-description: Teaching notes, pacing schedules, grading rubrics, WSL troubleshooting, and lab answer keys for Networking101.
+description: Teaching notes, pedagogy playbook, pacing schedules, grading rubrics, classroom troubleshooting, and lab answer keys for Networking101.
 ---
 
 import { Aside, Card, CardGrid } from '@astrojs/starlight/components';
 
-Welcome to the **Networking101 Instructor Portal**. Every module includes a dedicated instructor guide containing teaching notes, anticipated student questions with RFC references, exact verified `tshark`/`tcpdump` commands, frame numbers, and full solutions for all **Tier 1 (Foundations)**, **Tier 2 (Applied)**, and **Tier 3 (Stretch)** challenges.
+Welcome to the **Networking101 Instructor Portal**. Every module includes a dedicated instructor guide containing pacing, POE debrief cues, anticipated student questions with RFC references, exact verified `tshark`/`tcpdump` commands, frame numbers, and full solutions for all **Tier 1 (Foundations)**, **Tier 2 (Applied)**, and **Tier 3 (Stretch)** labs.
 
 <Aside type="note" title="Spoiler Policy">
-Student `lab.mdx` pages intentionally omit Tier 2 and Tier 3 solutions (providing only progressive `<details>` hints). Direct students to those hints first before walking through the complete solutions in the module guides below.
+  Student `lab.mdx` pages collapse plain-English packet explanations by default
+  (`hideExplanationsByDefault={true}`) and omit Tier 2 and Tier 3 solutions (providing only
+  non-spoiling progressive `<details>` hints). Direct students to the **Statistics** tab and
+  progressive hints before debriefing solutions from the module guides below.
 </Aside>
+
+---
+
+## Pedagogy & Classroom Delivery Playbook
+
+Networking101 is written for **CS and security newcomers (AFRL ACE-style)** using a consistent failure-mode-first flow rather than rote port memorization or rigid OSI silos:
+
+1. **Day-1 Onboarding (`Wireshark Primer`):** Before Lab 1, walk learners through the [Wireshark Primer](/getting-started/wireshark-primer/) so they understand the Packet List / Packet Details / Bytes layout, the browser viewer's **Statistics** tab, relative vs. raw sequence numbers, and capture vs. display filters.
+2. **Predict → Observe → Explain (POE) Before Every Widget & Lab:** Every interactive widget (`PacketExplorer`, `SubnetCalculator`, `TcpHandshakeWalkthrough`, `WebRequestStepper`, `SwitchRouterSim`, `FilterSandbox`) and every lab opens with falsifiable predictions. Pause 60–90 seconds for learners to commit to an answer _before_ clicking **Next**, selecting a scenario, or running a filter.
+3. **Header Evidence Over "Follow TCP Stream":** Grade labs on exact header fields (`eth.src/dst`, `vlan.id`, `ip.ttl`, `tcp.flags`, `dns.qry.type`, timestamps) rather than stream dumps alone, and require CompTIA's 7-step flow (`Identify → Theorize → Test → Plan → Implement → Verify → Document`) on Module 7's capstone.
+4. **Collapsed Explanations by Default:** Every embedded `<WiresharkViewer />` in `lab.mdx` sets `hideExplanationsByDefault={true}` so learners practice reading raw protocol headers and **Statistics** summaries before toggling plain-English hints.
 
 ---
 
@@ -21,27 +35,27 @@ Student `lab.mdx` pages intentionally omit Tier 2 and Tier 3 solutions (providin
     →](/instructor/m01-guide/)
   </Card>
   <Card title="Module 2 Guide" icon="setting">
-    CIDR/VLSM, `/31` links, TCP FSM `SEQ`/`ACK` math, and TTL expiry answers. [Open M02 Guide
+    CIDR/VLSM, `/31` links, TCP FSM `SEQ`/`ACK` math, edge cases, and TTL expiry. [Open M02 Guide
     →](/instructor/m02-guide/)
   </Card>
   <Card title="Module 3 Guide" icon="random">
-    ARP, DHCP DORA, DNS NXDOMAIN, HTTP/TLS handshake, SSH, and NTP walkthroughs. [Open M03 Guide
+    Chronological DHCP DORA → ARP → DNS NXDOMAIN → ICMP, HTTP/TLS, SSH, and NTP. [Open M03 Guide
     →](/instructor/m03-guide/)
   </Card>
   <Card title="Module 4 Guide" icon="approve-check">
-    `tshark -z` baseline statistics, cadence metrics, and anomaly threshold design. [Open M04 Guide
-    →](/instructor/m04-guide/)
+    `tshark -z` baseline statistics, OS TTL diversity, cadence ratios, and anomaly thresholds. [Open
+    M04 Guide →](/instructor/m04-guide/)
   </Card>
   <Card title="Module 5 Guide" icon="laptop">
-    VLAN tagging, inter-VLAN L2 rewrite, STP election, and ACL shadow debugging. [Open M05 Guide
+    VLAN tagging, VLAN hopping, STP myth, RIB/FIB, inter-VLAN L2 rewrite, and ACLs. [Open M05 Guide
     →](/instructor/m05-guide/)
   </Card>
   <Card title="Module 6 Guide" icon="warning">
-    SYN/FIN/Xmas/UDP scans, ARP poisoning pairs, SYN flood ratios, and DNS C2 beacons. [Open M06
+    SYN/FIN/Xmas/UDP scans, ARP poisoning, two-phase SYN flood, and clean HTTP C2 beacons. [Open M06
     Guide →](/instructor/m06-guide/)
   </Card>
   <Card title="Module 7 Guide" icon="magnifier">
-    BPF vs. display filters, mixed-incident timeline reconstruction, and `nftables`/IOS containment.
+    BPF vs. display filters, interleaved incident triage, and surgical `nftables`/IOS containment.
     [Open M07 Guide →](/instructor/m07-guide/)
   </Card>
 </CardGrid>
@@ -50,10 +64,10 @@ Student `lab.mdx` pages intentionally omit Tier 2 and Tier 3 solutions (providin
 
 ## Suggested Pacing Schedules
 
-| Format                                | Cadence               | Recommended Coverage                                                                                 |
-| :------------------------------------ | :-------------------- | :--------------------------------------------------------------------------------------------------- |
-| **1-Week Intensive Bootcamp**         | 5 days (~3–4 hrs/day) | Day 1: M1 + M2 · Day 2: M3 + M4 · Day 3: M5 · Day 4: M6 · Day 5: M7 Capstone + Debrief               |
-| **7-Week Cohort / University Module** | 1 module/week         | 60 min lecture + interactive widget demos, 60–90 min Tier 1–3 lab, 20 min Tier 3 walkthrough debrief |
+| Format                                | Cadence               | Recommended Coverage                                                                               |
+| :------------------------------------ | :-------------------- | :------------------------------------------------------------------------------------------------- |
+| **1-Week Intensive Bootcamp**         | 5 days (~3–4 hrs/day) | Day 1: Primer + M1 + M2 · Day 2: M3 + M4 · Day 3: M5 · Day 4: M6 · Day 5: M7 Capstone + Debrief    |
+| **7-Week Cohort / University Module** | 1 module/week         | 60 min lecture + POE widget demos, 60–90 min Tier 1–3 lab, 20 min Tier 3 & fault-injection debrief |
 
 ---
 
@@ -67,21 +81,27 @@ Student `lab.mdx` pages intentionally omit Tier 2 and Tier 3 solutions (providin
 
 ---
 
-## Common Misconceptions Among STEM / CS Newcomers
+## Common Misconceptions Among CS & Security Newcomers
 
-1. **Conflating L2 MAC scope with L3 IP scope:** CS graduates often assume source/destination MACs stay constant end-to-end. Emphasize Module 5's inter-VLAN hop where L2 MACs are rewritten at every router while L3 IPs remain intact.
-2. **Assuming TCP `ACK` counts packets instead of bytes:** Demonstrate with Module 2's `TcpHandshakeWalkthrough` and `m02-tcp-handshake-teardown.pcap` how `SYN` and `FIN` each consume 1 sequence number, while payload segments advance `SEQ`/`ACK` by `len(TCP.payload)`.
-3. **Mixing `tcpdump` BPF syntax with `tshark -Y` display filters:** Students frequently type `ip.addr == ...` into `tcpdump` or `host ...` into `tshark -Y`. Use `FilterSandbox` and Module 7's side-by-side table to drill the distinction early.
-4. **Confusing Cisco wildcard masks with subnet masks:** Point out explicitly that IOS ACL wildcard bits are the bitwise inverse (`~mask & 0xffffffff`) of CIDR masks, whereas Linux `nftables` uses standard `/prefix` notation.
+1. **Conflating L2 MAC scope with L3 IP scope:** Learners frequently assume MACs persist end-to-end or that routers rewrite IPs by default. Emphasize Module 5's Frames `5–6` inter-VLAN hop alongside Scenario 5 (`NAT/PAT`) in `SwitchRouterSim`.
+2. **Assuming TCP `ACK` counts packets instead of bytes:** Use Module 2's `TcpHandshakeWalkthrough` and `m02-tcp-handshake-teardown.pcap` to prove `SYN` and `FIN` consume `1` sequence number while payload segments advance `SEQ`/`ACK` by `len(TCP.payload)`.
+3. **Mixing `tcpdump` BPF syntax with `tshark -Y` display filters:** Drill the two compilers early via `FilterSandbox` and Module 7's translation table.
+4. **Wireshark 4.x `!=` multi-occurrence trap (`all_ne`):** Writing `ip.addr != X` excludes packets matching `X` in _either_ direction and excludes non-IP frames like ARP. Train students to write `!(ip.addr == X)` (and check `eth.addr` / `tcp.port` the same way).
+5. **Using `tcp.flags.rst` instead of `tcp.flags.reset`:** Wireshark / `tshark` 4.x rejects `tcp.flags.rst`; `tcpdump` BPF uses `tcp-rst`.
+6. **Forgetting the `802.1Q` `+4` byte BPF offset:** `tcpdump "tcp port 22"` returns `0` matches on a tagged trunk; prepend `vlan and ...` (`vlan and tcp port 22`).
+7. **Assuming `TTL == 63` globally (ignoring OS initial TTL diversity):** Linux/macOS initialize `64`, Windows `128`, and network devices `255`—always inspect initial TTL alongside hop count.
+8. **Wanting to "disable STP" after a boot delay:** Slow DHCP on link-up comes from missing `Edge/PortFast`, not STP itself; disabling STP on redundant topologies causes broadcast storms (`no L2 TTL`). Pair `PortFast` with `BPDU Guard` and use `RSTP` (`IEEE 802.1D-2004 / 802.1w`).
+9. **Conflating control-plane RIB with data-plane FIB:** Administrative Distance and metric break ties _only_ between identical prefixes in the RIB; the FIB applies Longest Prefix Match (`/24 > /16 > /0`) per packet.
+10. **Confusing Cisco wildcard masks with subnet masks:** IOS ACL wildcards invert subnet bits (`~mask & 0xffffffff`), whereas Linux `nftables` uses CIDR prefixes (`/24`).
 
 ---
 
 ## Classroom Operations & WSL2 / Student Troubleshooting
 
-- **WSL2 `http://localhost:4321` unreachable:** Normally, `npm run dev` inside WSL2 automatically forwards `localhost:4321` to the Windows host browser. If a Windows browser cannot connect, launch `npm run dev -- --host` inside WSL2, or restart WSL networking from PowerShell (`wsl --shutdown`) and re-open the terminal.
-- **macOS `tshark` not found on `PATH`:** Running `brew install wireshark` installs `tshark` into `/opt/homebrew/bin` (Apple Silicon) or `/usr/local/bin` (Intel). If a student installed only the desktop app (`brew install --cask wireshark`), either run `brew install wireshark` or add `/Applications/Wireshark.app/Contents/MacOS` to their shell `PATH`. (`tcpdump` ships with macOS by default.)
-- **Windows native Wireshark GUI vs. WSL2 CLI:** Have Windows students run `tshark`, `tcpdump`, and Python commands inside **WSL2 (Ubuntu)** so bash quoting (`'...'` vs. `"..."`) and repository paths match the labs verbatim. They can still inspect any `.pcap` visually in the native Windows Wireshark GUI by opening `\\wsl$\Ubuntu\home\<user>\Networking101\public\pcaps\...` or downloading from `/labs/` in the local portal.
-- **Pre-class PCAP & assertion sanity check:** Before starting a cohort lab session, verify that all 13 deterministic captures and every lesson/guide filter claim pass cleanly against the local `tshark`/`tcpdump` installation:
+- **WSL2 `http://localhost:4321` unreachable:** Normally, `npm run dev` inside WSL2 forwards `localhost:4321` to the Windows host browser. If unreachable, launch `npm run dev -- --host` inside WSL2, or restart WSL networking from PowerShell (`wsl --shutdown`).
+- **macOS `tshark` not found on `PATH`:** `brew install wireshark` installs `tshark` into `/opt/homebrew/bin` (Apple Silicon) or `/usr/local/bin` (Intel). With the desktop app only (`brew install --cask wireshark`), add `/Applications/Wireshark.app/Contents/MacOS` to `PATH`. (`tcpdump` ships with macOS.)
+- **Windows native Wireshark GUI vs. WSL2 CLI:** Run `tshark`, `tcpdump`, and Python commands inside **WSL2 (Ubuntu)** so quoting (`'...'` vs. `"..."`) and paths match verbatim; inspect `.pcap` files visually via `\\wsl$\Ubuntu\home\<user>\Networking101\public\pcaps\...` or portal downloads.
+- **Pre-class PCAP & assertion sanity check:**
 
   ```bash
   .venv/bin/python labs/verify_pcaps.py

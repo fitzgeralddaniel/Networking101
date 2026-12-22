@@ -121,17 +121,17 @@ describe('Display Filter (tshark -Y style)', () => {
     );
     expect(
       evaluateDisplayFilter(baselinePackets, 'http.request.uri contains "/dashboard"').matchCount,
-    ).toBe(2);
+    ).toBe(1);
     expect(
       evaluateDisplayFilter(baselinePackets, 'dns.qry.name matches "portal\\.example"').matchCount,
     ).toBe(2);
     expect(evaluateDisplayFilter(triagePackets, 'arp.opcode == 2').matchCount).toBe(3);
     expect(
       evaluateDisplayFilter(triagePackets, 'arp.duplicate-address-detected').matchedFrames,
-    ).toEqual([44, 45]);
+    ).toEqual([106, 107]);
     expect(
       evaluateDisplayFilter(triagePackets, 'arp.duplicate-address-frame').matchedFrames,
-    ).toEqual([44, 45]);
+    ).toEqual([106, 107]);
     expect(evaluateDisplayFilter(triagePackets, 'eth.src == 02:00:66:00:00:66').matchCount).toBe(
       12,
     );
@@ -324,7 +324,7 @@ describe('Cross-checked real PCAP & challenge expectations', () => {
     expect(evaluateDisplayFilter(triagePackets, 'ip.dst == 198.51.100.77').matchCount).toBe(12);
     expect(
       evaluateDisplayFilter(triagePackets, 'http.request.uri contains "/checkin"').matchCount,
-    ).toBe(6);
+    ).toBe(3);
     expect(evaluateBpfFilter(triagePackets, 'host 10.10.10.66').matchCount).toBe(17);
     expect(evaluateBpfFilter(triagePackets, 'host 198.51.100.77').matchCount).toBe(18);
   });

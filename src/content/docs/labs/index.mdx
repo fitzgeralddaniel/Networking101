@@ -6,7 +6,7 @@ description: Complete index of all 13 deterministic .pcap packet captures across
 import { Aside } from '@astrojs/starlight/components';
 import WiresharkViewer from '../../../components/widgets/WiresharkViewer.astro';
 
-All **13 deterministic `.pcap` captures** (627 total packets, 74,377 bytes) are pre-built in `public/pcaps/` and served directly from this portal. You can preview any capture interactively right here in your browser or download the `.pcap` files to open in **Wireshark Desktop**, `tshark`, or `tcpdump`.
+All **13 deterministic `.pcap` captures** (637 total packets, 75,077 bytes) are pre-built in `public/pcaps/` and served directly from this portal. You can preview any capture interactively right here in your browser or download the `.pcap` files to open in **Wireshark Desktop**, `tshark`, or `tcpdump`.
 
 Note that disk `.pcap` byte sizes include the 24-byte libpcap global header plus a 16-byte per-packet record header (`24 + 16 × packets`), whereas `tshark -z io,phs` reports wire frame payload bytes only.
 
@@ -105,8 +105,8 @@ tcpdump -nr public/pcaps/m06-abnormal/m06-port-scans.pcap 'tcp[tcpflags] & 0x29 
 | :----------------------------------------------------------------------------------------------------- | ------: | ------: | :------------- | :------------------------------------------ | :----------------------------------------------------------------------------------------------- |
 | [`m06-port-scans.pcap`](/pcaps/m06-abnormal/m06-port-scans.pcap)                                       |      57 |   4,038 | `71d42601`     | Ethernet II, IPv4, TCP, UDP, ICMP           | TCP SYN half-open (12 ports), FIN (6), Xmas `0x029` (6), UDP sweep + ICMP Port Unreachable (6). |
 | [`m06-arp-spoofing.pcap`](/pcaps/m06-abnormal/m06-arp-spoofing.pcap)                                   |      13 |   1,049 | `77284918`     | Ethernet II, ARP, IPv4, UDP, DNS, TCP, HTTP, ICMP | Legitimate ARP gateway binding followed by rogue ARP spoofing and hijacked victim L2 frames.     |
-| [`m06-icmp-syn-floods.pcap`](/pcaps/m06-abnormal/m06-icmp-syn-floods.pcap)                             |      80 |  20,575 | `fad9921b`     | Ethernet II, IPv4, ICMP, TCP, HTTP          | Normal baseline vs. 30-packet ICMP Echo flood (1400B probes) and 40-packet spoofed SYN flood.    |
-| [`m06-dns-tunneling-beaconing.pcap`](/pcaps/m06-abnormal/m06-dns-tunneling-beaconing.pcap)             |     118 |  12,753 | `06c9a594`     | Ethernet II, IPv4, UDP, TCP, DNS, TLS, HTTP | High-entropy DNS `TXT`/`A` tunneling, cleartext HTTP Basic Auth, 5.0s fixed & jittered beacons.  |
+| [`m06-icmp-syn-floods.pcap`](/pcaps/m06-abnormal/m06-icmp-syn-floods.pcap)                             |      90 |  21,275 | `e7b8c6a2`     | Ethernet II, IPv4, ICMP, TCP, HTTP          | Normal baseline vs. 30-packet ICMP Echo flood (1400B probes) and 40-packet spoofed SYN flood (`10` `SYN+ACK`s, `0` `ACK`s). |
+| [`m06-dns-tunneling-beaconing.pcap`](/pcaps/m06-abnormal/m06-dns-tunneling-beaconing.pcap)             |     118 |  12,753 | `312f0b06`     | Ethernet II, IPv4, UDP, TCP, DNS, TLS, HTTP | High-entropy DNS `TXT`/`A` tunneling, cleartext HTTP Basic Auth, 5.0s fixed & jittered beacons.  |
 
 ---
 
@@ -116,7 +116,7 @@ tcpdump -nr public/pcaps/m06-abnormal/m06-port-scans.pcap 'tcp[tcpflags] & 0x29 
 
 | Capture File                                                                                         | Packets |   Bytes | SHA-256 Prefix | Protocols Covered                                       | Focus                                                                                          |
 | :--------------------------------------------------------------------------------------------------- | ------: | ------: | :------------- | :------------------------------------------------------ | :--------------------------------------------------------------------------------------------- |
-| [`m07-incident-triage-mixed.pcap`](/pcaps/m07-remediation/m07-incident-triage-mixed.pcap)            |     109 |   9,376 | `b6f838c7`     | Ethernet II, ARP, IPv4, UDP, TCP, DNS, HTTP, TLS, NTP, SSH | Mixed capstone incident: healthy baseline + ARP spoof, scans, DNS exfil, and HTTP C2 beacons.   |
+| [`m07-incident-triage-mixed.pcap`](/pcaps/m07-remediation/m07-incident-triage-mixed.pcap)            |     109 |   9,376 | `dc368230`     | Ethernet II, ARP, IPv4, UDP, TCP, DNS, HTTP, TLS, NTP, SSH | Interleaved capstone incident: healthy baseline mixed with ARP spoof, scans, DNS exfil, and HTTP C2 beacons. |
 | [`m07-post-remediation-verify.pcap`](/pcaps/m07-remediation/m07-post-remediation-verify.pcap)        |      39 |   3,317 | `235fae0b`     | Ethernet II, ARP, IPv4, UDP, TCP, DNS, HTTP, TLS, NTP, SSH | Clean post-remediation trace: restored ARP binding, zero rogue/scan/C2/exfil traffic.          |
 
 ---
@@ -135,8 +135,8 @@ f63a9135fa90d95cf2aab011636b6685ff9d3906f6e6f9d4768027bcedbc43a4  m03-protocols/
 36a443a9fd7e8ac2a2428de4db14ee5706ce614371ba47c93e934f688303a600  m05-routers-switches/m05-vlan-trunk-intervlan.pcap
 71d42601b412ec407336c4e68517214255960d096c77726e048bb427282e936a  m06-abnormal/m06-port-scans.pcap
 77284918ba4a662b91b198d2913b7cbe03095f2c3278693e5ea623ddde56ac2c  m06-abnormal/m06-arp-spoofing.pcap
-fad9921bb7ae9033adea60cf90bfb56ce5482f73956fc8a45e47b25808ed6aa5  m06-abnormal/m06-icmp-syn-floods.pcap
-06c9a5941089f0caed46508d293211d492bdd38aead14df63da9d3229fc51a97  m06-abnormal/m06-dns-tunneling-beaconing.pcap
-b6f838c7dbb750a37f7cebe860be1059abc34041f25bf4cba87c94602ce626c7  m07-remediation/m07-incident-triage-mixed.pcap
+e7b8c6a290bee678f76d72bcc8c3a869c406cce9fa73b282b77c8b278609ea5a  m06-abnormal/m06-icmp-syn-floods.pcap
+312f0b0666d389d8f8e8226bedfd3c64b11cf5398e97e9e3e66cf33dec9d3026  m06-abnormal/m06-dns-tunneling-beaconing.pcap
+dc368230919e2a2be9e87037da107b2ebaf656b654b534c82c16fc2b72660107  m07-remediation/m07-incident-triage-mixed.pcap
 235fae0b3dddaa6ad1f65c2bc192354495ec5c4c64a36609c934c279ca42d98a  m07-remediation/m07-post-remediation-verify.pcap
 ```

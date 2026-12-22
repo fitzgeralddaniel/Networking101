@@ -1,6 +1,6 @@
 ---
 title: 'Module 6 Lab: Port Scans, ARP Spoofing, Floods & DNS/C2 Channels'
-description: Three-tier Wireshark-first packet analysis lab across four Module 6 captures covering port scans, ARP spoofing, ICMP/SYN floods, cleartext credentials, DNS tunneling, and C2 beacons.
+description: Three-tier Wireshark-first packet analysis lab across four Module 6 captures covering port scans, ARP spoofing, two-phase ICMP/SYN floods, cleartext credentials, DNS tunneling, and C2 beacons.
 sidebar:
   order: 4
 ---
@@ -8,31 +8,51 @@ sidebar:
 import { Aside, Steps } from '@astrojs/starlight/components';
 import WiresharkViewer from '../../../../components/widgets/WiresharkViewer.astro';
 
+## Diagnostic Scenario & Pre-Lab Prediction
+
+Four alerts fired across VLANs `10` and `20` during one shift: abnormal port probes against `srv_web` (`10.10.20.20`), duplicate MAC claims for gateway `10.10.10.1`, momentary web timeouts during an ICMP/SYN surge, and suspicious outbound DNS/HTTP traffic to external RFC 5737 test hosts. Each alert has been isolated into its own capture file below.
+
+**Diagnostic question:** For each capture, separate healthy baseline traffic from malicious activity, identify the exact protocol invariant broken, and extract concrete host/port/domain indicators using header fields and the **Statistics** tab (never rely solely on Follow TCP Stream).
+
+<Aside type="tip" title="Predict Before Opening the Captures">
+  Commit to four falsifiable predictions before inspecting packets:
+
+1. In `m06-port-scans.pcap`, if `srv_web` runs Linux, which ports reply `RST, ACK` vs. stay silent during `FIN` and `Xmas` sweeps?
+2. In `m06-arp-spoofing.pcap`, is an `arp.duplicate-address-detected` match sufficient to prove traffic hijacking—what second header field proves impact?
+3. In `m06-icmp-syn-floods.pcap`, when a server's half-open `SYN` backlog fills up under a spoofed `SYN` flood, what happens to the ratio of `SYN, ACK` replies vs. incoming `SYN`s, and how many `ACK`s return from the spoofed subnet?
+4. In `m06-dns-tunneling-beaconing.pcap`, how will DNS query labels and HTTP `GET` inter-arrival deltas separate normal browsing from tunneling and jittered C2 callbacks?
+
+</Aside>
+
+---
+
 ## Capture Inventory
 
-Explore all four Module 6 captures right here in the built-in Wireshark viewers below, or download the `.pcap` files to open them in **Wireshark Desktop** (or inspect via terminal):
+| Capture                                | Frames | Focus                                                                | Download                                                         |
+| :------------------------------------- | :----- | :------------------------------------------------------------------- | :--------------------------------------------------------------- |
+| **`m06-port-scans.pcap`**              | `57`   | SYN, FIN, Xmas (`0x029`), and UDP sweeps                             | [Download](/pcaps/m06-abnormal/m06-port-scans.pcap)              |
+| **`m06-arp-spoofing.pcap`**            | `13`   | Gateway ARP spoofing + hijacked `eth.dst` + cleartext HTTP auth      | [Download](/pcaps/m06-abnormal/m06-arp-spoofing.pcap)            |
+| **`m06-icmp-syn-floods.pcap`**         | `90`   | Baseline + ICMP Echo flood + two-phase spoofed SYN flood (`backlog`) | [Download](/pcaps/m06-abnormal/m06-icmp-syn-floods.pcap)         |
+| **`m06-dns-tunneling-beaconing.pcap`** | `118`  | Cleartext Basic Auth + DNS tunneling + fixed & jittered HTTP beacons | [Download](/pcaps/m06-abnormal/m06-dns-tunneling-beaconing.pcap) |
 
-| Capture                                | Frames | Focus                                               | Download                                                         |
-| :------------------------------------- | :----- | :-------------------------------------------------- | :--------------------------------------------------------------- |
-| **`m06-port-scans.pcap`**              | `57`   | SYN (12), FIN (6), Xmas (6), UDP sweep (6)          | [Download](/pcaps/m06-abnormal/m06-port-scans.pcap)              |
-| **`m06-arp-spoofing.pcap`**            | `13`   | Rogue ARP replies + hijacked `eth.dst` + Basic auth | [Download](/pcaps/m06-abnormal/m06-arp-spoofing.pcap)            |
-| **`m06-icmp-syn-floods.pcap`**         | `80`   | Baseline + 30 ICMP Echo + 40 spoofed SYNs           | [Download](/pcaps/m06-abnormal/m06-icmp-syn-floods.pcap)         |
-| **`m06-dns-tunneling-beaconing.pcap`** | `118`  | Cleartext auth + 12 DNS tunnels + 8+4 HTTP beacons  | [Download](/pcaps/m06-abnormal/m06-dns-tunneling-beaconing.pcap) |
-
-<Aside type="tip" title="How to Use This Lab">
-  Start with **Tier 1 (Guided)** using the built-in Wireshark viewers below (click quick-filter
-  buttons or type display filters directly, then click any packet row to read its plain-English
-  breakdown and layer tree). Then solve **Tier 2** and **Tier 3** before checking the [Module 6
-  Instructor Guide →](/instructor/m06-guide/).
+<Aside type="note" title="Synthetic vs. Live Capture Note">
+  These deterministic fixtures compress realistic attack patterns into readable packet counts with
+  zero unrelated broadcast noise. In **`m06-icmp-syn-floods.pcap`**, `srv_web` simulates a **10-slot
+  half-open SYN backlog**—answering the first 10 spoofed SYNs with `SYN, ACK` before silently
+  dropping the remaining 30. Production floods run at thousands to millions of packets per second
+  with variable TTLs, retransmitted `SYN, ACK` timers, and mixed client retries.
 </Aside>
 
 ---
 
 ## Interactive Packet Viewers
 
+Packet explanations start collapsed so you inspect raw headers and **Statistics** first.
+
 <WiresharkViewer
   captureId="m06-port-scans"
   title="Capture 1: m06-port-scans.pcap (57 packets)"
+  hideExplanationsByDefault={true}
   quickFilters={[
     { label: 'SYN probes', expr: 'tcp.flags.syn == 1 && tcp.flags.ack == 0' },
     { label: 'Open ports (SYN+ACK)', expr: 'tcp.flags.syn == 1 && tcp.flags.ack == 1' },
@@ -45,111 +65,96 @@ Explore all four Module 6 captures right here in the built-in Wireshark viewers 
 <WiresharkViewer
   captureId="m06-arp-spoofing"
   title="Capture 2: m06-arp-spoofing.pcap (13 packets)"
+  hideExplanationsByDefault={true}
   quickFilters={[
     { label: 'All ARP', expr: 'arp' },
     { label: 'Duplicate IP alert', expr: 'arp.duplicate-address-detected' },
-    { label: 'Hijacked to rogue MAC', expr: 'eth.dst == 02:00:66:00:00:66' },
     { label: 'HTTP Basic Auth', expr: 'http.authorization' },
   ]}
 />
 
 <WiresharkViewer
   captureId="m06-icmp-syn-floods"
-  title="Capture 3: m06-icmp-syn-floods.pcap (80 packets)"
+  title="Capture 3: m06-icmp-syn-floods.pcap (90 packets)"
+  hideExplanationsByDefault={true}
   quickFilters={[
     { label: 'ICMP Echo Requests', expr: 'icmp.type == 8' },
     { label: 'Oversized ICMP (>1000B)', expr: 'icmp && frame.len > 1000' },
     { label: 'SYN probes', expr: 'tcp.flags.syn == 1 && tcp.flags.ack == 0' },
     { label: 'SYN+ACK replies', expr: 'tcp.flags.syn == 1 && tcp.flags.ack == 1' },
+    {
+      label: 'Spoofed ACKs (check 0)',
+      expr: 'ip.src >= 198.51.100.0 && ip.src <= 198.51.100.255 && tcp.flags.ack == 1',
+    },
   ]}
 />
 
 <WiresharkViewer
   captureId="m06-dns-tunneling-beaconing"
   title="Capture 4: m06-dns-tunneling-beaconing.pcap (118 packets)"
+  hideExplanationsByDefault={true}
   quickFilters={[
     { label: 'DNS TXT queries', expr: 'dns.qry.type == 16' },
-    { label: 'Tunnel domain', expr: 'dns.qry.name contains "tunnel.example.net"' },
     { label: 'HTTP Basic Auth', expr: 'http.authorization' },
-    {
-      label: 'C2 /beacon GETs',
-      expr: 'http.request.method == "GET" && http.request.uri contains "/beacon"',
-    },
-    {
-      label: 'C2 /poll GETs',
-      expr: 'http.request.method == "GET" && http.request.uri contains "/poll"',
-    },
+    { label: 'All HTTP GETs', expr: 'http.request.method == "GET"' },
   ]}
 />
 
 ---
 
-## Tier 1 — Core Foundations (Guided)
+## Tier 1 — Core Foundations (Baseline & Counts)
 
 <Steps>
 
-1.  **Classify the four scan sweeps in `m06-port-scans.pcap` (`57` frames):**
+1.  **Classify scan sweeps in `m06-port-scans.pcap`:**
 
-    In **Capture 1 (`m06-port-scans.pcap`)** above, click each quick filter (or type the display filter into the Display Filter box) and observe the packet count badge:
-    - `tcp.flags.syn == 1 && tcp.flags.ack == 0` — how many SYN probes were sent?
-    - `tcp.flags == 0x001` — how many lone FIN scan probes were sent?
-    - `tcp.flags == 0x029` — how many Xmas (`FIN+PSH+URG`) probes were sent?
-    - `icmp.type == 3 && icmp.code == 3` — how many UDP Port Unreachable replies came back?
+    Open the **Statistics** tab first to confirm protocol counts, then apply each quick filter (`SYN probes`, `FIN scan`, `Xmas scan`, `UDP closed`) and record the exact count for each sweep.
 
-2.  **Spot the ARP conflict in `m06-arp-spoofing.pcap` (`13` frames):**
+2.  **Identify the ARP conflict in `m06-arp-spoofing.pcap`:**
 
-    In **Capture 2 (`m06-arp-spoofing.pcap`)**, click **All ARP** (`arp`). Select **Frame 2** and look at the **Address Resolution Protocol** layer in the bottom pane to find the real MAC address of gateway `10.10.10.1`. Now click **Frames 8, 9, and 10** and compare the sender MAC address claiming `10.10.10.1`. Also try the **Duplicate IP alert** (`arp.duplicate-address-detected`) quick filter.
+    Click **All ARP** (`arp`). Compare the earliest `Reply` for `10.10.10.1` against the later unsolicited `Reply` frames to record both the legitimate gateway MAC and the rogue sender MAC. Test **Duplicate IP alert** (`arp.duplicate-address-detected`).
 
-3.  **Measure flood asymmetry in `m06-icmp-syn-floods.pcap` (`80` frames):**
+3.  **Measure two-phase flood asymmetry in `m06-icmp-syn-floods.pcap`:**
 
-    In **Capture 3 (`m06-icmp-syn-floods.pcap`)**, test these four filters in order and compare the packet counts:
+    Test all five quick filters in order and record each count:
     - `icmp.type == 8` (total Echo Requests)
-    - `icmp && frame.len > 1000` (oversized flood packets)
+    - `icmp && frame.len > 1000` (oversized flood frames)
     - `tcp.flags.syn == 1 && tcp.flags.ack == 0` (incoming `SYN`s)
     - `tcp.flags.syn == 1 && tcp.flags.ack == 1` (`SYN, ACK` replies)
+    - `ip.src >= 198.51.100.0 && ip.src <= 198.51.100.255 && tcp.flags.ack == 1` (3rd-step `ACK`s from spoofed sources)
 
-4.  **Spot DNS `TXT` tunnels and HTTP beacons in `m06-dns-tunneling-beaconing.pcap` (`118` frames):**
+4.  **Count DNS `TXT` lookups and HTTP `GET` callbacks in `m06-dns-tunneling-beaconing.pcap`:**
 
-    In **Capture 4 (`m06-dns-tunneling-beaconing.pcap`)**, click **DNS TXT queries** (`dns.qry.type == 16`) and count how many query/response pairs appear (half are requests, half are responses). Then click **C2 /beacon GETs** (`http.request.method == "GET" && http.request.uri contains "/beacon"`) and inspect the **Time** column of each matching packet.
+    Click **DNS TXT queries** (`dns.qry.type == 16`) and divide by 2 to separate queries from responses (or append `&& dns.flags.response == 0`). Then click **All HTTP GETs** (`http.request.method == "GET"`) and scan the **Time**, **Destination**, and **Info** columns for repeating URIs.
 
 </Steps>
 
 <details>
 <summary>Prefer the terminal? Tier 1 CLI equivalents (Optional)</summary>
 
-**Step 1 — Port scan sweeps (`m06-port-scans.pcap`):**
-
 ```bash
+# Capture 1: port scans (tcpdump equivalents: tcp[tcpflags] == tcp-syn | tcp-fin | 0x29; icmp[icmptype] == 3 and icmp[icmpcode] == 3)
 tshark -r public/pcaps/m06-abnormal/m06-port-scans.pcap -Y "tcp.flags.syn == 1 && tcp.flags.ack == 0" | wc -l
 tshark -r public/pcaps/m06-abnormal/m06-port-scans.pcap -Y "tcp.flags == 0x001" | wc -l
 tshark -r public/pcaps/m06-abnormal/m06-port-scans.pcap -Y "tcp.flags == 0x029" | wc -l
 tshark -r public/pcaps/m06-abnormal/m06-port-scans.pcap -Y "icmp.type == 3 && icmp.code == 3" | wc -l
-```
 
-(`tcpdump` BPF equivalents: `tcp[tcpflags] == tcp-syn`, `tcp[tcpflags] == tcp-fin`, `tcp[tcpflags] == 0x29`, and `icmp[icmptype] == 3 and icmp[icmpcode] == 3`.)
-
-**Step 2 — ARP conflict (`m06-arp-spoofing.pcap`):**
-
-```bash
+# Capture 2: ARP claims
 tshark -r public/pcaps/m06-abnormal/m06-arp-spoofing.pcap -Y "arp" \
   -T fields -E header=y -E separator='|' \
   -e frame.number -e arp.opcode -e arp.src.hw_mac -e arp.src.proto_ipv4 -e arp.dst.proto_ipv4
-```
 
-**Step 3 — Flood asymmetry (`m06-icmp-syn-floods.pcap`):**
-
-```bash
+# Capture 3: flood asymmetry + backlog saturation
 tshark -r public/pcaps/m06-abnormal/m06-icmp-syn-floods.pcap -Y "icmp.type == 8" | wc -l
 tshark -r public/pcaps/m06-abnormal/m06-icmp-syn-floods.pcap -Y "icmp && frame.len > 1000" | wc -l
 tshark -r public/pcaps/m06-abnormal/m06-icmp-syn-floods.pcap -Y "tcp.flags.syn == 1 && tcp.flags.ack == 0" | wc -l
 tshark -r public/pcaps/m06-abnormal/m06-icmp-syn-floods.pcap -Y "tcp.flags.syn == 1 && tcp.flags.ack == 1" | wc -l
-```
+tshark -r public/pcaps/m06-abnormal/m06-icmp-syn-floods.pcap \
+  -Y "ip.src >= 198.51.100.0 && ip.src <= 198.51.100.255 && tcp.flags.ack == 1" | wc -l
 
-**Step 4 — DNS `TXT` tunnels & beacons (`m06-dns-tunneling-beaconing.pcap`):**
-
-```bash
+# Capture 4: DNS TXT queries & HTTP GETs
 tshark -r public/pcaps/m06-abnormal/m06-dns-tunneling-beaconing.pcap -Y "dns.qry.type == 16 && dns.flags.response == 0" | wc -l
-tshark -r public/pcaps/m06-abnormal/m06-dns-tunneling-beaconing.pcap -Y 'http.request.method == "GET" && http.request.uri contains "/beacon"' | wc -l
+tshark -r public/pcaps/m06-abnormal/m06-dns-tunneling-beaconing.pcap -Y 'http.request.method == "GET"' | wc -l
 ```
 
 </details>
@@ -158,81 +163,82 @@ tshark -r public/pcaps/m06-abnormal/m06-dns-tunneling-beaconing.pcap -Y 'http.re
 
 ## Tier 2 — Applied Analysis (Independent)
 
-Use the built-in Wireshark viewers (or Wireshark Desktop) to answer all four investigations:
-
-1. **Infer Open vs. Closed Ports from `m06-port-scans.pcap`:**
-   - Filter for `tcp.flags.syn == 1 && tcp.flags.ack == 1` to find which **3 ports** on `10.10.20.20` are **open**.
-   - Next, filter for `tcp.flags.reset == 1` and compare against the FIN (`tcp.flags == 0x001`) and Xmas (`tcp.flags == 0x029`) sweeps. Why do closed ports reply `RST, ACK` while those 3 open ports stay silent during FIN and Xmas scans?
+1. **Infer Open vs. Closed Ports (`m06-port-scans.pcap`):**
+   - Filter `tcp.flags.syn == 1 && tcp.flags.ack == 1` to identify the open TCP ports on `10.10.20.20`.
+   - Compare against `tcp.flags.reset == 1` and explain both (a) why the open ports stayed silent under `FIN`/`Xmas` probes and (b) why total `RST` count exceeds closed-port `RST, ACK` replies.
 
 <details>
-  <summary>Hint — Correlate SYN+ACK responses with silent FIN/Xmas probes</summary>
+  <summary>Hint — Correlate SYN+ACK source ports with RST replies</summary>
 
-Look at the source port (`tcp.srcport` in the TCP layer pane) of the three `SYN, ACK` replies (`Frames 4, 11, 18`). Then inspect `tcp.flags.reset == 1` (or run `tshark -r public/pcaps/m06-abnormal/m06-port-scans.pcap -Y "tcp.flags.syn == 1 && tcp.flags.ack == 1" -T fields -e frame.number -e tcp.srcport`) and notice none of the FIN/Xmas `RST, ACK` replies come from those 3 open ports.
+Inspect `tcp.srcport` on each `SYN, ACK` reply, then filter `tcp.flags.reset == 1` and separate `RST, ACK` replies originated by `10.10.20.20` from scanner-originated `RST` aborts. (CLI: `tshark -r public/pcaps/m06-abnormal/m06-port-scans.pcap -Y "tcp.flags.syn == 1 && tcp.flags.ack == 1" -T fields -e frame.number -e tcp.srcport`.)
 
 </details>
 
-2. **Prove Data-Plane Hijacking & Credential Exposure in `m06-arp-spoofing.pcap`:**
-   - Filter Capture 2 using `eth.dst == <attacker_mac>` (using the rogue MAC from Tier 1) to list every frame `ws1` (`10.10.10.11`) sent _after_ Frame 8's spoofed ARP reply.
-   - Click Frame 11 (or filter `http.authorization`), expand the **Hypertext Transfer Protocol** layer in the bottom pane to copy the Base64 token after `Basic`, and decode the username and password!
+2. **Prove Data-Plane Hijacking & Credential Exposure (`m06-arp-spoofing.pcap`):**
+   - Using the rogue MAC found in Tier 1, filter `eth.dst == <rogue_mac>` and list every hijacked frame sent by `ws1` (`10.10.10.11`) after poisoning began.
+   - Filter `http.authorization`, expand the HTTP application layer, and decode the Base64 token.
 
 <details>
-  <summary>Hint — Pivot from the conflicting ARP MAC and decode Base64</summary>
+  <summary>Hint — Pivot from rogue MAC and decode Base64</summary>
 
-Filter `eth.dst == 02:00:66:00:00:66` in the viewer to see Frames 11–13. In Frame 11, expand the HTTP layer to find `Authorization: Basic dXNlcjpwYXNz`. You can decode it in any terminal with `printf 'dXNlcjpwYXNz' | base64 -d` (or in `tshark`: `-Y "http.authorization" -T fields -e frame.number -e http.authorization`).
+Apply `eth.dst == <rogue_mac>` in Capture 2 to isolate victim traffic redirected to the attacker, then filter `http.authorization` and decode the value after `Basic ` using `printf '<token>' | base64 -d`.
 
 </details>
 
-3. **Separate Baseline from Flood Traffic in `m06-icmp-syn-floods.pcap`:**
-   - Clear the filter in Capture 3 and inspect Frames 1–10 vs. Frames 11–80. Identify the legitimate baseline host (`ip.src`), the ICMP flood attacker (`ip.src`, normal vs. oversized frame lengths, and `ip.ttl`), and the spoofed SYN flood source range (`ip.src` and `ip.ttl`).
+3. **Separate Baseline from Two-Phase Flood (`m06-icmp-syn-floods.pcap`):**
+   - Identify the baseline host (`ip.src`, `ip.ttl`, completed HTTP flow), the ICMP flooder (`ip.src`, `ip.ttl`, standard vs. oversized `frame.len`), and the spoofed `SYN` flood source range.
+   - Explain the exact transition point in the `SYN` flood where `srv_web` stops answering with `SYN, ACK` (backlog exhaustion) and continues receiving unanswered `SYN`s.
 
 <details>
-  <summary>Hint — Compare frame.len and ip.ttl across baseline vs. flood ICMP/SYN packets</summary>
+  <summary>Hint — Compare frame.len, ip.ttl, and SYN+ACK timestamps</summary>
 
-Filter `icmp.type == 8` and click Frame 1 (baseline), Frame 11 (early flood), and Frame 31 (oversized flood). Expand the **Internet Protocol Version 4** layer to read `TTL`. Then filter `tcp.flags.syn == 1 && tcp.flags.ack == 0` and compare Frame 3 (baseline) with Frames 41+ (flood). CLI equivalent: `tshark -r public/pcaps/m06-abnormal/m06-icmp-syn-floods.pcap -Y "icmp.type == 8" -T fields -e frame.number -e frame.len -e ip.src -e ip.ttl`.
+Filter `icmp.type == 8` and compare the earliest Echo Request against later normal-sized and `>1000 B` Echo Requests (`frame.len`, `ip.src`, `ip.ttl`). Then filter `tcp.flags.syn == 1` (without filtering `ack`) and scroll past the first cluster of `SYN` / `SYN, ACK` pairs to spot where replies stop.
 
 </details>
 
-4. **Identify All Three Compromised/Suspicious Flows in `m06-dns-tunneling-beaconing.pcap`:**
-   - Which internal host leaks cleartext HTTP Basic Auth (filter `http.authorization`, expand the HTTP layer, and decode the Base64 credentials)?
-   - Which internal host performs DNS tunneling (under what parent domain, and how many `TXT` vs. `A` queries)?
-   - Check the **Time** column on the `GET /beacon?id=ws3` requests (`http.request.method == "GET" && http.request.uri contains "/beacon"`) and calculate the exact interval (`Δt`) between callbacks.
+4. **Profile Cleartext Auth, DNS Tunneling & Periodic C2 (`m06-dns-tunneling-beaconing.pcap`):**
+   - Identify which internal host leaked HTTP Basic Auth and decode the credential.
+   - Identify which internal host ran DNS tunneling, the parent domain, and how many `TXT` vs. `A` queries occurred.
+   - Filter `http.request.method == "GET" && http.request.uri contains "/beacon"` and calculate the inter-arrival interval (`Δt`).
 
 <details>
-  <summary>Hint — Pivot from http.authorization, tunnel domain, and /beacon URIs</summary>
+  <summary>Hint — Filter each indicator independently</summary>
 
-Use the **HTTP Basic Auth** quick filter to inspect Frame 18. Click **Tunnel domain** (`dns.qry.name contains "tunnel.example.net"`) and scroll through the Info column to count `TXT` vs. `A` query/response pairs. Then click **C2 /beacon GETs** and subtract consecutive `Time` values. CLI equivalent:
-
-```bash
-tshark -r public/pcaps/m06-abnormal/m06-dns-tunneling-beaconing.pcap -Y "http.authorization" -T fields -e frame.number -e ip.src -e http.authorization
-tshark -r public/pcaps/m06-abnormal/m06-dns-tunneling-beaconing.pcap -Y 'dns.qry.name contains "tunnel.example.net" && dns.flags.response == 0' -T fields -e frame.number -e ip.src -e dns.qry.type -e dns.qry.name
-tshark -r public/pcaps/m06-abnormal/m06-dns-tunneling-beaconing.pcap -Y 'http.request.method == "GET" && http.request.uri contains "/beacon"' -T fields -e frame.number -e frame.time_relative -e ip.src -e ip.dst -e tcp.dstport
-```
+Run `http.authorization`, `dns.qry.name contains "<parent_domain>" && dns.flags.response == 0`, and `http.request.method == "GET" && http.request.uri contains "/beacon"` separately, comparing `ip.src`, `dns.qry.type`, and consecutive `Time` values.
 
 </details>
 
 ---
 
-## Tier 3 — Deep-Dive Stretch
+## Tier 3 — Deep-Dive Stretch & Defense Check
 
 1. **Detecting Jittered C2 Beacons (`m06-dns-tunneling-beaconing.pcap`):**
-   - Beyond the exact-5.0s `/beacon?id=ws3` channel, there is a **second** C2 channel in `m06-dns-tunneling-beaconing.pcap` using bounded timing jitter.
-   - Filter `http.request.method == "GET"` (or click **C2 /poll GETs**) to identify its source IP, destination IP:port, URI path, exact GET timestamps, and inter-arrival deltas `Δt₁, Δt₂, Δt₃`. Compute the mean `μ` and sample standard deviation `σ` of those deltas.
+   - Alongside the exact `/beacon` channel, isolate the **second** HTTP C2 polling channel (`http.request.method == "GET" && http.request.uri contains "/poll"`).
+   - Record source IP, destination IP:port, client ephemeral source ports, timestamps, and inter-arrival deltas `Δt₁, Δt₂, Δt₃`, then compute mean `μ`, sample standard deviation `σ`, and coefficient of variation `CV = σ / μ`.
 
 <details>
-  <summary>Hint — List all HTTP GET requests and inspect destination port & URI</summary>
+  <summary>Hint — Inspect all HTTP GET rows via filter or tshark</summary>
 
-In Capture 4, filter `http.request.method == "GET" && http.request.uri contains "/poll"` and read the `Time`, `Source`, `Destination`, and TCP destination port in the layer pane. CLI equivalent: `tshark -r public/pcaps/m06-abnormal/m06-dns-tunneling-beaconing.pcap -Y 'http.request.method == "GET"' -T fields -e frame.number -e frame.time_relative -e ip.src -e ip.dst -e tcp.dstport -e http.request.uri`.
+Filter `http.request.method == "GET" && http.request.uri contains "/poll"` in Capture 4, or run: `tshark -r public/pcaps/m06-abnormal/m06-dns-tunneling-beaconing.pcap -Y 'http.request.method == "GET" && http.request.uri contains "/poll"' -T fields -e frame.number -e frame.time_relative -e ip.src -e ip.dst -e tcp.srcport -e tcp.dstport`.
 
 </details>
 
 2. **Disarming the Embedded-ICMP Filter Trap (`m06-port-scans.pcap`):**
-   - Open `m06-port-scans.pcap` in **Wireshark Desktop** or run `tshark -r public/pcaps/m06-abnormal/m06-port-scans.pcap -Y "ip.src == 10.10.10.66" | wc -l` and explain why Wireshark/`tshark` returns **`18`** instead of **`12`**, even though `10.10.10.66` only transmitted `12` frames (`6` FIN probes + `6` UDP probes). (Note: the simplified browser viewer matches only outer IP headers and shows `12`, while full Wireshark dissects quoted inner headers too!) Write a `tshark`/Wireshark display filter that selects _only_ frames actually transmitted by `10.10.10.66`.
+   - Run `tshark -r public/pcaps/m06-abnormal/m06-port-scans.pcap -Y "ip.src == 10.10.10.66" | wc -l` and explain why desktop Wireshark/`tshark` returns **`18`** while the simplified outer-header viewer shows **`12`**. Write the display filter that returns strictly the `12` frames transmitted by `10.10.10.66`.
 
 <details>
-  <summary>Hint — Inspect an ICMP Type 3 Code 3 payload and exclude ICMP replies</summary>
+  <summary>Hint — Inspect the ICMP Type 3 Code 3 body and negate ICMP</summary>
 
-Inspect one ICMP error reply in Wireshark Desktop (click Frame 47 and expand the ICMP section) or run `tshark -r public/pcaps/m06-abnormal/m06-port-scans.pcap -Y "icmp.type == 3 && icmp.code == 3" -V -c 1`. Notice how Wireshark dissects a second IPv4 header embedded inside the ICMP body (`RFC 792`). Combine `ip.src == 10.10.10.66` with a boolean negation that excludes ICMP error packets so only outer-header transmissions match.
+Run `tshark -r public/pcaps/m06-abnormal/m06-port-scans.pcap -Y "icmp.type == 3 && icmp.code == 3" -V -c 1` to observe the quoted inner IPv4 header inside the ICMP payload (`RFC 792`), then add a boolean negation excluding ICMP error packets.
 
 </details>
 
-Instructors have complete verified command outputs, mathematical calculations, and walkthroughs in the [Module 6 Instructor Guide →](/instructor/m06-guide/).
+### Post-Verification Defense Check
+
+Predict the exact wire delta for each defense without editing the captures:
+
+- **DAI + trusted uplink enabled on VLAN `10`:** Which frames disappear from `m06-arp-spoofing.pcap`, and what `eth.dst` remains on `ws1`'s outbound traffic?
+- **SYN cookies enabled on `srv_web`:** In `m06-icmp-syn-floods.pcap`, how does the `SYN, ACK` count change across the `40` spoofed `SYN`s while spoofed-source `ACK`s remain `0`?
+- **DNS sinkholing `tunnel.example.net`:** How do the `TXT` and `A` responses change for `ws3` while `www.example.com` resolution continues unaffected?
+
+Complete verified outputs and calculations are in the [Module 6 Instructor Guide →](/instructor/m06-guide/).
