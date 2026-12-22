@@ -1,35 +1,44 @@
 ---
 title: 'Module 5 Instructor Guide: Routers, Switches, VLANs & ACLs'
-description: Teaching notes, anticipated STEM/CS misconceptions, verified tshark/tcpdump outputs, and full Tier 1–3 lab solutions for m05-vlan-trunk-intervlan.pcap.
+description: Teaching notes, POE debrief cues, control/data-plane talking points, verified tshark/tcpdump outputs, and full Tier 1–3 lab solutions for m05-vlan-trunk-intervlan.pcap.
 sidebar:
   order: 6
 ---
 
 import { Aside, Tabs, TabItem } from '@astrojs/starlight/components';
 
-## Teaching Notes & Pacing
+## Teaching Notes, Pacing & POE Debrief Cues
 
 - **Target Capture:** `public/pcaps/m05-routers-switches/m05-vlan-trunk-intervlan.pcap` (`49` frames)
-- **Suggested Pacing:** 60 min lecture (`5.1` + `5.2` + `KnowledgeCheck`), 60 min lab (Tier 1–2 in the built-in `<WiresharkViewer />` or Wireshark Desktop in class, Tier 3 CLI + ACL debrief).
-- **Key Pedagogical Objective:** Break the #1 CS misconception that MAC addresses stay constant end-to-end or that routers modify IP addresses. In this capture, students watch **every single inter-VLAN packet** cross the 802.1Q trunk twice—first ingressing on `vlan.id == 10` (`TTL=64`) and `0.5 ms` later egressing on `vlan.id == 20` (`TTL=63`) with completely rewritten `eth.src`/`eth.dst` MACs. Make sure students click Frames `5` and `6` in the built-in viewer (or Wireshark Desktop) to inspect the Ethernet II, 802.1Q, and IPv4 layers side by side before jumping into Tier 3 CLI work.
+- **Suggested Pacing:** 60 min lecture (`5.1` + `5.2` + `<SwitchRouterSim />` + `KnowledgeCheck`), 60 min lab (Tier 1–2 in `<WiresharkViewer />` with explanations collapsed, Tier 3 CLI + ACL + BPF debrief).
+- **Primary Objective:** Dismantle the persistent misconception that MAC addresses persist end-to-end or that routers rewrite IP addresses by default. Watch learners verify Frames `5` and `6` side by side (`vlan.id`, `eth.src`, `eth.dst`, `ip.ttl`, checksum vs. invariant IPs and TCP ports).
+- **POE Debrief Cues (`5.2` `<SwitchRouterSim />` Scenarios 2–5):**
+  - _Scenario 2 (`inter-vlan`):_ Collect predictions before Step 2—confirm `eth.src/dst`, `vlan.id`, and `TTL` mutate while `ip.src/dst` and ports stay fixed.
+  - _Scenario 3 (`acl-block`):_ Ask _which device_ owns the drop (the **router** at `02:00:10:00:00:01` on VLAN `10`, not the switch and not `admin`).
+  - _Scenario 4 (`wrong-mask`):_ Emphasize the ARP symptom—a `/16` mask makes `ws1` treat `10.10.20.20` as same-subnet L2, never addressing the default gateway.
+  - _Scenario 5 (`nat-pat`):_ Explicitly contrast pure inter-VLAN routing against edge NAT/PAT, where `ip.src` and source port _do_ rewrite.
+- **Key Lecture Talking Points:**
+  - _Control plane (RIB) vs. Data plane (FIB):_ Stress that AD and metric break ties **only** between identical prefixes in the RIB; the FIB runs LPM (`/24 > /16 > /0`) per packet.
+  - _"Disable STP" myth:_ Tie DHCP boot pauses to missing `Edge/PortFast`, not STP itself; explain why disabling STP on redundant links guarantees broadcast storms (`no L2 TTL`). Note **IEEE 802.1D-1998** (legacy ~50 s timers) vs. **IEEE 802.1D-2004 / 802.1w** (RSTP).
+  - _VLAN hopping:_ Walk through both DTP switch spoofing (`switchport mode access` + `switchport nonegotiate`) and double-tagging (unused native VLAN `999` or tag native VLANs).
 
 ## Anticipated Student Questions (Tough Q&A)
 
 1. **"Why does Wireshark label Frame 6 `[TCP Retransmission]` and Frame 10 `[TCP Dup ACK]`?"**
-   - Because our capture sits on a **VLAN-wide switch SPAN (port mirror)** capturing VLANs `10`, `20`, and `99` alongside the **802.1Q trunk** to the router, Wireshark sees both the pre-router leg (Frame 5, `vlan.id == 10`, `ip.ttl == 64`) and the post-router leg (Frame 6, `vlan.id == 20`, `ip.ttl == 63`) in one PCAP. Wireshark's TCP state tracker does not split conversations by `vlan.id` by default, so identical 4-tuples + `seq` look like a retransmission `0.5 ms` later. Have students add `vlan.id` and `ip.ttl` columns to prove Frame 6 is a clean forwarded hop.
-2. **"If switches already isolate collision domains, why do we need VLANs or STP?"**
-   - Collision domains govern CSMA/CD / shared medium contention; **broadcast domains** govern flooding of `ff:ff:ff:ff:ff:ff` and unknown unicast. Without VLANs, every host shares one L2 broadcast domain. Without STP/RSTP (`802.1D`/`802.1w`), redundant trunks cause infinite Ethernet loops because Ethernet has **no TTL field**.
+   - Because our capture sits on a **VLAN-wide switch SPAN (port mirror)** capturing VLANs `10`, `20`, and `99` alongside the **802.1Q trunk** to the router, Wireshark sees both the pre-router leg (Frame `5`, `vlan.id == 10`, `ip.ttl == 64`) and the post-router leg (Frame `6`, `vlan.id == 20`, `ip.ttl == 63`) in one PCAP. Wireshark's TCP state tracker does not split conversations by `vlan.id` by default, so identical 4-tuples + `seq` look like a retransmission `0.5 ms` later. Check `vlan.id` and `ip.ttl` to prove Frame `6` is a clean forwarded hop.
+2. **"If full-duplex switches isolate collision domains, why do we still need VLANs or STP?"**
+   - Full-duplex links remove CSMA/CD **collisions**, not **broadcast domains**. Without VLANs, `ff:ff:ff:ff:ff:ff` and unknown unicast still hit every port (and Layer 2 attacks like ARP spoofing reach every device). Without STP/RSTP, redundant links loop broadcasts infinitely because Ethernet has no `TTL`—saturating even full-duplex 10G links.
 3. **"Why did `tcpdump -nr ... 'tcp port 22'` return 0 packets when there are 23 port-22 frames?"**
-   - Standard BPF expressions (`tcp port 22`) index EtherType at byte 12 expecting `0x0800` (IPv4). On an 802.1Q trunk, bytes 12–15 hold `0x8100` + TCI, shifting the IPv4 header by +4 bytes. Including `vlan` in the BPF filter (`vlan and tcp port 22`) instructs `libpcap` to advance the protocol offset past the 4-byte 802.1Q tag.
+   - Standard BPF expressions (`tcp port 22`) index EtherType at byte `12` expecting `0x0800` (IPv4). On an 802.1Q trunk, bytes `12–15` hold `0x8100` + TCI, shifting IPv4 by `+4` bytes (`14 → 18`). Adding `vlan` (`vlan and tcp port 22`) tells `libpcap` to advance offsets past the 4-byte 802.1Q shim.
 
 ---
 
 ## Tier 1 — Core Foundations (Answer Key)
 
-1. **Total frames & per-VLAN counts:**
+1. **Total frames & per-VLAN counts (`tshark`):**
 
    ```bash
-   tshark -r public/pcaps/m05-routers-switches/m05-vlan-trunk-intervlan.pcap | wc -l          # 49
+   tshark -r public/pcaps/m05-routers-switches/m05-vlan-trunk-intervlan.pcap | wc -l                     # 49
    tshark -r public/pcaps/m05-routers-switches/m05-vlan-trunk-intervlan.pcap -Y "vlan.id == 10" | wc -l  # 16
    tshark -r public/pcaps/m05-routers-switches/m05-vlan-trunk-intervlan.pcap -Y "vlan.id == 20" | wc -l  # 22
    tshark -r public/pcaps/m05-routers-switches/m05-vlan-trunk-intervlan.pcap -Y "vlan.id == 99" | wc -l  # 11
@@ -46,7 +55,7 @@ import { Aside, Tabs, TabItem } from '@astrojs/starlight/components';
    tcpdump -nr public/pcaps/m05-routers-switches/m05-vlan-trunk-intervlan.pcap -q "vlan 99" | wc -l  # 11
    ```
 
-3. **Intra-VLAN 10 switching (Frames 1–4):**
+3. **Intra-VLAN 10 switching (Frames `1–4`):**
 
    Verified `tshark` output:
 
@@ -58,18 +67,18 @@ import { Aside, Tabs, TabItem } from '@astrojs/starlight/components';
    4|10|02:00:10:00:00:12|02:00:10:00:00:11|10.10.10.12|10.10.10.11|64|ICMP
    ```
 
-   `ws1` resolves `ws2` directly via ARP and sends ICMP Echo directly to `ws2`'s MAC (`02:00:10:00:00:12`). Neither the router MAC (`02:00:10:00:00:01`) nor TTL decrement occurs.
+   `ws1` ARPs directly for `ws2` and sends ICMP Echo straight to `ws2`'s MAC (`02:00:10:00:00:12`). Router MAC `02:00:10:00:00:01` is never involved and `ip.ttl` remains `64`.
 
 4. **TTL distribution:**
-   - `ip.ttl == 64` -> **`25`** frames
-   - `ip.ttl == 63` -> **`22`** frames
-   - (Plus `2` ARP frames with no IPv4 header: `25 + 22 + 2 = 49` total frames.)
+   - `ip.ttl == 64` → **`25`** frames
+   - `ip.ttl == 63` → **`22`** frames
+   - Plus `2` ARP frames with no IPv4 header: `25 + 22 + 2 = 49` total frames (gap of `3` `TTL=64` frames without `TTL=63` copies).
 
 ---
 
 ## Tier 2 — Applied Analysis (Answer Key)
 
-1. **Inter-VLAN Hop Transformation (Frames 5 vs. 6):**
+1. **Inter-VLAN Hop Transformation (Frames `5` vs. `6`):**
 
    ```bash
    tshark -r public/pcaps/m05-routers-switches/m05-vlan-trunk-intervlan.pcap \
@@ -85,20 +94,20 @@ import { Aside, Tabs, TabItem } from '@astrojs/starlight/components';
    6|20|02:00:20:00:00:01|02:00:20:00:00:20|10.10.10.11|10.10.20.20|63
    ```
 
-   - **Changed:** `vlan.id` (`10 -> 20`), `eth.src` (`ws1 -> rtr_v20`), `eth.dst` (`rtr_v10 -> srv_web`), `ip.ttl` (`64 -> 63`), and IPv4 header checksum.
-   - **Unchanged:** `ip.src` (`10.10.10.11`), `ip.dst` (`10.10.20.20`), TCP ports (`54010 -> 80`), and `seq=0`.
-   - `[TCP Retransmission]` on Frame 6 is a single-vantage artifact from seeing both trunk legs of the same segment `0.5 ms` apart.
+   - **Changed:** `vlan.id` (`10 → 20`), `eth.src` (`ws1 → rtr_v20`), `eth.dst` (`rtr_v10 → srv_web`), `ip.ttl` (`64 → 63`), and IPv4 header checksum.
+   - **Unchanged:** `ip.src` (`10.10.10.11`), `ip.dst` (`10.10.20.20`), TCP ports (`54010 → 80`), and `seq=0`.
+   - `[TCP Retransmission]` on Frame `6` is a single-vantage SPAN artifact caused by capturing both trunk legs `0.5 ms` apart.
 
-2. **Reconciling `TTL=64` (`25`) vs `TTL=63` (`22`):**
-   The `3` packets at `TTL=64` that have **no** `TTL=63` routed counterpart are:
-   - **Frames 3 & 4:** Intra-VLAN 10 ICMP Echo Request/Reply (`ws1 <-> ws2`), which are L2-switched inside VLAN 10 and never enter the router.
-   - **Frame 49:** `ws1` (`10.10.10.11:54099`) -> `admin` (`10.10.99.10:22`) TCP `SYN` on `vlan.id == 10` sent to `eth.dst == 02:00:10:00:00:01` (`rtr_v10`), which is **dropped by the router's VLAN 10 ingress ACL** before routing to VLAN 99.
+2. **Reconciling `TTL=64` (`25`) vs. `TTL=63` (`22`):**
+   The `3` packets at `TTL=64` with **no** `TTL=63` routed counterpart are:
+   - **Frames `3` & `4`:** Intra-VLAN `10` ICMP Echo Request/Reply (`ws1 ↔ ws2`), switched purely at Layer 2 inside VLAN `10`.
+   - **Frame `49`:** `ws1` (`10.10.10.11:54099`) → `admin` (`10.10.99.10:22`) TCP `SYN` arriving on `vlan.id == 10` addressed to `eth.dst == 02:00:10:00:00:01` (`rtr_v10`), **dropped by the router's VLAN 10 ingress ACL** before egress onto VLAN `99`.
 
-3. **Authorized vs. Blocked SSH (`tcp.port == 22` -> `23` frames total):**
-   - **Authorized (Frames 27–48, `22` frames = `11` packet pairs):** `admin` (`10.10.99.10:55999`, VLAN 99) ↔ `srv_web` (`10.10.20.20:22`, VLAN 20). Completes 3-way handshake, exchanges `SSH-2.0-OpenSSH_9.6p1` banners, and tears down cleanly with `FIN, ACK`.
-   - **Blocked (Frame 49, `1` frame):** `tshark -r public/pcaps/m05-routers-switches/m05-vlan-trunk-intervlan.pcap -Y "tcp.dstport == 22 && ip.src == 10.10.10.11" -T fields -E separator='|' -e frame.number -e vlan.id -e eth.dst -e ip.src -e ip.dst -e ip.ttl` outputs:
+3. **Authorized vs. Blocked SSH (`tcp.port == 22` → `23` frames total):**
+   - **Authorized (Frames `27–48`, `22` frames = `11` packet pairs):** `admin` (`10.10.99.10:55999`, VLAN `99`) ↔ `srv_web` (`10.10.20.20:22`, VLAN `20`). Completes 3-way handshake, exchanges `SSH-2.0-OpenSSH_9.6p1` banners, and tears down cleanly with `FIN, ACK`.
+   - **Blocked (Frame `49`, `1` frame):** `tshark -r public/pcaps/m05-routers-switches/m05-vlan-trunk-intervlan.pcap -Y "tcp.dstport == 22 && ip.src == 10.10.10.11" -T fields -E separator='|' -e frame.number -e vlan.id -e eth.dst -e ip.src -e ip.dst -e ip.ttl` outputs:
      `49|10|02:00:10:00:00:01|10.10.10.11|10.10.99.10|64`
-     Zero frames appear on `vlan.id == 99`, and `admin` never sends `SYN, ACK` or `RST`.
+     Zero frames appear on `vlan.id == 99`; `admin` never replies with `SYN, ACK` or `RST`.
 
 ---
 
@@ -112,15 +121,18 @@ import { Aside, Tabs, TabItem } from '@astrojs/starlight/components';
     sudo nft 'add table inet m05_fw'
     sudo nft 'add chain inet m05_fw forward { type filter hook forward priority filter; policy drop; }'
     sudo nft 'add rule inet m05_fw forward ct state established,related accept'
-    sudo nft 'add rule inet m05_fw forward iifname "eth0.10" ip daddr 10.10.99.0/24 tcp dport 22 drop'
+    sudo nft 'add rule inet m05_fw forward iifname "eth0.10" ip daddr 10.10.99.0/24 tcp dport 22 counter drop'
     sudo nft 'add rule inet m05_fw forward iifname "eth0.10" oifname "eth0.20" ip daddr 10.10.20.20 tcp dport { 80, 443 } ct state new accept'
     sudo nft 'add rule inet m05_fw forward iifname "eth0.99" oifname "eth0.20" ip saddr 10.10.99.10 ip daddr 10.10.20.20 tcp dport 22 ct state new accept'
     ```
+
+    *Policy-drop note:* Under `policy drop` with only narrow `accept` rules, VLAN `10 → 99:22` would already be discarded implicitly. Retaining the explicit `counter drop` rule gives hit-counter telemetry during incident triage and defends against a future broad `accept` added below it.
+
   </TabItem>
   <TabItem label="Cisco IOS-style (Illustrative)">
     ```text
     ip access-list extended VLAN10_IN
-     10 deny   tcp 10.10.10.0 0.0.0.255 10.10.99.0 0.0.0.255 eq 22
+     10 deny   tcp 10.10.10.0 0.0.0.255 10.10.99.0 0.0.0.255 eq 22 log
      20 permit tcp 10.10.10.0 0.0.0.255 host 10.10.20.20 eq 80
      30 permit tcp 10.10.10.0 0.0.0.255 host 10.10.20.20 eq 443
      40 deny   ip  any any log
@@ -131,25 +143,31 @@ import { Aside, Tabs, TabItem } from '@astrojs/starlight/components';
   </TabItem>
 </Tabs>
 
-**Rule-shadowing bug example:** If `10 permit ip 10.10.10.0 0.0.0.255 any` is placed before `20 deny tcp 10.10.10.0 0.0.0.255 10.10.99.0 0.0.0.255 eq 22`, first-match evaluation matches rule `10` for Frame 49 and never reaches rule `20`.
+**Rule-shadowing bug example:** Putting `10 permit ip 10.10.10.0 0.0.0.255 any` ahead of `20 deny tcp 10.10.10.0 0.0.0.255 10.10.99.0 0.0.0.255 eq 22` matches Frame `49` at line `10` under first-match evaluation, never reaching line `20`.
 
-### 2. BPF Offset Pitfall (`tcp port 22` -> `0` vs `vlan and tcp port 22` -> `23`)
+### 2. BPF Offset Pitfall (`tcp port 22` → `0` vs. `vlan and tcp port 22` → `23`)
 
-- `tcpdump -nr ... -q "tcp port 22"` returns `0` because every frame in `m05-vlan-trunk-intervlan.pcap` carries an IEEE 802.1Q tag (`EtherType 0x8100` at bytes `12–13`), which shifts the IPv4 header from byte offset `14` to byte offset `18`.
-- `tcpdump -nr ... -q "vlan and tcp port 22"` evaluates `ether[12:2] == 0x8100`, shifts all subsequent protocol offsets by `+4` bytes, and matches all `23` port-22 frames (`22` authorized VLAN 99/20 + `1` blocked VLAN 10).
+- `tcpdump -nr ... -q "tcp port 22"` returns **`0`** because every frame carries an IEEE 802.1Q tag (`EtherType 0x8100` at bytes `12–13`), shifting the IPv4 header from byte offset `14` to byte offset `18`.
+- `tcpdump -nr ... -q "vlan and tcp port 22"` matches `0x8100`, shifts subsequent offsets by `+4` bytes, and returns all **`23`** port-`22` frames (`22` authorized VLAN `99`/`20` + `1` blocked VLAN `10`).
+
+### 3. Fault-Injection Debrief Points
+
+- **Wrong mask (`/16`) on `ws1`:** `ws1` emits ARP requests for `10.10.20.20` on VLAN `10`; `02:00:10:00:00:01` is never targeted.
+- **Native VLAN mismatch (`10` vs. `99`):** Untagged VLAN `10` frames appear directly on VLAN `99` with `ip.ttl == 64` (zero router rewrite).
+- **Shadowed `VLAN10_IN` ACL:** Frame `49` gains a `TTL = 63` copy on `vlan.id == 99`, raising the `TTL = 63` count from `22` to `23` (and provoking a `SYN, ACK` or `RST` from `admin`).
 
 ---
 
 ## Grading Checklist
 
 - **Tier 1 (Foundations — 50%):**
-  - Exact frame distribution (`49` total: `16` VLAN 10, `22` VLAN 20, `11` VLAN 99) verified via both `tshark` and `tcpdump` (`vlan 10/20/99`).
-  - Intra-VLAN switching proof on Frames 1–4 (`eth.dst` goes directly to `ws2`, `ip.ttl == 64`, no router MAC involved).
+  - Exact frame distribution (`49` total: `16` VLAN `10`, `22` VLAN `20`, `11` VLAN `99`) verified via both `tshark` and `tcpdump` (`vlan 10/20/99`).
+  - Intra-VLAN switching proof on Frames `1–4` (`eth.dst` goes directly to `ws2`, `ip.ttl == 64`, no router MAC involved).
   - Exact TTL counts (`25` at `TTL=64`, `22` at `TTL=63`, plus `2` ARP).
 - **Tier 2 (Applied Analysis — 35%):**
-  - Complete Frame 5 vs. Frame 6 field comparison (`vlan.id`, `eth.src`, `eth.dst`, `ip.ttl`, checksum change; L3 IPs and L4 ports/SEQ stay invariant) plus explanation of the `[TCP Retransmission]` SPAN artifact.
-  - All `3` un-decremented `TTL=64` packets identified (Frames 3–4 intra-VLAN ICMP + Frame 49 ACL-dropped SSH `SYN`).
-  - Authorized VLAN 99 -> VLAN 20 SSH (`22` frames) distinguished from blocked VLAN 10 -> VLAN 99 `SYN` (Frame 49).
+  - Complete Frame `5` vs. Frame `6` comparison (`vlan.id`, `eth.src`, `eth.dst`, `ip.ttl`, checksum change; L3 IPs and L4 ports/`seq` invariant) plus SPAN `[TCP Retransmission]` explanation.
+  - All `3` un-decremented `TTL=64` packets identified (Frames `3–4` intra-VLAN ICMP + Frame `49` ACL-dropped SSH `SYN`).
+  - Authorized VLAN `99 → 20` SSH (`22` frames) separated from blocked VLAN `10 → 99` `SYN` (Frame `49`).
 - **Tier 3 (Deep-Dive Stretch — 15%):**
-  - Least-privilege `nftables` (single-quoted, `deny` before broader `allow` or default-drop) or Cisco IOS `VLAN10_IN` ACL (wildcard `0.0.0.255`) plus a concrete rule-shadowing bug example.
+  - Least-privilege `nftables` (single-quoted, explicit `counter drop` rationale) or Cisco IOS `VLAN10_IN` ACL (wildcard `0.0.0.255`) plus a concrete rule-shadowing bug.
   - Clear cBPF byte-offset explanation (`+4` byte `0x8100` shift) for `tcp port 22` (`0`) vs. `vlan and tcp port 22` (`23`).

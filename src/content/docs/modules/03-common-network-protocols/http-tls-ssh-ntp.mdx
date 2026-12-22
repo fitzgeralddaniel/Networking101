@@ -1,6 +1,6 @@
 ---
 title: '3.2 HTTP/1.1, TLS, SSHv2 & NTPv4'
-description: Plaintext HTTP vs. encrypted HTTPS (TLS), SSH remote terminal banners, and NTP clock synchronization in plain English and Wireshark.
+description: Continuing the end-to-end trace into L7—HTTP/1.1 stream framing, TLS 1.2 vs. 1.3 visibility boundaries, SSHv2 banners/KEX, and NTPv4 clock sync.
 sidebar:
   order: 3
 ---
@@ -9,26 +9,13 @@ import { Aside } from '@astrojs/starlight/components';
 import TcpHandshakeWalkthrough from '../../../../components/widgets/TcpHandshakeWalkthrough.astro';
 import KnowledgeCheck from '../../../../components/KnowledgeCheck.astro';
 
-## The Big Picture: Postcards, Briefcases & Wall Clocks
+## Moving Data Safely After the Control Plane Succeeds
 
-Once your laptop has an IP address and knows the destination server's IP (Lesson 3.1), applications start exchanging real data. On the wire, those conversations fall into three clear patterns:
-
-- **HTTP (Port 80) is a clear glass postcard:** Every word—the page you asked for, cookies, and even passwords—is readable by anyone watching the network.
-- **HTTPS / TLS (Port 443) is a locked briefcase with an address label:** Observers can still see _which domain_ you are knocking on during setup (the label), plus packet sizes and timing, while the actual message inside stays scrambled.
-- **SSH (Port 22) is a secure admin door:** Both sides flash plain-text ID badges (`SSH-2.0-...`) right after connecting, then immediately lock the channel before any username, password, or command is sent.
-- **NTP (Port 123) is a wall-clock sync check:** Devices periodically ask a trusted time server _"What time is it?"_ so logs, authentication tokens, and TLS certificates all agree on the current clock.
+Once DHCP, ARP, DNS, and TCP's 3-way handshake succeed (Lesson 3.1), applications face three operational problems: delimiting messages inside TCP's unstructured byte stream (**HTTP/1.1**), protecting confidentiality and server identity against passive sniffers or active interceptors (**TLS** and **SSHv2**), and keeping host clocks aligned so certificates and forensic logs remain valid (**NTPv4**).
 
 ---
 
-## Why It Matters ("So What?")
-
-- **Privacy & Credential Safety:** Understanding what TLS hides—and what metadata it still exposes—prevents false assumptions when inspecting packet captures or configuring public Wi-Fi security.
-- **Troubleshooting Blocked or Slow Sites:** In Wireshark, an encrypted HTTPS failure almost always shows up during the **TLS handshake** (wrong domain SNI, expired certificate, mismatched cipher) before Application Data ever flows.
-- **Incident Investigation Requires Accurate Time (NTP):** If a workstation's clock drifts by hours or days, TLS certificates look "expired" or "not yet valid," and security logs won't line up across machines.
-
----
-
-## 1. Plaintext HTTP vs. Encrypted HTTPS (TLS)
+## 1. Plaintext HTTP/1.1 vs. Encrypted HTTPS (TLS)
 
 <div
   class="n101-diagram"
@@ -44,7 +31,7 @@ Once your laptop has an IP address and knows the destination server's IP (Lesson
       font-size="13"
       font-weight="700"
     >
-      {'Plaintext HTTP (Port 80) vs. Encrypted HTTPS / TLS (Port 443)'}
+      {'Plaintext HTTP/1.1 (TCP 80) vs. TLS-Encrypted HTTPS (TCP 443)'}
     </text>
     <rect
       x="20"
@@ -64,13 +51,13 @@ Once your laptop has an IP address and knows the destination server's IP (Lesson
       font-size="12"
       font-weight="700"
     >
-      {'HTTP (Port 80): Plaintext Postcard'}
+      {'HTTP/1.1 (TCP 80): Cleartext'}
     </text>
     <text x="207" y="84" text-anchor="middle" fill="var(--n101-text)" font-size="10.5">
       {'GET /login  |  Authorization: Basic ...'}
     </text>
     <text x="207" y="106" text-anchor="middle" fill="var(--n101-muted)" font-size="10">
-      {'Anyone capturing packets reads URLs & passwords'}
+      {'Any tap or rogue ARP MITM reads URLs & creds'}
     </text>
     <rect
       x="425"
@@ -90,136 +77,119 @@ Once your laptop has an IP address and knows the destination server's IP (Lesson
       font-size="12"
       font-weight="700"
     >
-      {'HTTPS (Port 443): Locked Briefcase (TLS)'}
+      {'HTTPS (TCP 443): TLS Record Layer'}
     </text>
     <text x="612" y="84" text-anchor="middle" fill="var(--n101-text)" font-size="10.5">
-      {'ClientHello (SNI) -> Certificate -> Encrypted Data'}
+      {'ClientHello (SNI) -> ServerHello -> AppData'}
     </text>
     <text x="612" y="106" text-anchor="middle" fill="var(--n101-muted)" font-size="10">
-      {'Sniffers see domain SNI & sizes, NOT page contents'}
+      {'Passive observers see IP/SNI/size/timing only'}
     </text>
   </svg>
 </div>
 
-### How HTTP/1.1 Looks on the Wire (`TCP 80`)
+### HTTP/1.1 Stream Framing (`TCP 80`)
 
-HTTP/1.1 sends human-readable text lines separated by blank lines:
+HTTP/1.1 sends ASCII header lines terminated by `\r\n\r\n`. Because TCP exposes an unstructured byte stream with zero message boundaries, HTTP must explicitly declare where a body ends using **`Content-Length`** (exact byte count), **`Transfer-Encoding: chunked`**, or closing the TCP socket (`Connection: close`). Security failure mode: anything carried over TCP 80—session cookies, API tokens, `Authorization: Basic` (which is **Base64-encoded**, _not_ encrypted)—is trivially recovered from a capture or ARP MITM.
 
-```text
-GET /index.html HTTP/1.1
-Host: app.example.com
-User-Agent: Networking101/1.0
-Connection: close
-```
+### TLS 1.2 vs. TLS 1.3 on the Wire (`TCP 443`)
 
-Because TCP is a continuous stream of bytes (not individual messages), HTTP tells the receiver where one response ends using **`Content-Length`** (exact byte count, like `Content-Length: 39`), **`Transfer-Encoding: chunked`**, or closing the connection. In Wireshark, you can follow an HTTP stream and read every header and HTML page in plain English.
+Immediately after the TCP 3-way handshake, TLS wraps HTTP inside its record layer:
 
-### How TLS Wraps HTTPS (`TCP 443`)
+1. **`ClientHello` (`type 1`):** Advertises supported cipher suites and normally sends **SNI (Server Name Indication)** in plaintext so a multi-tenant web server or CDN can pick the right certificate before encryption begins.
+2. **`ServerHello` (`type 2`) & Authentication:** Chooses a cipher suite and establishes symmetric session keys.
+   - **TLS 1.2 (used in Lab 3):** Sends the X.509 certificate in cleartext, uses legacy record version `0x0303`, and negotiates cipher suites such as `0xc02f` (`TLS_ECDHE_RSA_WITH_AES_128_GCM_SHA256`).
+   - **TLS 1.3:** Keeps `0x0303` in the outer record header for middlebox compatibility (negotiating `0x0304` inside the `supported_versions` extension), finishes key exchange in `1` RTT, and **encrypts the server certificate**. Emerging **Encrypted ClientHello (ECH)** hides SNI as well, leaving only destination IP, port, packet sizes, and timing.
+3. **`Application Data` (`content_type 23`):** Encrypts the HTTP method, URI path, headers, cookies, and response body. Analysts triage failures prior to `Application Data` (SNI mismatch, expired cert, cipher rejection) or inspect owned endpoints via `SSLKEYLOGFILE` (covered in the [Wireshark Primer](/getting-started/wireshark-primer/)).
 
-HTTPS adds a **TLS handshake** right after the TCP 3-way handshake completes:
+---
 
-1. **`ClientHello` (Client → Server):** Proposes encryption options and usually includes **SNI (Server Name Indication)**—the plain-text website name (like `app.example.com`) so a shared server or CDN knows which TLS certificate to hand back before encryption starts.
-2. **`ServerHello` & Certificate:** The server picks one cipher suite, proves its identity with an X.509 certificate, and finishes key agreement. (In **TLS 1.3**, the certificate itself is already encrypted; in **TLS 1.2**, it is sent in the clear.)
-3. **Encrypted `Application Data`:** From this point onward, the HTTP method (`GET`), URL path (`/login`), cookies, and page contents are encrypted. A packet capture shows only record lengths and timing—not what you clicked or typed.
+## 2. SSHv2 — Remote Administration (`TCP 22`)
 
-<Aside type="note" title="Why Wireshark Sometimes Labels TLS 1.3 Packets 'TLSv1.2'">
-  To avoid confusing older middleboxes on the internet, TLS 1.3 keeps the legacy `TLS 1.2` version
-  marker in its outer record header and signals `TLS 1.3` inside an inner `supported_versions`
-  extension during `ClientHello`.
+Remote CLI administration over Telnet exposes every keystroke and root password in plaintext. **SSHv2** solves this in two wire phases immediately after the TCP handshake:
+
+1. **Cleartext Version Exchange:** Both server and client transmit one ASCII identification line (e.g., `SSH-2.0-OpenSSH_9.6p1\r\n`) so each side agrees on protocol compatibility.
+2. **Key Exchange (`KEX`) & Encrypted Channel:** Endpoints negotiate ephemeral session keys; server host keys prevent active MITM **if verified**—blindly accepting changed keys under Trust-On-First-Use (TOFU) defeats that protection.
+
+Operational visibility: SSH encrypts commands, but **source subnet** and **cleartext banner** remain exposed. An `SSH-2.0-...` session originating from a user workstation VLAN (`10.10.10.0/24`) instead of the admin VLAN (`10.10.99.0/24`) flags potential lateral movement or policy bypass.
+
+---
+
+## 3. NTPv4 — Clock Alignment for TLS & Forensics (`UDP 123`)
+
+TLS certificates check `Not Before` / `Not After` timestamps against the local clock, and incident timelines correlate events across switches, firewalls, and endpoints. **NTPv4** synchronizes clocks in a single stateless `90 B` wire exchange (`48 B` UDP payload):
+
+- **`Mode 3` (Client Request) → `Mode 4` (Server Response):** Exchanges four 64-bit timestamps (since 1900) so the client subtracts network round-trip delay before computing clock offset.
+- **Stratum Hierarchy & `refid`:** **Stratum 1** servers lock directly to hardware references (e.g., GPS, `refid = 0x47505300` / `"GPS"`). **Stratum 2** internal servers sync from Stratum 1 and encode the upstream IPv4 address in hex inside `ntp.refid` (e.g., `c000027b` = `192.0.2.123`).
+
+---
+
+## Protocol & Port Reference
+
+<Aside type="tip" title="Predict Before Inspecting">
+  Before opening the **Protocol & Port Reference** tab below, list which of the eight Module 3
+  protocols rely on **UDP** versus **TCP**, and identify which two TCP protocols still expose a
+  **plaintext line** immediately after the 3-way handshake completes.
 </Aside>
-
----
-
-## 2. SSHv2 — Encrypted Remote Shell (`TCP 22`)
-
-System administrators use **SSH** to log into servers and network gear securely. In a packet capture, SSH has an unmistakable two-phase signature right after the TCP 3-way handshake:
-
-1. **Plaintext Version Banners:** Both sides immediately send a single readable identification line such as `SSH-2.0-OpenSSH_9.6p1` so each host knows which SSH version and software the other runs. (Typically the server sends its banner first, followed by the client.)
-2. **Key Exchange & Encrypted Channel:** Both endpoints agree on keys and ciphers, and every login prompt, keystroke, and command output after that is completely encrypted.
-
----
-
-## 3. NTPv4 — Keeping Network Clocks Aligned (`UDP 123`)
-
-**NTP (Network Time Protocol)** keeps clocks across laptops, servers, and routers synchronized over a single lightweight UDP request/response pair (`90` bytes on the wire):
-
-- **Client Request (`Mode 3`) → Server Response (`Mode 4`):** No 3-way handshake needed.
-- **Stratum Hierarchy:** **Stratum 1** servers connect directly to high-precision hardware like GPS or atomic clocks; **Stratum 2** internal servers sync from Stratum 1 and serve the local office LAN.
-- **Delay Compensation:** NTP exchanges four timestamps (`client sent`, `server received`, `server sent`, `client received`) so it can subtract network travel time before adjusting the local clock.
-
----
-
-## Interactive Walkthrough: Compare All Module 3 Protocols
-
-Inspect the **Protocol & Port Reference** tab below (pre-selected) to compare ports, plaintext vs. encrypted phases, and troubleshooting clues across all Module 3 protocols:
 
 <TcpHandshakeWalkthrough initialTab="reference" />
 
 ---
 
-## Practical Networking 101 Takeaways
-
-- **Never send credentials over plain HTTP:** Anyone on the same Wi-Fi or capture tap can read headers, URLs, and bodies directly.
-- **HTTPS hides URLs and payloads, NOT destinations:** Even without breaking encryption, analysts can still inspect IP addresses, timing, data volume, and (when present) **TLS SNI** hostnames.
-- **SSH banners help spot unauthorized tools or policy violations:** Seeing `SSH-2.0-...` from an employee workstation VLAN instead of an admin VLAN is an immediate red flag in baseline monitoring (Module 4 & 6).
-- **Check NTP when TLS certificates mysteriously fail:** A clock off by even a day or a few months can break HTTPS certificate validation everywhere on a host.
-
----
-
 <KnowledgeCheck
-  title="Check Your Understanding: HTTP, TLS, SSH & NTP"
+  title="Check Your Understanding: HTTP/1.1, TLS, SSHv2 & NTPv4"
   questions={[
     {
       prompt:
-        'An analyst captures HTTPS traffic (port 443) from a user browsing an online bank over public Wi-Fi. Assuming standard TLS without Encrypted ClientHello, what can the analyst still observe in Wireshark?',
+        'Why must an HTTP/1.1 server include Content-Length or Transfer-Encoding: chunked when sending a response on a persistent TCP connection?',
       options: [
-        'The user’s bank account password and exact URL path (/transfer?amount=500).',
-        'The destination IP, packet sizes/timing, and the domain name in the TLS ClientHello SNI field—but not the URL path or page content.',
-        'Nothing at all; even IP addresses and ports are encrypted by TLS.',
-        'The plaintext HTML response body, as long as HTTP/1.1 is inside TLS.',
+        'To tell Ethernet switches which VLAN tag to attach',
+        'Because TCP exposes a continuous byte stream with no built-in message boundaries, so HTTP must delimit each response body',
+        'To enable TLS 1.3 encryption on port 80',
+        'To prevent UDP fragmentation above 1500 bytes',
       ],
       correctIndex: 1,
       explanation:
-        'TLS encrypts the HTTP layer (URL paths, headers, passwords, HTML bodies), but IP/TCP headers and the ClientHello Server Name Indication (SNI) hostname remain visible so the server can select the right certificate.',
+        'TCP preserves byte order, not application message boundaries. Without Content-Length, chunked framing, or connection close, the client cannot tell where one HTTP message ends and the next begins.',
     },
     {
       prompt:
-        'Why does an HTTP/1.1 response include a header like Content-Length: 39 when running over TCP?',
+        'In Wireshark, a TLS 1.3 connection displays "TLSv1.2" in the outer record header. Why does TLS 1.3 keep legacy version 0x0303 there?',
       options: [
-        'To tell the router which Ethernet MAC address to forward the packet to.',
-        'Because TCP is a continuous byte stream with no built-in message boundaries, so HTTP must mark where one response ends.',
-        'To enable TLS encryption on port 80.',
-        'Because UDP packets are limited to 39 bytes.',
+        'Wireshark lacks support for TLS 1.3 record headers',
+        'The server silently downgraded the connection to weak RC4 encryption',
+        'HTTPS on port 443 forbids versions newer than TLS 1.2',
+        'To prevent legacy middleboxes from dropping unfamiliar record headers; TLS 1.3 signals 0x0304 inside the supported_versions extension',
       ],
-      correctIndex: 1,
+      correctIndex: 3,
       explanation:
-        'TCP delivers an unstructured stream of bytes. On persistent HTTP connections, Content-Length (or Transfer-Encoding: chunked) tells the browser exactly how many bytes belong to the current response.',
+        'RFC 8446 retains legacy_record_version 0x0303 on the outer record layer for middlebox compatibility while negotiating TLS 1.3 (0x0304) in supported_versions.',
     },
     {
       prompt:
-        'You filter for SSH traffic (port 22) in Wireshark right after the TCP 3-way handshake completes. What readable clue appears before everything turns into encrypted binary packets?',
+        'Assuming standard TLS 1.2/1.3 without Encrypted ClientHello (ECH), which artifacts remain visible to a passive network tap capturing TCP/443 traffic?',
       options: [
-        'An HTTP GET /ssh request.',
-        'Cleartext protocol version banners (such as SSH-2.0-OpenSSH_9.6p1) exchanged by the server and client.',
-        'The user’s plaintext password followed by the encrypted shell.',
-        'An NTP Stratum 1 timestamp.',
+        'IPs/ports, packet timing and sizes, the ClientHello SNI hostname, and negotiated version/cipher metadata (plus the certificate in TLS 1.2)',
+        'HTTP GET URI paths, cookies, and POST form credentials',
+        'Zero metadata—even source and destination IP addresses are hidden by TLS',
+        'The decrypted HTML body whenever Content-Length is present',
       ],
-      correctIndex: 1,
+      correctIndex: 0,
       explanation:
-        'Before negotiating keys and encrypting the session, SSHv2 requires both endpoints to exchange a plain-text identification banner (SSH-2.0-...). Passwords and commands are sent only after encryption begins.',
+        'TLS encrypts HTTP payloads inside Application Data records (content_type 23), while outer L3/L4 headers, timing, sizes, and handshake metadata (including SNI unless ECH is used) remain observable.',
     },
     {
       prompt:
-        'In an enterprise network, workstations sync their clocks from an internal server at Stratum 2, which in turn syncs from an external GPS-backed server at Stratum 1. Why does keeping NTP working matter for everyday web browsing?',
+        'An internal workstation suddenly reports "certificate not yet valid" on multiple legitimate HTTPS sites while ICMP ping still works. Which protocol check should come first?',
       options: [
-        'Browsers use NTP instead of DNS to look up domain names.',
-        'TLS certificates have strict valid-from and expiration timestamps—if a workstation’s clock is far off, HTTPS connections fail security checks.',
-        'Switches drop Ethernet frames if NTP timestamps do not match.',
-        'NTP encrypts HTTP traffic on port 80.',
+        'Reconfigure ARP on the switch to disable Dynamic ARP Inspection',
+        'Switch the browser from TCP port 443 to UDP port 53',
+        'Check NTP (UDP/123) and the workstation’s local clock, because skewed system time breaks X.509 certificate validity checks',
+        'Remove Content-Length headers from outbound HTTP requests',
       ],
-      correctIndex: 1,
+      correctIndex: 2,
       explanation:
-        'TLS certificate validation checks the current system clock against the certificate’s validity window, and security log correlation across devices also relies on synchronized NTP clocks.',
+        'TLS certificate verification compares Not Before / Not After timestamps against the client’s local clock. NTP failure or severe clock drift breaks HTTPS validation across unrelated domains.',
     },
   ]}
 />
@@ -228,8 +198,8 @@ Inspect the **Protocol & Port Reference** tab below (pre-selected) to compare po
 <summary>Standards & RFC Reference (Optional)</summary>
 
 - **HTTP/1.1:** RFC 9110 (Semantics) & RFC 9112 (Message Syntax and Routing; `\r\n` line endings, `\r\n\r\n` header/body boundary, `Content-Length` / `Transfer-Encoding: chunked`).
-- **TLS:** RFC 8446 (TLS 1.3, 1-RTT encrypted handshake after `ServerHello`, outer legacy record version `0x0303` with `0x0304` in `supported_versions`) & RFC 5246 (TLS 1.2). Example AEAD cipher suite codes: `0xc02f` (`TLS_ECDHE_RSA_WITH_AES_128_GCM_SHA256`), `0xc030` (`TLS_ECDHE_RSA_WITH_AES_256_GCM_SHA384`). Display filters: `tls.handshake.type == 1` (`ClientHello`), `2` (`ServerHello`), `tls.record.content_type == 23` (`Application Data`), `tls.handshake.extensions_server_name` (`SNI`).
+- **TLS:** RFC 8446 (TLS 1.3, 1-RTT encrypted handshake after `ServerHello`, outer legacy record version `0x0303` with `0x0304` in `supported_versions`, encrypted certificate) & RFC 5246 (TLS 1.2, plaintext certificate). Example AEAD cipher suite codes: `0xc02f` (`TLS_ECDHE_RSA_WITH_AES_128_GCM_SHA256`), `0xc030` (`TLS_ECDHE_RSA_WITH_AES_256_GCM_SHA384`). Display filters: `tls.handshake.type == 1` (`ClientHello`), `2` (`ServerHello`), `tls.record.content_type == 23` (`Application Data`), `tls.handshake.extensions_server_name` (`SNI`).
 - **SSHv2:** RFC 4251–4253 (`TCP 22`; RFC 4253 §4.2 concurrent cleartext `SSH-2.0-<softwareversion>\r\n` identification string exchange prior to `SSH_MSG_KEXINIT` and `NEWKEYS`).
-- **NTPv4:** RFC 5905 (`UDP 123`, `48 B` payload / `90 B` wire frame, 64-bit timestamps since 1900; `ntp.flags.mode`: `3`=client, `4`=server; `ntp.refid` encodes upstream IPv4 in hex for Stratum 2+, e.g. `c6336401` = `198.51.100.1`). Four-timestamp equations: `theta = ((t2 - t1) + (t3 - t4)) / 2` (clock offset), `delta = (t4 - t1) - (t3 - t2)` (round-trip delay).
+- **NTPv4:** RFC 5905 (`UDP 123`, `48 B` payload / `90 B` wire frame, 64-bit timestamps since 1900; `ntp.flags.mode`: `3`=client, `4`=server; `ntp.refid` encodes upstream IPv4 in hex for Stratum 2+, e.g., `c000027b` = `192.0.2.123`). Four-timestamp equations: `theta = ((t2 - t1) + (t3 - t4)) / 2` (clock offset), `delta = (t4 - t1) - (t3 - t2)` (round-trip delay).
 
 </details>

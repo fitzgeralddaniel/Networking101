@@ -29,7 +29,7 @@
       "filename": "m03-arp-dhcp-dns-icmp.pcap",
       "url": "/pcaps/m03-protocols/m03-arp-dhcp-dns-icmp.pcap",
       "previewUrl": "/pcaps/preview/m03-arp-dhcp-dns-icmp.json",
-      "description": "ARP resolution, 4-packet DHCP DORA lease, DNS A/AAAA/NXDOMAIN queries, and ICMP Echo + Host Unreachable (Type 3 Code 1).",
+      "description": "4-packet DHCP DORA lease, ARP gateway resolution, DNS A/AAAA/NXDOMAIN queries, and ICMP Echo + Host Unreachable (Type 3 Code 1).",
       "packetCount": 16
     },
     "m03-http-tls-ssh-ntp": {

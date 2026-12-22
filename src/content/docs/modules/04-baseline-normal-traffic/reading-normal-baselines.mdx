@@ -1,6 +1,6 @@
 ---
 title: '4.1 Reading Normal LAN Baselines'
-description: How to read a healthy enterprise LAN baseline—clean TCP symmetry, normal OS housekeeping vs. real attacks, TTL distance clues, and interactive filter practice.
+description: Macro-first methodology for characterizing healthy enterprise LAN traffic—rates and ratios, OS housekeeping vs. real anomalies, OS-aware TTL bands, and interactive filter practice.
 sidebar:
   order: 2
 ---
@@ -9,23 +9,21 @@ import { Aside } from '@astrojs/starlight/components';
 import FilterSandbox from '../../../../components/widgets/FilterSandbox.astro';
 import KnowledgeCheck from '../../../../components/KnowledgeCheck.astro';
 
-## The Big Picture: Learning Your Network's Normal Heartbeat
+## Why Incident Response Starts With a Healthy Baseline
 
-Think of a **doctor checking a patient's resting heart rate** or a **store security guard learning the daily delivery schedule**. If you only ever show up during an emergency, normal events look alarming: a delivery truck backing up at 6 a.m. or someone accidentally tugging on a locked side door once.
-
-In networking, a **baseline** is your measurement of what a quiet, healthy office LAN looks like (`10.10.10.0/24` workstations, `10.10.20.0/24` servers, `10.10.99.0/24` admin VLAN). We establish these patterns directly on `m04-baseline-normal-lan.pcap` (`72` frames spanning `52.54 s`).
+Without a recorded picture of steady-state traffic, an analyst treats every `NXDOMAIN`, unicast ARP probe, or abrupt TCP `RST` as a potential intrusion—triggering alert fatigue and hiding real threats inside false positives. A **network baseline** captures normal **rates, ratios, talker roles, and subnet boundaries** so anomalies stand out mathematically instead of visually.
 
 ---
 
-## Why It Matters ("So What?")
+## 1. Macro-First Characterization (Before Reading Row 1)
 
-- **Stop Chasing False Positives:** Beginners often panic at the first red `NXDOMAIN` or unexpected `ARP` packet. Knowing what normal OS housekeeping looks like saves hours of wasted triage.
-- **Spot Real Attacks Fast:** Port scans, SYN floods, and malware beacons stick out immediately once you know that healthy TCP connections pair every `SYN` with a `SYN+ACK` and rarely send `RST`.
-- **Verify Routing & Policy at a Glance:** Checking `TTL` values and source subnets confirms whether traffic stayed inside your building or crossed the open Internet—and whether an admin connection came from the authorized admin VLAN.
+Always summarize a capture's shape before drilling into individual packets (using Wireshark's **`Statistics`** menu, the viewer's **Statistics** tab, or `tshark -q -z` taps):
 
----
-
-## 1. Healthy Baseline vs. Red-Flag Anomalies
+| Baseline Dimension  | Tool / `tshark` Tap                             | Healthy Pattern vs. Anomaly Signal                                                                                                                                                                                                                  |
+| :------------------ | :---------------------------------------------- | :-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Protocol Mix**    | `Statistics → Protocol Hierarchy` / `-z io,phs` | Application traffic (`TCP`, `HTTPS`, `DNS`) dominates; sudden spikes in `ICMP`, `ARP`, or unexpected ports stand out immediately.                                                                                                                   |
+| **Top Talkers**     | `Statistics → Endpoints` / `-z endpoints,ip`    | Traffic clusters around known internal servers and expected CDNs rather than random external IPs or single workstations fanning out widely.                                                                                                         |
+| **TCP Flow Ratios** | `Statistics → Conversations` / `-z conv,tcp`    | Most `SYN`s earn `SYN+ACK` replies with low `RST` rates. Production captures _do_ contain occasional `RST`s (aborted tabs, app restarts) and long-lived keepalives (`SYN > FIN`), so track **ratios and fan-out**—never assume `RST == 0` globally. |
 
 <div
   class="n101-diagram"
@@ -41,7 +39,7 @@ In networking, a **baseline** is your measurement of what a quiet, healthy offic
       font-size="13"
       font-weight="700"
     >
-      {'Healthy Network Baseline vs. Red-Flag Anomalies'}
+      {'Healthy Baseline Ratios vs. Anomaly Indicators'}
     </text>
     <rect
       x="20"
@@ -61,16 +59,16 @@ In networking, a **baseline** is your measurement of what a quiet, healthy offic
       font-size="12"
       font-weight="700"
     >
-      {'Normal Baseline Behavior'}
+      {'Normal Baseline Signals'}
     </text>
     <text x="207" y="84" text-anchor="middle" fill="var(--n101-text)" font-size="10.5">
-      {'Clean TCP closes (SYN == FIN, almost 0 RST)'}
+      {'High SYN-to-SYN+ACK ratio, low RST rate'}
     </text>
     <text x="207" y="104" text-anchor="middle" fill="var(--n101-text)" font-size="10.5">
-      {'Short readable DNS names (www, api, cdn)'}
+      {'Short readable DNS names, balanced Q/R'}
     </text>
     <text x="207" y="124" text-anchor="middle" fill="var(--n101-muted)" font-size="10">
-      {'Steady periodic NTP time sync & DHCP renewals'}
+      {'Periodic NTP polling & T1 DHCP renewals'}
     </text>
     <rect
       x="425"
@@ -93,125 +91,111 @@ In networking, a **baseline** is your measurement of what a quiet, healthy offic
       {'Suspicious Anomaly Signals'}
     </text>
     <text x="612" y="84" text-anchor="middle" fill="var(--n101-text)" font-size="10.5">
-      {'Dozens of unanswered SYNs or RST floods'}
+      {'High unanswered SYN or RST/port fan-out'}
     </text>
     <text x="612" y="104" text-anchor="middle" fill="var(--n101-text)" font-size="10.5">
-      {'Long gibberish DNS subdomains or TXT bursts'}
+      {'High-entropy DNS subdomains or TXT bursts'}
     </text>
     <text x="612" y="124" text-anchor="middle" fill="var(--n101-muted)" font-size="10">
-      {'Clockwork-regular HTTP check-ins (beaconing)'}
+      {'Clockwork HTTP check-ins (C2 beaconing)'}
     </text>
   </svg>
 </div>
 
-Before reading packets one by one, look at the **macro shape** of the capture (using Wireshark's **Statistics** menu or `tshark -q -z` summary taps):
+---
 
-| What to Check                       | Healthy Result in `m04-baseline-normal-lan.pcap`                                                                                       | Why It Looks Healthy                                                                                       |
-| :---------------------------------- | :------------------------------------------------------------------------------------------------------------------------------------- | :--------------------------------------------------------------------------------------------------------- |
-| **Protocol Mix** (`-z io,phs`)      | `72` frames (`5,485 B`): `tcp` `48`, `udp` `18` (`dns` `10`, `ntp` `6`, `dhcp` `2`), `arp` `4`, `icmp` `2`                             | Most traffic is real app data (`66.7%` TCP), while background control chatter (`ARP/ICMP`) stays small.    |
-| **Top Talkers** (`-z endpoints,ip`) | Top talker: `10.10.20.20` (`srv_web`, `37` pkts), followed by workstations (`10.10.10.12`, `.13`, `.11`) and `10.10.20.53` (`srv_dns`) | Conversations cluster around known internal servers rather than unknown external hosts.                    |
-| **TCP Flows** (`-z conv,tcp`)       | `4` flows (`80`, `443` × 2, `22`), each lasting `22–27 ms`                                                                             | Every `SYN` (`4`) gets a `SYN+ACK` (`4`) and closes cleanly with `FIN`—`0` unexpected resets (`RST == 0`). |
+## 2. Five Normal OS Behaviors That Trigger False Alarms
+
+1. **Isolated DNS `NXDOMAIN` Followed by a Correction:** Users mistype hostnames (e.g., querying `statis.example.net` once, getting `RCODE 3`, then correcting to `status.example.net` and connecting over TLS). By contrast, DGA malware or misconfigured agents emit repeated bursts of random labels against one apex domain with zero follow-on HTTP/TLS sessions.
+2. **Unicast ARP Requests (`NUD_PROBE`):** Modern OSes send occasional unicast ARP Requests straight to a cached gateway MAC to verify liveness before expiring the cache entry. Unlike ARP spoofing, unicast probes trigger **no unsolicited `opcode 2` replies** and **no second MAC claiming the gateway IP**.
+3. **Unicast DHCP Renewals (`T1`):** Halfway through a lease, a client already owns a valid IP and knows `Option 54` (`server_id`). Consequently, it skips `Discover`/`Offer` and renews quietly via unicast `Request → ACK` straight to the DHCP server.
+4. **Periodic NTP Time Polling (`UDP 123`):** Workstations send small `90 B` `Mode 3` requests and receive `Mode 4` replies from internal Stratum `2` (or external Stratum `1`) servers. Uniform `UDP/123` polling is expected infrastructure noise—unlike periodic HTTP/HTTPS check-ins to unknown external IPs.
+5. **Policy-Authorized Remote Administration (`SSH`, `TCP 22`):** Protocol presence alone is never malicious; **source role** determines risk. SSH from a designated management VLAN (`10.10.99.0/24`) matches scheduled operations, whereas SSH initiated from a standard user VLAN (`10.10.10.0/24`) warrants investigation.
 
 ---
 
-## 2. Five Normal Behaviors Analysts Mistake for Attacks
+## 3. OS-Aware TTL Hop Bands & DNS → TCP → TLS Correlation
 
-1. **A Single DNS `NXDOMAIN` Error Followed by a Correction:**
-   - Frames `18–19` show workstation `10.10.10.12` asking for `cdm.example.net` and getting `NXDOMAIN` ("No such name"). One second later (Frames `20–21`), it queries `cdn.example.net`, gets `192.0.2.50`, and opens an HTTPS session (`SNI = cdn.example.net`).
-   - **Rule of thumb:** Humans make typos—an isolated `NXDOMAIN` followed by normal browsing is fine. Malware, by contrast, fires rapid bursts of random-looking subdomains to one **apex domain** (root domain like `example.net`) with zero follow-on web connections.
-2. **A Unicast ARP Request (Silent Gateway Check):**
-   - Frame `1` is a normal broadcast ARP (`ff:ff:ff:ff:ff:ff`), whereas Frame `37` (`t = 26.944 s`) is a **unicast** ARP Request sent directly to the gateway's MAC (`02:00:10:00:00:01`). Modern OSes send quiet unicast **Neighbor Unreachability Detection (NUD)** probes to confirm the gateway is still alive before expiring the ARP cache. Unlike ARP spoofing, there are **no unsolicited ARP Replies** and **no second MAC claiming the gateway IP**.
-3. **A Unicast DHCP Renewal (`Request` + `ACK` Without `Discover`):**
-   - Frames `35–36` show `10.10.10.12` talking directly to `10.10.20.53` (`Request` then `ACK`) with no `Discover` or `Offer`. Halfway through a DHCP lease (`T1`), a device already has an IP, so it renews directly over unicast rather than shouting a broadcast.
-4. **Periodic NTP Time Syncs (`UDP 123`):**
-   - Workstations periodically send a `90`-byte NTP `Mode 3` request and receive a `90`-byte `Mode 4` reply (`stratum = 2` from internal `10.10.20.53`, or `stratum = 1` from external `192.0.2.123`). Short, steady time checks are normal—unlike periodic HTTP/HTTPS **C2 beaconing** where malware phones home to a web server every few seconds.
-5. **Authorized Admin SSH (`TCP 22` from VLAN 99):**
-   - Frames `56–68` show `10.10.99.10` (`admin` VLAN) running a quick `ping` check and opening an `SSH` session to `10.10.20.20:22`. Here, **who** starts the connection matters: SSH from the `admin` subnet (`10.10.99.0/24`) is normal maintenance; SSH from a user workstation (`10.10.10.0/24`) would break policy.
+Routers decrement IPv4 **`TTL`** (and IPv6 `Hop Limit`) by `1` per hop. Estimating hop count requires knowing the sender's **initial TTL**, which varies by operating system:
 
----
+| Sender Stack                     | Typical Initial TTL | Example Observed TTL After `1` Internal Hop | Example After `8` WAN Hops |
+| :------------------------------- | :-----------------: | :-----------------------------------------: | :------------------------: |
+| **Linux / macOS / BSD**          |      **`64`**       |                    `63`                     |            `56`            |
+| **Windows**                      |      **`128`**      |                    `127`                    |           `120`            |
+| **Routers / Network Appliances** |      **`255`**      |                    `254`                    |           `247`            |
 
-## 3. Distance Clues (`TTL`) & DNS-to-TLS Trail
-
-Every time a packet crosses a router, its **Time to Live (`TTL`)** drops by `1`. Assuming devices start at `TTL = 64`:
-
-- **Internal cross-VLAN servers:** Cross `1` router hop, so replies arrive at **`TTL = 63`**.
-- **External Internet servers:** Cross multiple routers (`N` hops), so replies arrive at **`TTL = 64 - N`** (for example, `TTL = 56` means `8` router hops away—always below `60`).
-
-In healthy traffic, you can also trace a clear chain of custody: **DNS Query/Answer (`cdn.example.net` → `192.0.2.50`) → TCP `SYN` to `192.0.2.50:443` → TLS `ClientHello` (`SNI = cdn.example.net`)**. Unexpected TLS connections to raw IPs with no preceding DNS lookup often warrant a closer look!
+A rule like `ip.ttl < 60` reliably flags external WAN replies **only when you know internal servers emit initial `TTL = 64`** (on a mixed Linux/Windows fleet, an external Windows host `8` hops away arrives at `TTL = 120`!). Always pair TTL bands with IP prefix ranges and the **chain of custody**: healthy browser connections normally follow **DNS answer (`A`/`AAAA`) → TCP `SYN` to that IP → TLS `ClientHello` with matching `SNI`**. Direct TLS connections to raw external IPs with no preceding DNS lookup deserve closer scrutiny.
 
 ---
 
 ## 4. Interactive Baseline Filter Sandbox
 
-Practice testing display filters and `tcpdump` capture filters live against the Module 4 baseline dataset:
+<Aside type="tip" title="Predict Before Filtering">
+  Before typing into the **Baseline Filter Sandbox** below: 1. Compare `tcp.flags.syn == 1 &&
+  tcp.flags.ack == 0` against `tcp.flags == 0x12`: predict whether a healthy baseline yields
+  balanced counts or many unanswered `SYN`s. 2. Compare **`ip.addr != 10.10.10.11`** against
+  **`!(ip.addr == 10.10.10.11)`**: predict how many packets differ—and *which protocol* causes the
+  difference in Wireshark 4.x.
+</Aside>
 
 <FilterSandbox defaultDataset="baseline" title="Module 4 Baseline Filter Sandbox" />
 
 ---
 
-## Practical Networking 101 Takeaways
-
-- **Measure healthy first:** Save a 1-minute capture of your normal network so you know its usual talkers, ports, and `SYN/FIN/RST` balance.
-- **Look at context, not single packets:** One `NXDOMAIN`, one unicast ARP, or an admin SSH session from VLAN 99 is normal; rapid bursts or wrong source VLANs are red flags.
-- **Use `TTL` to spot distance:** `TTL = 63` means one router hop away (inside your LAN); `TTL < 60` means traffic crossed multiple external routers.
-- **Verify the DNS → TCP → SNI chain:** Healthy web traffic almost always resolves a hostname via DNS right before connecting to that IP on port `80` or `443`.
-
----
-
 <KnowledgeCheck
-  title="Check Your Understanding: Normal LAN Baselines"
+  title="Check Your Understanding: Baseline Methodology"
   questions={[
     {
       prompt:
-        'Why should a network engineer capture and study a normal baseline before hunting for malware or attacks?',
+        'Why do production baseline runbooks track TCP SYN-to-SYN+ACK ratios and RST rates per host rather than alerting on any capture where RST > 0?',
       options: [
-        'Wireshark refuses to open attack captures unless a baseline file is loaded first.',
-        'Without knowing normal patterns, benign OS behavior—like a typo NXDOMAIN, unicast ARP check, or DHCP renewal—looks like an attack.',
-        'Baseline captures automatically block port scans on the switch.',
-        'Normal networks never send ARP, DNS, or NTP traffic.',
+        'Browsers and applications routinely emit occasional RSTs when users cancel page loads or processes restart, so zero-RST rules flood analysts with false positives',
+        'TCP port scans never trigger RST packets on Linux or Windows hosts',
+        'Wireshark cannot filter on the TCP Reset flag inside baseline captures',
+        'Only UDP traffic uses RST flags to close idle sessions',
       ],
-      correctIndex: 1,
+      correctIndex: 0,
       explanation:
-        'Normal networks constantly generate background housekeeping traffic (typo NXDOMAINs, unicast NUD ARP probes, T1 DHCP renewals, NTP syncs). Knowing your baseline prevents false alarms.',
+        'Occasional RSTs and long-lived sockets (SYN > FIN) happen naturally in real networks. Alerting on elevated RST rates or high destination-port fan-out separates scans from routine resets.',
     },
     {
       prompt:
-        'You inspect TCP summary stats for a healthy 1-minute capture and see 4 SYN packets, 4 SYN+ACK packets, 8 FIN packets, and 0 RST packets. What does this tell you?',
+        'A remote Windows server 8 router hops away replies to a Linux workstation. Assuming standard OS defaults, what approximate IPv4 TTL arrives at the workstation?',
       options: [
-        'A port scanner is probing closed ports across the LAN.',
-        'Every connection attempt succeeded and closed politely in both directions with zero aborted connections.',
-        'The firewall silently dropped every SYN packet.',
-        'All four connections used UDP instead of TCP.',
+        'TTL = 56, because every OS starts at 64',
+        'TTL = 112, because routers subtract 2 per hop',
+        'TTL = 120, because Windows typically starts at TTL = 128 and 8 router hops decrement it to 120',
+        'TTL = 247, because HTTPS sets initial TTL to 255',
       ],
-      correctIndex: 1,
+      correctIndex: 2,
       explanation:
-        'Matching SYN and SYN+ACK counts with zero RSTs and clean FINs in both directions (2 FINs per flow) is the signature of healthy, completed TCP connections.',
+        'Initial TTL depends on the sender OS (64 Linux/macOS, 128 Windows, 255 network devices). Relying blindly on ip.ttl < 60 misses external Windows servers arriving around TTL 120.',
     },
     {
       prompt:
-        'In the baseline capture, Frame 37 is a unicast ARP Request from 10.10.10.12 directly to the gateway MAC, and Frames 35–36 are unicast DHCP Request/ACK packets. Why are neither of these an attack?',
+        'While reviewing a quiet baseline trace, you see a unicast ARP Request directed straight to the gateway MAC and a unicast DHCP Request/ACK without Discover or Offer. What is the best interpretation?',
       options: [
-        'Attackers can only send broadcast packets, never unicast packets.',
-        'Modern OSes use unicast ARP probes to verify cached neighbors and unicast DHCP Requests to renew an active lease before it expires.',
-        'Both packets occurred on UDP port 53.',
-        'Unicast ARP and DHCP packets are always ignored by switches.',
+        'An active ARP spoofing and rogue DHCP attack is hijacking the subnet',
+        'Normal OS housekeeping: unicast NUD probe verifying a cached gateway entry and an RFC 2131 T1 lease renewal for an already-bound host',
+        'Switch CAM table corruption forcing broadcasts into unicast',
+        'DNS cache poisoning redirecting DHCP traffic over TCP',
       ],
       correctIndex: 1,
       explanation:
-        'Unicast NUD ARP probes refresh cached gateway entries without broadcast noise, and RFC 2131 requires unicast DHCP renewals at T1 while the client still holds a valid lease.',
+        'Unicast ARP probes confirm gateway reachability silently (with no duplicate-MAC replies), and DHCP clients already holding a valid lease renew via unicast straight to Option 54 server_id.',
     },
     {
       prompt:
-        'Traffic returning from an internal server arrives at a workstation with TTL = 63, while traffic returning from an external CDN server arrives with TTL = 56. Assuming both servers start at TTL = 64, what explains the difference?',
+        'You want to exclude workstation 10.10.10.11 from a display filter in Wireshark 4.x while keeping non-IP traffic (such as ARP) visible. Which filter works reliably across Wireshark versions?',
       options: [
-        'External CDN servers always start with TTL = 56.',
-        'The internal server is 1 router hop away (64 - 1 = 63), while the external server crossed 8 router hops (64 - 8 = 56).',
-        'TLS encryption reduces IPv4 TTL by 7.',
-        'Wireshark subtracts 8 from all public IP addresses.',
+        'ip.addr != 10.10.10.11',
+        'host not 10.10.10.11',
+        'ip.addr !== 10.10.10.11',
+        '!(ip.addr == 10.10.10.11)',
       ],
-      correctIndex: 1,
+      correctIndex: 3,
       explanation:
-        'Every router hop decrements IPv4 TTL by 1. Seeing TTL = 63 confirms 1 internal router hop, whereas TTL = 56 indicates 8 router hops across the WAN.',
+        'In Wireshark 4.x, ip.addr != skips frames lacking ip.addr (such as ARP and IPv6), and !== checks any_ne (matching almost every packet). Negating equality via !(ip.addr == ...) keeps non-IP frames consistently across versions.',
     },
   ]}
 />
@@ -222,6 +206,7 @@ Practice testing display filters and `tcpdump` capture filters live against the 
 - **Summary Statistics (`tshark`):** `tshark -r <file> -q -z io,phs` (Protocol Hierarchy Statistics), `-z endpoints,ip` (IPv4 talkers), `-z conv,tcp` (TCP flow table).
 - **Unicast ARP Refresh (NUD):** RFC 1122 §2.3.2.1 / Linux `NUD_PROBE` neighbor reachability confirmation prior to ARP cache expiration.
 - **Unicast DHCP Renewal (`T1`):** RFC 2131 §4.4.5 (`RENEWING` state at `0.5 * lease_time`, unicast `DHCPREQUEST` Option `53 = 3` -> `DHCPACK` Option `53 = 5`).
+- **OS Default Initial TTL:** Linux/macOS/Android typically `64`, Windows `128`, Cisco IOS/network gear `255` (RFC 1700 historical recommendation `64`).
 - **DNS `NXDOMAIN` & NTPv4:** RFC 1035 (`dns.flags.rcode == 3`), RFC 5905 (`UDP 123`, `ntp.flags.mode == 3/4`, `ntp.stratum`, `ntp.refid`), and RFC 5737 documentation test ranges (`192.0.2.0/24`).
 
 </details>

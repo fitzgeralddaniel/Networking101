@@ -72,7 +72,7 @@ tcpdump -nr public/pcaps/m06-abnormal/m06-port-scans.pcap 'tcp[tcpflags] & 0x29 
 
 | Capture File                                                                             | Packets |   Bytes | SHA-256 Prefix | Protocols Covered                                   | Focus                                                                                           |
 | :--------------------------------------------------------------------------------------- | ------: | ------: | :------------- | :-------------------------------------------------- | :---------------------------------------------------------------------------------------------- |
-| [`m03-arp-dhcp-dns-icmp.pcap`](/pcaps/m03-protocols/m03-arp-dhcp-dns-icmp.pcap)          |      16 |   2,366 | `1afd51db`     | Ethernet II, ARP, IPv4, UDP, DHCP, DNS, ICMP        | ARP resolution, 4-packet DHCP DORA lease, DNS `A`/`AAAA`/`NXDOMAIN`, ICMP Echo + Host Unreach.  |
+| [`m03-arp-dhcp-dns-icmp.pcap`](/pcaps/m03-protocols/m03-arp-dhcp-dns-icmp.pcap)          |      16 |   2,366 | `f63a9135`     | Ethernet II, ARP, IPv4, UDP, DHCP, DNS, ICMP        | 4-packet DHCP DORA lease, ARP gateway resolution, DNS `A`/`AAAA`/`NXDOMAIN`, ICMP Echo + Host Unreach.  |
 | [`m03-http-tls-ssh-ntp.pcap`](/pcaps/m03-protocols/m03-http-tls-ssh-ntp.pcap)            |      37 |   3,132 | `93e987c6`     | Ethernet II, IPv4, TCP, UDP, HTTP, TLS, SSH, NTP    | HTTP/1.1 `GET`/`200 OK`, TLS ClientHello/ServerHello/AppData, SSHv2 banners, NTPv4 sync.        |
 
 ---
@@ -129,7 +129,7 @@ Copy this block and pipe it to `sha256sum -c -` inside `public/pcaps/` to verify
 a166d990ffcd9447bfbf7dae9e3eb5463c02efde2da67eca2986adcf724252a2  m01-packets/m01-ethernet-framing-mtu.pcap
 813ea741ccc8862fb43f2ceff728c38e55be8bd0afb464439c811611ccee3a18  m02-ip-tcp-udp/m02-tcp-handshake-teardown.pcap
 42ac421cac0b0320417a07e76ec28932fcbef27bdebe7b40810b4bdacc28a0fb  m02-ip-tcp-udp/m02-udp-vs-tcp-ttl.pcap
-1afd51db4c79ecabee917ec83c2c56bd30afe01c4db43f281922c36021ec08f7  m03-protocols/m03-arp-dhcp-dns-icmp.pcap
+f63a9135fa90d95cf2aab011636b6685ff9d3906f6e6f9d4768027bcedbc43a4  m03-protocols/m03-arp-dhcp-dns-icmp.pcap
 93e987c6b1702d0e5d50154430d7393a5ba955746b580238f367d9024c794223  m03-protocols/m03-http-tls-ssh-ntp.pcap
 57b9cc0781e3dd7ee6457f28c949770c582c38b4a850b1756eaf3c2c3caac77c  m04-baseline/m04-baseline-normal-lan.pcap
 36a443a9fd7e8ac2a2428de4db14ee5706ce614371ba47c93e934f688303a600  m05-routers-switches/m05-vlan-trunk-intervlan.pcap

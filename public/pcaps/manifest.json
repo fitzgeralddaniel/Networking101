@@ -55,7 +55,7 @@
       "path": "m03-protocols/m03-arp-dhcp-dns-icmp.pcap",
       "url": "/pcaps/m03-protocols/m03-arp-dhcp-dns-icmp.pcap",
       "packet_count": 16,
-      "description": "ARP resolution, 4-packet DHCP DORA lease, DNS A/AAAA/NXDOMAIN queries, and ICMP Echo + Host Unreachable (Type 3 Code 1).",
+      "description": "4-packet DHCP DORA lease, ARP gateway resolution, DNS A/AAAA/NXDOMAIN queries, and ICMP Echo + Host Unreachable (Type 3 Code 1).",
       "protocols": [
         "Ethernet II",
         "ARP",
@@ -65,7 +65,7 @@
         "DNS",
         "ICMP"
       ],
-      "sha256": "1afd51db4c79ecabee917ec83c2c56bd30afe01c4db43f281922c36021ec08f7",
+      "sha256": "f63a9135fa90d95cf2aab011636b6685ff9d3906f6e6f9d4768027bcedbc43a4",
       "bytes": 2366
     },
     {
