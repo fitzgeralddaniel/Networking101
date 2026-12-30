@@ -30,22 +30,28 @@ const { title = 'Interactive Switch, VLAN & Router Hop Simulator' } = Astro.prop
 
   <div class="n101-srs-scenarios" role="group" aria-label="Simulation scenarios">
     <button type="button" class="n101-btn" data-srs-scenario="same-vlan" aria-pressed="true">
-      1. Same VLAN (Laptop A → Laptop B)
+      1. Same VLAN (ws1 → ws2)
     </button>
     <button type="button" class="n101-btn" data-srs-scenario="inter-vlan" aria-pressed="false">
-      2. Different VLAN (Laptop A → App Server)
+      2. Inter-VLAN (ws1 → app)
     </button>
     <button type="button" class="n101-btn" data-srs-scenario="acl-block" aria-pressed="false">
-      3. Firewall / ACL Block (Guest → App Server)
+      3. ACL Block (ws1 → admin:22)
+    </button>
+    <button type="button" class="n101-btn" data-srs-scenario="wrong-mask" aria-pressed="false">
+      4. Fault: Wrong Subnet Mask
+    </button>
+    <button type="button" class="n101-btn" data-srs-scenario="nat-pat" aria-pressed="false">
+      5. Edge NAT / PAT
     </button>
   </div>
 
   <div class="n101-srs-stage">
     <div class="n101-srs-topology">
       <div class="n101-srs-box" data-srs-node="src">
-        <strong data-srs-src-name>Laptop A (VLAN 10)</strong>
+        <strong data-srs-src-name>ws1 (VLAN 10)</strong>
         <span class="n101-mono" data-srs-src-addr>
-          IP 10.10.10.11 | MAC AA:11
+          10.10.10.11/24 | 02:00:10:00:00:11
         </span>
       </div>
       <div class="n101-srs-box" data-srs-node="switch">
@@ -55,13 +61,15 @@ const { title = 'Interactive Switch, VLAN & Router Hop Simulator' } = Astro.prop
         </span>
       </div>
       <div class="n101-srs-box" data-srs-node="router">
-        <strong>L3 Router + ACL</strong>
-        <span class="n101-mono">GW v10: RR:10 | v20: RR:20</span>
+        <strong>L3 Router / Firewall</strong>
+        <span class="n101-mono" data-srs-router-addr>
+          GW v10: .10.1 | v20: .20.1 | v99: .99.1
+        </span>
       </div>
       <div class="n101-srs-box" data-srs-node="dst">
-        <strong data-srs-dst-name>Laptop B (VLAN 10)</strong>
+        <strong data-srs-dst-name>ws2 (VLAN 10)</strong>
         <span class="n101-mono" data-srs-dst-addr>
-          IP 10.10.10.12 | MAC AA:12
+          10.10.10.12/24 | 02:00:10:00:00:12
         </span>
       </div>
     </div>
@@ -69,7 +77,7 @@ const { title = 'Interactive Switch, VLAN & Router Hop Simulator' } = Astro.prop
     <div class="n101-srs-packet-box" aria-live="polite">
       <div class="n101-srs-pkt-head">
         <span class="n101-badge n101-mono" data-srs-step-badge>
-          Step 1 / 3
+          Step 1 / 2
         </span>
         <strong data-srs-step-title></strong>
       </div>
@@ -85,7 +93,7 @@ const { title = 'Interactive Switch, VLAN & Router Hop Simulator' } = Astro.prop
           <code class="n101-mono" data-srs-vlan></code>
         </div>
         <div class="n101-srs-env-part">
-          <small>Layer 3 (Stays End-to-End)</small>
+          <small>Layer 3 (IP, Port &amp; TTL)</small>
           <code class="n101-mono" data-srs-l3></code>
         </div>
       </div>
@@ -93,11 +101,11 @@ const { title = 'Interactive Switch, VLAN & Router Hop Simulator' } = Astro.prop
 
     <div class="n101-srs-tables">
       <div class="n101-srs-table-card">
-        <h4>Switch MAC / CAM Table</h4>
+        <h4>Switch MAC / CAM Table (Cumulative)</h4>
         <ul class="n101-mono" data-srs-cam></ul>
       </div>
       <div class="n101-srs-table-card">
-        <h4>Router Decision / ACL</h4>
+        <h4>Router Decision / ACL / NAT</h4>
         <p class="n101-mono" data-srs-route></p>
       </div>
     </div>
@@ -105,7 +113,7 @@ const { title = 'Interactive Switch, VLAN & Router Hop Simulator' } = Astro.prop
 </section>
 
 <script>
-  type ScenarioKey = 'same-vlan' | 'inter-vlan' | 'acl-block';
+  type ScenarioKey = 'same-vlan' | 'inter-vlan' | 'acl-block' | 'wrong-mask' | 'nat-pat';
 
   interface SimStep {
     title: string;
@@ -114,13 +122,14 @@ const { title = 'Interactive Switch, VLAN & Router Hop Simulator' } = Astro.prop
     l2: string;
     vlan: string;
     l3: string;
-    cam: string[];
+    camAdds: string[];
     route: string;
   }
 
   interface ScenarioSpec {
     srcName: string;
     srcAddr: string;
+    routerAddr: string;
     dstName: string;
     dstAddr: string;
     steps: SimStep[];
@@ -128,109 +137,188 @@ const { title = 'Interactive Switch, VLAN & Router Hop Simulator' } = Astro.prop
 
   const SCENARIOS: Record<ScenarioKey, ScenarioSpec> = {
     'same-vlan': {
-      srcName: 'Laptop A (VLAN 10)',
-      srcAddr: 'IP 10.10.10.11 | MAC AA:11',
-      dstName: 'Laptop B (VLAN 10)',
-      dstAddr: 'IP 10.10.10.12 | MAC AA:12',
+      srcName: 'ws1 (VLAN 10)',
+      srcAddr: '10.10.10.11/24 | 02:00:10:00:00:11',
+      routerAddr: 'GW v10: .10.1 | v20: .20.1 | v99: .99.1',
+      dstName: 'ws2 (VLAN 10)',
+      dstAddr: '10.10.10.12/24 | 02:00:10:00:00:12',
       steps: [
         {
-          title: '1. Laptop A sends directly inside its neighborhood',
+          title: '1. ws1 checks mask and sends directly on VLAN 10',
           explain:
-            'Laptop A checks its subnet mask and sees 10.10.10.12 is in the same VLAN 10 subnet. It puts Laptop B’s MAC (AA:12) directly as the Layer 2 destination—no router needed!',
+            '(10.10.10.12 & /24) equals (10.10.10.11 & /24), so ws1 puts ws2’s MAC (02:00:10:00:00:12) directly in the Ethernet destination. Because the frame never leaves the subnet, the default gateway is not involved.',
           active: ['src', 'switch'],
-          l2: 'Src MAC: AA:11 -> Dst MAC: AA:12',
+          l2: '02:00:10:00:00:11 -> 02:00:10:00:00:12',
           vlan: 'Untagged access port (VLAN 10)',
-          l3: 'Src IP: 10.10.10.11 -> Dst IP: 10.10.10.12',
-          cam: ['Port 1 -> VLAN 10, MAC AA:11 (Learned!)'],
-          route: 'Not consulted (same-subnet switch forwarding only).',
+          l3: '10.10.10.11 -> 10.10.10.12 | TTL=64',
+          camAdds: ['Port 1 -> VLAN 10, 02:00:10:00:00:11'],
+          route: 'Not consulted (same-subnet L2 switching only).',
         },
         {
-          title: '2. Switch looks up Laptop B in its MAC table',
+          title: '2. Switch forwards to ws2 on Port 2',
           explain:
-            'The switch learns Laptop A’s port from its Source MAC. If it does not know AA:12 yet, it floods the frame out other VLAN 10 ports (never VLAN 20); once AA:12 is learned on Port 2, it forwards directly.',
+            'The switch learns source MACs on arrival. If 02:00:10:00:00:12 is unknown, it floods only inside VLAN 10 (never VLAN 20 or 99); once learned on Port 2, subsequent frames switch directly with TTL untouched.',
           active: ['switch', 'dst'],
-          l2: 'Src MAC: AA:11 -> Dst MAC: AA:12',
+          l2: '02:00:10:00:00:11 -> 02:00:10:00:00:12',
           vlan: 'Untagged access port (VLAN 10)',
-          l3: 'Src IP: 10.10.10.11 -> Dst IP: 10.10.10.12',
-          cam: ['Port 1 -> VLAN 10, MAC AA:11', 'Port 2 -> VLAN 10, MAC AA:12'],
-          route: 'Not consulted (L2 switch kept traffic local to VLAN 10).',
+          l3: '10.10.10.11 -> 10.10.10.12 | TTL=64',
+          camAdds: ['Port 2 -> VLAN 10, 02:00:10:00:00:12'],
+          route: 'Delivered locally. TTL remains 64.',
         },
       ],
     },
     'inter-vlan': {
-      srcName: 'Laptop A (VLAN 10)',
-      srcAddr: 'IP 10.10.10.11 | MAC AA:11',
-      dstName: 'App Server (VLAN 20)',
-      dstAddr: 'IP 10.10.20.20 | MAC BB:20',
+      srcName: 'ws1 (VLAN 10)',
+      srcAddr: '10.10.10.11/24 | 02:00:10:00:00:11',
+      routerAddr: 'GW v10: .10.1 | v20: .20.1 | v99: .99.1',
+      dstName: 'app (VLAN 20)',
+      dstAddr: '10.10.20.20/24 | 02:00:20:00:00:20',
       steps: [
         {
-          title: '1. Laptop A addresses the frame to its Router (Gateway)',
+          title: '1. ws1 addresses the L2 frame to its gateway',
           explain:
-            '10.10.20.20 is in a different subnet! Laptop A keeps the final Destination IP (10.10.20.20), but addresses the Ethernet frame to its default gateway’s MAC (RR:10).',
+            '(10.10.20.20 & /24) differs from (10.10.10.11 & /24), so ws1 keeps destination IP 10.10.20.20 but sets destination MAC to the VLAN 10 gateway (02:00:10:00:00:01).',
           active: ['src', 'switch'],
-          l2: 'Src MAC: AA:11 -> Dst MAC: RR:10 (Router)',
-          vlan: 'Port 1 -> Tagged VLAN 10 on trunk to Router',
-          l3: 'Src IP: 10.10.10.11 -> Dst IP: 10.10.20.20',
-          cam: ['Port 1 -> VLAN 10, MAC AA:11', 'Trunk -> VLAN 10, MAC RR:10'],
-          route: 'Waiting for packet on VLAN 10 subinterface...',
+          l2: '02:00:10:00:00:11 -> 02:00:10:00:00:01',
+          vlan: 'Port 1 -> 802.1Q tag VLAN 10 on trunk',
+          l3: '10.10.10.11 -> 10.10.20.20 | TTL=64',
+          camAdds: ['Port 1 -> VLAN 10, 02:00:10:00:00:11', 'Trunk -> VLAN 10, 02:00:10:00:00:01'],
+          route: 'Arriving on router subinterface VLAN 10 (10.10.10.1).',
         },
         {
-          title: '2. Router looks up destination & rewrites Layer 2',
+          title: '2. Router routes, decrements TTL, and rewrites L2',
           explain:
-            'The Router strips the VLAN 10 Ethernet header, finds 10.10.20.0/24 in its routing table, lowers TTL by 1, and wraps the SAME IP packet in a brand-new Ethernet header for VLAN 20!',
+            'The router strips the VLAN 10 frame, matches 10.10.20.0/24 via longest-prefix match, decrements TTL from 64 to 63, and wraps the IP packet in a fresh VLAN 20 Ethernet header.',
           active: ['router'],
-          l2: 'Rewritten: Src MAC RR:20 -> Dst MAC BB:20',
-          vlan: 'Tagged VLAN 20 on trunk back to Switch',
-          l3: 'Src IP: 10.10.10.11 -> Dst IP: 10.10.20.20 (Unchanged!)',
-          cam: ['Trunk -> VLAN 20, MAC RR:20'],
-          route: 'Match: 10.10.20.0/24 is directly connected on VLAN 20 (Permit).',
+          l2: '02:00:20:00:00:01 -> 02:00:20:00:00:20',
+          vlan: '802.1Q tag VLAN 20 on trunk to switch',
+          l3: '10.10.10.11 -> 10.10.20.20 | TTL=63',
+          camAdds: ['Trunk -> VLAN 20, 02:00:20:00:00:01'],
+          route: 'LPM match: 10.10.20.0/24 connected on VLAN 20 (Permit).',
         },
         {
-          title: '3. Switch delivers to App Server on VLAN 20',
+          title: '3. Switch strips VLAN 20 tag and delivers to app',
           explain:
-            'The switch reads the VLAN 20 tag on the trunk, removes the tag as it exits the App Server’s access port, and delivers the packet cleanly.',
+            'Because Port 3 is an untagged access port in VLAN 20, the switch removes the 802.1Q tag before transmission. End-to-end IPs never changed, while L2 MACs changed and TTL dropped by 1.',
           active: ['switch', 'dst'],
-          l2: 'Src MAC: RR:20 -> Dst MAC: BB:20',
+          l2: '02:00:20:00:00:01 -> 02:00:20:00:00:20',
           vlan: 'Untagged access port (VLAN 20)',
-          l3: 'Src IP: 10.10.10.11 -> Dst IP: 10.10.20.20',
-          cam: ['Port 3 -> VLAN 20, MAC BB:20'],
-          route: 'Delivered! Notice MAC changed at the router, IP never changed.',
+          l3: '10.10.10.11 -> 10.10.20.20 | TTL=63',
+          camAdds: ['Port 3 -> VLAN 20, 02:00:20:00:00:20'],
+          route: 'Delivered! L2 changed at router; L3 IPs preserved; TTL=63.',
         },
       ],
     },
     'acl-block': {
-      srcName: 'Guest Wi-Fi (VLAN 99)',
-      srcAddr: 'IP 10.10.99.50 | MAC CC:50',
-      dstName: 'App Server (VLAN 20)',
-      dstAddr: 'IP 10.10.20.20 | MAC BB:20',
+      srcName: 'ws1 (VLAN 10)',
+      srcAddr: '10.10.10.11/24 | 02:00:10:00:00:11',
+      routerAddr: 'GW v10: .10.1 | v20: .20.1 | v99: .99.1',
+      dstName: 'admin (VLAN 99)',
+      dstAddr: '10.10.99.10/24 | 02:00:99:00:00:10',
       steps: [
         {
-          title: '1. Guest device sends traffic toward App Server via Router',
+          title: '1. User LAN ws1 initiates SSH to Admin Mgmt',
           explain:
-            'Because VLAN 99 and VLAN 20 are isolated broadcast domains, the switch cannot bridge them directly—the packet must pass through the Router.',
+            'Because VLAN 10 and VLAN 99 are separate subnets and broadcast domains, the switch cannot bridge them directly; ws1 sends the frame to gateway 10.10.10.1.',
           active: ['src', 'switch'],
-          l2: 'Src MAC: CC:50 -> Dst MAC: RR:99 (Router)',
-          vlan: 'Tagged VLAN 99 on trunk to Router',
-          l3: 'Src IP: 10.10.99.50 -> Dst IP: 10.10.20.20',
-          cam: ['Port 4 -> VLAN 99, MAC CC:50'],
-          route: 'Entering Router VLAN 99 interface...',
+          l2: '02:00:10:00:00:11 -> 02:00:10:00:00:01',
+          vlan: '802.1Q tag VLAN 10 on trunk to router',
+          l3: '10.10.10.11 -> 10.10.99.10:22 (TCP SYN) | TTL=64',
+          camAdds: ['Port 1 -> VLAN 10, 02:00:10:00:00:11', 'Trunk -> VLAN 10, 02:00:10:00:00:01'],
+          route: 'Entering router VLAN 10 interface; evaluating ingress ACL.',
         },
         {
-          title: '2. Router evaluates ACL rules top-to-bottom and DROPS',
+          title: '2. Router ACL denies User LAN → Admin Mgmt SSH',
           explain:
-            'Rule 1 checks: "Is source Guest VLAN 99 going to internal Servers VLAN 20?" Match! First-match-wins triggers DENY, so the packet is dropped immediately and never reaches App Server.',
+            'First-match-wins hits the deny rule for 10.10.10.0/24 -> 10.10.99.0/24 port 22. The packet is dropped at the L3 boundary, so no VLAN 99 frame is emitted and ws1 times out unless ICMP unreachable is sent.',
           active: ['router'],
-          l2: 'Dropped at Router (no VLAN 20 frame created)',
+          l2: 'Dropped at router (no VLAN 99 frame built)',
           vlan: 'Stopped at L3 boundary',
-          l3: 'DENY 10.10.99.0/24 -> 10.10.20.0/24',
-          cam: ['Port 4 -> VLAN 99, MAC CC:50'],
-          route: 'ACL Rule 1 HIT: DENY Guest (VLAN 99) -> Servers (VLAN 20). Packet dropped!',
+          l3: 'DENY tcp 10.10.10.0/24 -> 10.10.99.0/24 eq 22',
+          camAdds: [],
+          route: 'ACL DENY HIT: User VLAN 10 blocked from Admin Mgmt VLAN 99 (SSH).',
+        },
+      ],
+    },
+    'wrong-mask': {
+      srcName: 'ws1 (BAD /16 MASK!)',
+      srcAddr: '10.10.10.11/16 | 02:00:10:00:00:11',
+      routerAddr: 'GW v10: .10.1 | v20: .20.1 | v99: .99.1',
+      dstName: 'app (VLAN 20)',
+      dstAddr: '10.10.20.20/24 | 02:00:20:00:00:20',
+      steps: [
+        {
+          title: '1. Misconfigured /16 mask fools ws1 into local delivery',
+          explain:
+            'Someone entered 255.255.0.0 (/16) instead of 255.255.255.0 (/24) on ws1. Because (10.10.20.20 & /16) == (10.10.10.11 & /16) == 10.10.0.0, ws1 concludes app is on the same wire and skips the gateway.',
+          active: ['src'],
+          l2: '02:00:10:00:00:11 -> ff:ff:ff:ff:ff:ff (Broadcast)',
+          vlan: 'Untagged access port (VLAN 10)',
+          l3: 'ARP Request: Who has 10.10.20.20? Tell 10.10.10.11',
+          camAdds: ['Port 1 -> VLAN 10, 02:00:10:00:00:11'],
+          route: 'No IP packet sent yet — host is waiting for local ARP.',
+        },
+        {
+          title: '2. Broadcast stays trapped in VLAN 10 — silent black hole',
+          explain:
+            'The switch floods the ARP broadcast to VLAN 10 ports only. Routers never forward L2 broadcasts between subnets, so app on VLAN 20 never hears the request and ws1 times out with zero ICMP error.',
+          active: ['switch'],
+          l2: 'Flooded inside VLAN 10 only (dropped at L3 boundary)',
+          vlan: 'VLAN 10 broadcast domain',
+          l3: 'Unanswered ARP -> host cannot build IP frame',
+          camAdds: [],
+          route: 'DROPPED: ARP broadcast cannot cross router to VLAN 20. Fix mask to /24.',
+        },
+      ],
+    },
+    'nat-pat': {
+      srcName: 'ws1 (RFC 1918 Private)',
+      srcAddr: '10.10.10.11/24 | 02:00:10:00:00:11',
+      routerAddr: 'LAN .10.1 | WAN 203.0.113.5',
+      dstName: 'External Web Server',
+      dstAddr: '198.51.100.20 | 02:00:ff:00:00:20',
+      steps: [
+        {
+          title: '1. ws1 sends private-IP packet toward the gateway',
+          explain:
+            '198.51.100.20 is outside 10.10.10.0/24, so ws1 sends the packet to gateway 10.10.10.1. Because RFC 1918 addresses (10.x) are not routable on the public internet, the edge router must translate it.',
+          active: ['src', 'switch'],
+          l2: '02:00:10:00:00:11 -> 02:00:10:00:00:01',
+          vlan: 'VLAN 10 internal link',
+          l3: '10.10.10.11:51200 -> 198.51.100.20:443 | TTL=64',
+          camAdds: ['Port 1 -> VLAN 10, 02:00:10:00:00:11'],
+          route: 'Matched default route 0.0.0.0/0 -> NAT/PAT outbound interface.',
+        },
+        {
+          title: '2. Edge router rewrites Src IP:Port and records state',
+          explain:
+            'PAT replaces 10.10.10.11:51200 with public 203.0.113.5:40102, decrements TTL to 63, rebuilds L2 for the ISP next hop, and logs the mapping in its translation table so replies know which internal host owns port 40102.',
+          active: ['router', 'dst'],
+          l2: '02:00:ff:00:00:01 -> 02:00:ff:00:00:20',
+          vlan: 'Untagged WAN uplink',
+          l3: '203.0.113.5:40102 -> 198.51.100.20:443 | TTL=63',
+          camAdds: [],
+          route: 'PAT MAP: 10.10.10.11:51200 <-> 203.0.113.5:40102 (TCP/443).',
+        },
+        {
+          title: '3. Reply arrives on :40102 and reverses back to ws1',
+          explain:
+            'The server replies to 203.0.113.5:40102. The router looks up port 40102 in its NAT table, rewrites destination back to 10.10.10.11:51200, decrements TTL, and forwards onto VLAN 10.',
+          active: ['router', 'switch', 'src'],
+          l2: '02:00:10:00:00:01 -> 02:00:10:00:00:11',
+          vlan: 'VLAN 10 internal link',
+          l3: '198.51.100.20:443 -> 10.10.10.11:51200 | TTL=55',
+          camAdds: [],
+          route: 'REVERSE PAT: 203.0.113.5:40102 -> 10.10.10.11:51200 (Matched state).',
         },
       ],
     },
   };
 
   document.querySelectorAll<HTMLElement>('[data-widget="switch-router-sim"]').forEach((root) => {
+    if (root.dataset.initialized === 'true') return;
+    root.dataset.initialized = 'true';
+
     const prevBtn = root.querySelector<HTMLButtonElement>('[data-srs-prev]');
     const nextBtn = root.querySelector<HTMLButtonElement>('[data-srs-next]');
     const resetBtn = root.querySelector<HTMLButtonElement>('[data-srs-reset]');
@@ -241,6 +329,7 @@ const { title = 'Interactive Switch, VLAN & Router Hop Simulator' } = Astro.prop
 
     const srcNameEl = root.querySelector<HTMLElement>('[data-srs-src-name]');
     const srcAddrEl = root.querySelector<HTMLElement>('[data-srs-src-addr]');
+    const routerAddrEl = root.querySelector<HTMLElement>('[data-srs-router-addr]');
     const dstNameEl = root.querySelector<HTMLElement>('[data-srs-dst-name]');
     const dstAddrEl = root.querySelector<HTMLElement>('[data-srs-dst-addr]');
     const badgeEl = root.querySelector<HTMLElement>('[data-srs-step-badge]');
@@ -268,6 +357,7 @@ const { title = 'Interactive Switch, VLAN & Router Hop Simulator' } = Astro.prop
 
       if (srcNameEl) srcNameEl.textContent = sc.srcName;
       if (srcAddrEl) srcAddrEl.textContent = sc.srcAddr;
+      if (routerAddrEl) routerAddrEl.textContent = sc.routerAddr;
       if (dstNameEl) dstNameEl.textContent = sc.dstName;
       if (dstAddrEl) dstAddrEl.textContent = sc.dstAddr;
       if (badgeEl) badgeEl.textContent = `Step ${stepIdx + 1} / ${sc.steps.length}`;
@@ -279,7 +369,17 @@ const { title = 'Interactive Switch, VLAN & Router Hop Simulator' } = Astro.prop
       if (routeEl) routeEl.textContent = step.route;
 
       if (camEl) {
-        const items = step.cam.map((entry) => {
+        const seen = new Set<string>();
+        const cumulative: string[] = [];
+        for (let i = 0; i <= stepIdx; i += 1) {
+          for (const entry of sc.steps[i].camAdds) {
+            if (!seen.has(entry)) {
+              seen.add(entry);
+              cumulative.push(entry);
+            }
+          }
+        }
+        const items = cumulative.map((entry) => {
           const li = document.createElement('li');
           li.textContent = entry;
           return li;

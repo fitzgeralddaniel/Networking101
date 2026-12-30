@@ -1,22 +1,22 @@
 ---
 title: 'Module 4: Baseline Normal Traffic'
-description: Learn what healthy LAN traffic looks like—protocol mix, clean TCP connections, normal OS housekeeping, and distance clues—before hunting attacks.
+description: Macro-first methodology for measuring healthy LAN traffic—protocol mix, flow ratios, normal OS housekeeping, and OS-aware TTL bands—before investigating incidents.
 sidebar:
   order: 1
 ---
 
 import { Aside, Card, CardGrid } from '@astrojs/starlight/components';
 
-You cannot reliably spot a break-in or a misbehaving app if you have never seen what **healthy** traffic looks like on your network. Beginners and seasoned analysts alike often mistake normal operating-system housekeeping—such as a single typo in DNS, a quiet unicast ARP check, or a DHCP lease renewal—for security incidents. In Module 4, you will measure a healthy baseline so you can recognize normal patterns with confidence.
+Alerting blindly on individual red-highlighted packets wastes incident-response hours: normal operating systems routinely generate mistyped DNS `NXDOMAIN`s, quiet unicast ARP checks, unicast DHCP renewals, NTP polling, and occasional TCP resets from aborted browser tabs. Measuring a **healthy baseline** first turns anomaly hunting from guesswork into a quantitative comparison of **rates, ratios, fan-out, and policy boundaries**.
 
 ## Learning Objectives
 
 By the end of Module 4, you will be able to:
 
-1. Summarize a capture's overall shape—its **protocol mix**, **top talkers**, and **TCP conversations**—in Wireshark or `tshark`.
-2. Verify **healthy connection symmetry**: every connection attempt (`SYN`) gets a reply (`SYN+ACK`), ends cleanly (`FIN`), and triggers virtually zero abrupt resets (`RST`).
-3. Recognize **five normal LAN behaviors** that often look suspicious at first glance: single-typo `NXDOMAIN`s, unicast ARP refreshes, unicast DHCP renewals, periodic NTP time syncs, and authorized admin SSH.
-4. Trace **DNS answer → TCP connection → TLS SNI** and use **IPv4 TTL** values to tell internal LAN hosts (`TTL = 63`) apart from distant Internet servers (`TTL < 60`).
+1. Build a macro-first capture profile (**protocol hierarchy**, **top talkers**, **TCP conversation summaries**) in Wireshark's **Statistics** view or `tshark -q -z` before inspecting individual rows.
+2. Evaluate **connection health ratios** (`SYN` vs. `SYN+ACK`, `RST` rate, flow duration) rather than brittle zero-reset rules.
+3. Distinguish **five normal OS housekeeping behaviors** from attack patterns (isolated `NXDOMAIN`, unicast ARP `NUD_PROBE`, unicast `T1` DHCP renewal, NTP polling, and policy-authorized admin SSH).
+4. Correlate **DNS → TCP → TLS SNI** chains and use **OS-aware TTL hop-count bands** (`64` Linux/macOS, `128` Windows, `255` network gear) to separate local vs. remote sources.
 
 ---
 
@@ -104,7 +104,7 @@ By the end of Module 4, you will be able to:
       {'-z conv,tcp'}
     </text>
     <text x="317" y="118" text-anchor="middle" fill="var(--n101-muted)" font-size="10.5">
-      {'SYN == SYN+ACK, RST == 0'}
+      {'Balanced SYN / low RST'}
     </text>
     <line x1="408" y1="85" x2="428" y2="85" stroke="var(--n101-accent)" stroke-width="2" />
     <polygon points="428,80 438,85 428,90" fill="var(--n101-accent)" />
@@ -136,7 +136,7 @@ By the end of Module 4, you will be able to:
       font-size="10.5"
       font-family="var(--sl-font-mono)"
     >
-      {'DNS Q == R (5 / 5)'}
+      {'DNS Q vs R ratio'}
     </text>
     <text
       x="529"
@@ -146,7 +146,7 @@ By the end of Module 4, you will be able to:
       font-size="10.5"
       font-family="var(--sl-font-mono)"
     >
-      {'NTP 1-RTT / ~26s'}
+      {'Periodic NTP polling'}
     </text>
     <text x="529" y="118" text-anchor="middle" fill="var(--n101-muted)" font-size="10.5">
       {'Unicast DHCP renew'}
@@ -174,7 +174,7 @@ By the end of Module 4, you will be able to:
       {'4. Thresholds'}
     </text>
     <text x="728" y="74" text-anchor="middle" fill="var(--n101-text)" font-size="10.5">
-      {'TTL 63 vs <60'}
+      {'Hop-count TTL bands'}
     </text>
     <text x="728" y="96" text-anchor="middle" fill="var(--n101-text)" font-size="10.5">
       {'Allowed VLAN 99'}
@@ -191,16 +191,16 @@ By the end of Module 4, you will be able to:
 
 <CardGrid>
   <Card title="4.1 Reading Normal LAN Baselines" icon="approve-check">
-    Healthy traffic symmetry, five normal behaviors that look scary at first, TTL clues, and the
+    Macro-first baselining, normal OS housekeeping vs. attacks, OS-aware TTL bands, and the
     interactive Baseline Filter Sandbox. [Read Lesson 4.1
     →](/modules/04-baseline-normal-traffic/reading-normal-baselines/)
   </Card>
   <Card title="Module 4 Packet Lab" icon="laptop">
-    Explore `m04-baseline-normal-lan.pcap` (`72` frames, `52.54 s`) in the built-in Wireshark viewer
-    with optional CLI equivalents. [Open Module 4 Lab →](/modules/04-baseline-normal-traffic/lab/)
+    De-spoilered investigation of `m04-baseline-normal-lan.pcap` using Statistics-first triage and
+    optional CLI checks. [Open Module 4 Lab →](/modules/04-baseline-normal-traffic/lab/)
   </Card>
   <Card title="Instructor Guide (M04)" icon="open-book">
-    Teaching notes, tough Q&A, threshold design, and full Tier 1–3 solutions. [Open M04 Guide
-    →](/instructor/m04-guide/)
+    POE debrief cues, OS initial TTL notes, anomaly threshold rubric, and full Tier 1–3 solutions.
+    [Open M04 Guide →](/instructor/m04-guide/)
   </Card>
 </CardGrid>

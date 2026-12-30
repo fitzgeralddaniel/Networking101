@@ -34,7 +34,7 @@ GENERATORS: list[Callable[[], dict | list[dict]]] = [
 ]
 
 
-def extract_tshark_packets(pcap_path: Path, dataset_id: str, limit: int = 120) -> list[dict]:
+def extract_tshark_packets(pcap_path: Path, dataset_id: str, limit: int = 500) -> list[dict]:
     """Extract normalized packet summaries via tshark for the browser FilterSandbox."""
     fields = [
         "frame.number",
@@ -64,6 +64,8 @@ def extract_tshark_packets(pcap_path: Path, dataset_id: str, limit: int = 120) -
         "arp.opcode",
         "arp.src.proto_ipv4",
         "arp.dst.proto_ipv4",
+        "arp.duplicate-address-detected",
+        "arp.duplicate-address-frame",
         "dns.qry.name",
         "dns.qry.type",
         "dns.flags.rcode",
@@ -147,6 +149,10 @@ def extract_tshark_packets(pcap_path: Path, dataset_id: str, limit: int = 120) -
                 "arpOpcode": to_int(row["arp.opcode"]),
                 "arpSrcIp": row["arp.src.proto_ipv4"] or None,
                 "arpDstIp": row["arp.dst.proto_ipv4"] or None,
+                "arpDuplicate": bool(
+                    row["arp.duplicate-address-detected"].strip()
+                    or row["arp.duplicate-address-frame"].strip()
+                ),
                 "dnsQuery": row["dns.qry.name"] or None,
                 "dnsQtype": to_int(row["dns.qry.type"]),
                 "dnsRcode": to_int(row["dns.flags.rcode"]),

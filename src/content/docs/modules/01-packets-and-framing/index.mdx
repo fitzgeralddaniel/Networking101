@@ -1,37 +1,42 @@
 ---
 title: 'Module 1: What Is a Packet & Framing'
-description: Beginner-friendly foundations of packets, encapsulation, Ethernet II framing, MAC addresses, VLAN tags, and MTU size limits.
+description: Operator-grounded foundations of encapsulation, OS-to-NIC boundaries, Ethernet II framing, MAC scope, 802.1Q tags, MTU/MSS, and IPv4 fragmentation.
 sidebar:
   order: 1
 ---
 
 import { Aside, Card, CardGrid } from '@astrojs/starlight/components';
 
-Whenever you load a webpage or send a chat message, your computer does not dump raw text onto a wire. Instead, it wraps your data inside a series of digital envelopes—adding port numbers, IP addresses, and local hardware (MAC) addresses—so switches, routers, and the receiving app all know how to deliver and unpack it.
+If a network card dumped raw application bytes straight onto a copper wire or radio channel, receivers would have no way to tell where one message ends, who sent it, which host should accept it, or which program owns the payload. Every protocol header solves one of those concrete failures—and every extra header costs payload capacity and creates new failure modes when mismatched across devices.
 
 ## Learning Objectives
 
 By the end of Module 1, you will be able to:
 
-1. Explain **encapsulation** using real-world analogies and trace how data gets wrapped across **Layer 7 (App Data)**, **Layer 4 (Segment/Datagram)**, **Layer 3 (IP Packet)**, and **Layer 2 (Ethernet Frame)**.
-2. Distinguish **MAC addresses** (local delivery on your Wi-Fi or switch) from **IP addresses** (end-to-end delivery across routers).
-3. Read **Ethernet II** headers (`EtherType`) and recognize how **802.1Q VLAN tags** separate multiple virtual networks on a single cable.
-4. Understand **MTU (`1500` bytes)**, why oversized packets either fragment or trigger Path MTU Discovery, and how those fragments look in a capture.
-5. Inspect real frames and apply display filters in the **built-in Wireshark viewer** (and optionally `tshark` / `tcpdump`).
+1. Trace **encapsulation** from an application `send()` call through the OS kernel and NIC, mapping the **demux chain** (`EtherType` → `Protocol` / `Next Header` → port).
+2. Map the **OSI 7-layer** vocabulary onto the **TCP/IP 4-layer** implementation and recognize where real protocols cross layer boundaries.
+3. Explain why **MAC addresses** have link-local scope (rewritten per router hop) while **IP addresses** stay end-to-end, and how full-duplex switching eliminated hub collisions.
+4. Compute **MTU (`1500 B`)**, **TCP MSS (`1460 B`)**, **802.1Q (`+4 B`)**, and **IPv4 fragment offsets** (`8 B` units), and diagnose PMTUD black holes.
+5. Inspect real frames, apply display filters, and verify header fields against RFC specifications using the built-in viewer (and optional `tshark` / `tcpdump`).
 
 ---
 
-## What Is an RFC?
+## Reference Models vs. Real Stacks
 
-Throughout networking courses, you will see references like **RFC 791** or **RFC 9293**. **RFC** stands for **Request for Comments**—an open series of technical blueprints maintained by the **IETF (Internet Engineering Task Force)** (alongside hardware standards from **IEEE**).
+Both the **OSI 7-layer model** and the **TCP/IP 4-layer model** exist to give operators a shared vocabulary when isolating faults. In practice, operating systems and NICs do not implement seven rigid walls:
 
-Why does the Internet rely on RFCs? Because your phone, your home Wi-Fi router, and a web server across the world are built by completely different companies. When every manufacturer follows the exact same public RFC rulebook, all of their devices can speak the same language reliably.
+| OSI Layer                                         | TCP/IP Layer    | Primary Job / Unit                                                  | Where Reality Crosses Layers                                                                             |
+| :------------------------------------------------ | :-------------- | :------------------------------------------------------------------ | :------------------------------------------------------------------------------------------------------- |
+| **L7 Application / L6 Presentation / L5 Session** | **Application** | App semantics, encoding, sessions (HTTP, DNS, SSH)                  | **TLS** encrypts L7 payloads while riding directly on top of TCP (L4), blurring L5–L7.                   |
+| **L4 Transport**                                  | **Transport**   | Process-to-process ports, reliability (TCP segment, UDP datagram)   | OS **sockets** expose L4 directly to user-space programs; **NAT/PAT** mutates L4 ports alongside L3 IPs. |
+| **L3 Network**                                    | **Internet**    | End-to-end logical addressing and routing (IP packet)               | **ICMP** rides inside IPv4/IPv6 headers as control signaling rather than user data.                      |
+| **L2 Data Link / L1 Physical**                    | **Link**        | Hop-by-hop framing, MAC addressing, wire signaling (Ethernet frame) | **ARP** carries IPv4 addresses inside an L2 frame (`0x0806`) to bridge L2 and L3.                        |
 
-<Aside type="tip" title="How This Course Handles Standards & RFCs">
-  You do **not** need to memorize RFC numbers or raw bit diagrams to learn networking. Every lesson
-  puts the plain-English intuition and practical takeaways first, and tucks optional **Standards &
-  RFC Reference** notes inside collapsible boxes at the bottom of the page for when you want to dig
-  deeper.
+<Aside type="note" title="Standards & RFCs in This Course">
+  **RFCs** (maintained by the **IETF**) and **IEEE 802** specs define exact wire layouts so
+  unrelated vendors interoperate. Lessons foreground failure modes and wire mechanics; optional
+  **Standards & RFC Reference** drawers at the bottom supply exact bit diagrams and section links
+  when you verify fields against the spec.
 </Aside>
 
 ---
@@ -69,7 +74,7 @@ Why does the Internet rely on RFCs? Because your phone, your home Wi-Fi router, 
       font-size="11"
       font-family="var(--sl-font-mono)"
     >
-      {'HTTP / DNS / ICMP data'}
+      {'HTTP / DNS / SSH data'}
     </text>
     <line x1="187" y1="49" x2="215" y2="49" stroke="var(--n101-accent)" stroke-width="2" />
     <polygon points="215,44 225,49 215,54" fill="var(--n101-accent)" />
@@ -200,19 +205,19 @@ Why does the Internet rely on RFCs? Because your phone, your home Wi-Fi router, 
 
 <CardGrid>
   <Card title="1.1 Encapsulation & Header Anatomy" icon="document">
-    Nested digital envelopes, what each layer adds, and an interactive packet header explorer. [Read
-    Lesson 1.1 →](/modules/01-packets-and-framing/encapsulation-and-headers/)
+    Bare-wire failure mode, OS kernel vs. NIC split, demux chain, byte overhead, and network byte
+    order. [Read Lesson 1.1 →](/modules/01-packets-and-framing/encapsulation-and-headers/)
   </Card>
   <Card title="1.2 Ethernet II, MACs, 802.1Q & MTU" icon="setting">
-    MAC addresses vs. IP addresses, EtherType labels, VLAN stickers, and packet size limits (MTU).
-    [Read Lesson 1.2 →](/modules/01-packets-and-framing/ethernet-mac-and-mtu/)
+    MAC scope vs. IP, hubs vs. full-duplex switches, MTU/MSS, PMTUD black holes, fragmentation, and
+    802.1Q tags. [Read Lesson 1.2 →](/modules/01-packets-and-framing/ethernet-mac-and-mtu/)
   </Card>
   <Card title="Module 1 Packet Lab" icon="laptop">
-    Wireshark-first analysis of `m01-ethernet-framing-mtu.pcap` (with optional CLI equivalents).
-    [Open Module 1 Lab →](/modules/01-packets-and-framing/lab/)
+    Diagnostic investigation of `m01-ethernet-framing-mtu.pcap` with RFC checks and optional CLI
+    exercises. [Open Module 1 Lab →](/modules/01-packets-and-framing/lab/)
   </Card>
   <Card title="Instructor Guide (M01)" icon="open-book">
-    Teaching notes, tough Q&A, and complete Tier 1–3 solutions. [Open M01 Guide
-    →](/instructor/m01-guide/)
+    Pacing cues, POE debrief prompts, RFC verification rubric, and verified Tier 1–3 answers. [Open
+    M01 Guide →](/instructor/m01-guide/)
   </Card>
 </CardGrid>

@@ -385,7 +385,7 @@ def _generate_icmp_syn_floods() -> dict[str, Any]:
     for i in range(30):
         ip_id += 1
         size = 1400 if i >= 20 else 64
-        payload = f"FLOOD-{i:02d}-".encode("ascii") + b"X" * (size - 9)
+        payload = f"ICMP-{i:02d}-".encode("ascii") + bytes((i + j) % 26 + 0x61 for j in range(size - 8))
         pkts.append(
             finalize_packet(
                 Ether(src=rtr_v20, dst=srv_mac)
@@ -397,6 +397,7 @@ def _generate_icmp_syn_floods() -> dict[str, Any]:
         )
 
     # 3. Deterministic 40-packet TCP SYN flood from spoofed RFC 5737 198.51.100.x sources (zero ACK completions)
+    # First 10 SYNs trigger half-open SYN+ACK replies (simulating a 10-slot backlog); remaining 30 are dropped silently.
     for i in range(40):
         ip_id += 1
         spoof_src = f"198.51.100.{10 + i}"
@@ -406,6 +407,26 @@ def _generate_icmp_syn_floods() -> dict[str, Any]:
                 clk.tick(0.001),
             )
         )
+        if i < 10:
+            ip_id += 1
+            pkts.append(
+                finalize_packet(
+                    _tcp_seg(
+                        srv_mac,
+                        rtr_v20,
+                        srv_ip,
+                        spoof_src,
+                        80,
+                        30000 + i,
+                        "SA",
+                        800000 + i,
+                        900000 + i * 17 + 1,
+                        ip_id,
+                        ttl=64,
+                    ),
+                    clk.tick(0.0005),
+                )
+            )
 
     out_path: Path = write_deterministic_pcap(PCAP_FLOODS_REL, pkts)
     return {
@@ -413,7 +434,7 @@ def _generate_icmp_syn_floods() -> dict[str, Any]:
         "path": PCAP_FLOODS_REL,
         "url": f"/pcaps/{PCAP_FLOODS_REL}",
         "packet_count": len(pkts),
-        "description": "Normal baseline contrasted with 30-packet ICMP Echo flood (incl. 1400B probes) and 40-packet spoofed-source TCP SYN flood.",
+        "description": "Normal baseline contrasted with 30-packet ICMP Echo flood (incl. 1400B probes) and 40-packet spoofed-source TCP SYN flood with 10 unanswered SYN+ACKs before backlog exhaustion.",
         "protocols": ["Ethernet II", "IPv4", "ICMP", "TCP", "HTTP"],
         "file": str(out_path),
     }
@@ -673,7 +694,7 @@ def _generate_dns_tunneling_beaconing() -> dict[str, Any]:
                 MACS["attacker"],
                 IPS["rogue_lan"],
                 IPS["ext_c2"],
-                57000 + i,
+                57100 + i,
                 8443,
                 "/poll?node=rogue",
                 "198.51.100.77:8443",

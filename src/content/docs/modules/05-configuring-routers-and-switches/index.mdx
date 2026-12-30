@@ -1,51 +1,52 @@
 ---
 title: 'Module 5: Configuring Routers & Switches'
-description: How switches, VLANs, 802.1Q trunks, Spanning Tree loop prevention, inter-VLAN routers, and ACLs direct and isolate network traffic.
+description: How Layer 2 switches, VLANs, 802.1Q trunks, RSTP loop prevention, inter-VLAN routers, and ACLs isolate, forward, and filter network traffic.
 sidebar:
   order: 1
 ---
 
 import { Aside, Card, CardGrid } from '@astrojs/starlight/components';
 
-Once you know what healthy baseline traffic looks like (Module 4), the next step is understanding **how switches and routers shape, separate, and filter that traffic**. Switches and routers are not magic black boxes: switches make fast local decisions using a **MAC address table** and **VLAN tags**, while routers connect subnets using **routing tables** and **Access Control Lists (ACLs)**.
+Once you can read a healthy single-subnet baseline (Module 4), the next operational problem is **segmentation and enforcement**. Plugging every workstation, server, and management interface into one flat Layer 2 switch creates two immediate failures: every ARP and DHCP broadcast hits every host, and any compromised endpoint can talk directly to every server without crossing a policy boundary.
 
-This module connects big-picture networking concepts to what actually happens on the wire across **Vendor-Neutral Concepts**, **Linux (`iproute2` + `nftables`)**, and **Cisco IOS-style CLI (Illustrative)**.
+Module 5 walks through how switches and routers solve those failures—and how misconfigurations silently break isolation or knock out an entire building. You will trace both **what changes on the wire** and **how equivalent configurations map across vendor-neutral design, Linux (`iproute2` + `nftables`), and Cisco IOS-style CLI (Illustrative)**.
 
 ## Module Learning Objectives
 
 By the end of this module, you will be able to:
 
-1. Explain how **Layer 2 switches** learn MAC addresses, when they forward vs. flood, and how **VLANs & 802.1Q trunks** keep departments separated over shared cables.
-2. Explain why redundant switch links need **Spanning Tree (STP / RSTP)** to prevent catastrophic broadcast loops.
-3. Predict exactly what changes—and what stays the same—when a packet crosses an **inter-VLAN router** (`MAC addresses`, `VLAN ID`, and `TTL` change; `IP addresses` and `ports` stay the same).
-4. Read and debug **Access Control Lists (ACLs)** using top-down first-match order, avoiding rule-shadowing mistakes.
+1. Predict how a **Layer 2 switch** learns MAC addresses, decides between unicast forwarding and flooding, and isolates broadcast domains using **VLANs and 802.1Q trunks**.
+2. Explain why disabling **Spanning Tree (STP / RSTP)** breaks redundant topologies, identify **VLAN hopping** and **native VLAN mismatch** exposures, and select the matching switch-port mitigations.
+3. Distinguish the **control plane (RIB)** from the **data plane (FIB)**, apply **Longest Prefix Match**, and predict every header field that changes versus stays constant across an **inter-VLAN router hop** (and across a **NAT/PAT** boundary).
+4. Write, audit, and debug **stateless (wildcard-mask)** and **stateful (`nftables`)** ACLs using top-down first-match ordering without introducing rule-shadowing bugs.
 
 ## Module Map
 
 <CardGrid>
   <Card title="5.1 VLANs, Trunks & STP/RSTP" icon="laptop">
-    How switches learn MACs, isolate broadcast domains with VLANs, tag traffic on trunks, and block
-    loops with Spanning Tree. [Read Lecture 5.1
+    Broadcast-domain scaling limits, MAC/CAM learning, 802.1Q tags, native VLAN and VLAN-hopping
+    risks, and why RSTP prevents Layer 2 meltdowns. [Read Lecture 5.1
     →](/modules/05-configuring-routers-and-switches/vlans-trunks-and-stp/)
   </Card>
   <Card title="5.2 Inter-VLAN Routing & ACLs" icon="setting">
-    Longest Prefix Match, what changes across a router hop, and how ACL rule ordering permits or
-    drops packets. [Read Lecture 5.2
-    →](/modules/05-configuring-routers-and-switches/routing-intervlan-and-acls/)
+    Control plane (RIB) vs. data plane (FIB), Longest Prefix Match, per-hop L2 rewrites, interactive
+    hop simulator (including wrong-mask fault and NAT/PAT), wildcard masks, and ACL ordering. [Read
+    Lecture 5.2 →](/modules/05-configuring-routers-and-switches/routing-intervlan-and-acls/)
   </Card>
   <Card title="Module 5 Packet Lab (3 Tiers)" icon="document">
-    Inspect an 802.1Q trunk carrying VLANs 10, 20, and 99 in the built-in Wireshark viewer to see
-    switching, routing, and ACL drops firsthand. [Open Lab 5
+    Audit an 802.1Q SPAN capture across VLANs 10, 20, and 99 to separate intra-VLAN switching,
+    routed hops, ACL drops, and the `tcpdump` VLAN offset pitfall. [Open Lab 5
     →](/modules/05-configuring-routers-and-switches/lab/)
   </Card>
   <Card title="Instructor Guide" icon="open-book">
-    Teaching notes, tough Q&A, and verified Tier 1–3 solutions for `m05-vlan-trunk-intervlan.pcap`.
-    [Open M05 Guide →](/instructor/m05-guide/)
+    Pacing, POE debrief cues, RIB/FIB and STP-myth talking points, ACL commentary, and verified Tier
+    1–3 solutions for `m05-vlan-trunk-intervlan.pcap`. [Open M05 Guide →](/instructor/m05-guide/)
   </Card>
 </CardGrid>
 
 <Aside type="note" title="Lab Addressing Plan Used Throughout Module 5">
-  All Module 5 examples and the lab capture use our deterministic RFC 1918 lab topology:
+  Every diagram, simulator scenario, CLI snippet, and lab capture in Module 5 uses the same
+  deterministic RFC 1918 three-VLAN topology:
 
 - **VLAN 10 (`10.10.10.0/24` — User LAN):** Gateway `10.10.10.1` (`02:00:10:00:00:01`), `ws1` `10.10.10.11` (`02:00:10:00:00:11`), `ws2` `10.10.10.12` (`02:00:10:00:00:12`)
 - **VLAN 20 (`10.10.20.0/24` — Server DMZ):** Gateway `10.10.20.1` (`02:00:20:00:00:01`), `srv_web` `10.10.20.20` (`02:00:20:00:00:20`)

@@ -58,6 +58,8 @@ FIELDS = [
     "arp.src.proto_ipv4",
     "arp.dst.hw_mac",
     "arp.dst.proto_ipv4",
+    "arp.duplicate-address-detected",
+    "arp.duplicate-address-frame",
     "dns.qry.name",
     "dns.qry.type",
     "dns.flags.rcode",
@@ -68,8 +70,12 @@ FIELDS = [
     "http.response.code",
     "http.authorization",
     "tls.handshake.type",
+    "tls.handshake.ciphersuite",
     "tls.handshake.extensions_server_name",
     "ssh.protocol",
+    "ntp.flags.mode",
+    "ntp.stratum",
+    "ntp.refid",
     "_ws.col.Info",
 ]
 
@@ -125,8 +131,7 @@ def make_plain_english(pkt: dict) -> str:
             return f"DNS server {src} {status} for '{pkt['dnsQuery']}'."
         return f"{src} is asking DNS server {dst} for the address of '{pkt['dnsQuery']}'."
     if pkt["httpMethod"]:
-        extra = " (includes Authorization header!)" if pkt["httpAuth"] else ""
-        return f"{src} sent an HTTP {pkt['httpMethod']} request for '{pkt['httpUri'] or '/'}' to {dst}{extra}."
+        return f"{src} sent an HTTP {pkt['httpMethod']} request for '{pkt['httpUri'] or '/'}' to {dst}."
     if pkt["httpCode"] is not None:
         return f"Web server {src} replied with HTTP status {pkt['httpCode']} to {dst}."
     if pkt["tlsHandshakeType"] is not None:
@@ -150,9 +155,9 @@ def make_plain_english(pkt: dict) -> str:
         if f["rst"]:
             return f"{src} abruptly closed or refused the connection (TCP Reset / RST) to {dst}."
         if f["fin"] and f["urg"] and f["psh"]:
-            return f"Unusual Xmas scan packet (FIN+PSH+URG flags set) sent from {src} to {dst} port {pkt['dstPort']}."
+            return f"TCP segment with FIN, PSH, and URG flags set from {src} to {dst} port {pkt['dstPort']}."
         if f["fin"] and not f["ack"]:
-            return f"Unusual FIN-only probe sent from {src} to {dst} port {pkt['dstPort']}."
+            return f"TCP segment with only the FIN flag set from {src} to {dst} port {pkt['dstPort']}."
         if f["fin"]:
             return f"{src} is politely closing its side of the TCP connection (FIN) with {dst}."
         if f["psh"]:
@@ -247,7 +252,7 @@ def build_layers(row: dict, pkt: dict) -> list[dict]:
             }
         )
 
-    if row["tcp.srcport"]:
+    if pkt["transport"] == "TCP" and row["tcp.srcport"]:
         active_flags = [k.upper() for k, v in (pkt["tcpFlags"] or {}).items() if v]
         layers.append(
             {
@@ -262,7 +267,7 @@ def build_layers(row: dict, pkt: dict) -> list[dict]:
                 ],
             }
         )
-    elif row["udp.srcport"]:
+    elif pkt["transport"] == "UDP" and row["udp.srcport"]:
         layers.append(
             {
                 "name": "User Datagram Protocol (UDP — Layer 4)",
@@ -286,6 +291,18 @@ def build_layers(row: dict, pkt: dict) -> list[dict]:
                 ],
             }
         )
+        if pkt.get("quotedTransport"):
+            layers.append(
+                {
+                    "name": "Quoted Triggering Packet (Embedded Inside ICMP Error)",
+                    "summary": f"{pkt['quotedTransport']} {pkt['quotedSrcPort']} -> {pkt['quotedDstPort']}",
+                    "fields": [
+                        {"label": "Quoted Protocol", "value": pkt["quotedTransport"]},
+                        {"label": "Quoted Source Port", "value": str(pkt["quotedSrcPort"]) if pkt["quotedSrcPort"] is not None else "-"},
+                        {"label": "Quoted Destination Port", "value": str(pkt["quotedDstPort"]) if pkt["quotedDstPort"] is not None else "-"},
+                    ],
+                }
+            )
     elif row["icmpv6.type"]:
         layers.append(
             {
@@ -314,8 +331,16 @@ def build_layers(row: dict, pkt: dict) -> list[dict]:
         app_fields.append({"label": "Authorization Header", "value": pkt["httpAuth"]})
     if pkt["tlsSni"]:
         app_fields.append({"label": "Server Name (SNI)", "value": pkt["tlsSni"]})
+    if row["tls.handshake.ciphersuite"]:
+        app_fields.append({"label": "Cipher Suite", "value": row["tls.handshake.ciphersuite"]})
     if row["ssh.protocol"]:
         app_fields.append({"label": "SSH Banner", "value": row["ssh.protocol"]})
+    if row["ntp.flags.mode"]:
+        app_fields.append({"label": "NTP Mode", "value": row["ntp.flags.mode"]})
+    if row["ntp.stratum"]:
+        app_fields.append({"label": "NTP Stratum", "value": row["ntp.stratum"]})
+    if row["ntp.refid"]:
+        app_fields.append({"label": "NTP Reference ID", "value": row["ntp.refid"]})
     if app_fields:
         layers.append(
             {
@@ -329,7 +354,17 @@ def build_layers(row: dict, pkt: dict) -> list[dict]:
 
 
 def extract_capture(pcap_path: Path, cap_meta: dict) -> dict:
-    cmd = ["tshark", "-r", str(pcap_path), "-T", "fields", "-E", "separator=\t", "-E", "occurrence=f"]
+    cmd = [
+        "tshark",
+        "-r",
+        str(pcap_path),
+        "-T",
+        "fields",
+        "-E",
+        "separator=\t",
+        "-E",
+        "occurrence=f",
+    ]
     for f in FIELDS:
         cmd.extend(["-e", f])
     res = subprocess.run(cmd, check=True, capture_output=True, text=True)
@@ -347,18 +382,40 @@ def extract_capture(pcap_path: Path, cap_meta: dict) -> dict:
         src_ip = row["ip.src"] or row["ipv6.src"] or row["arp.src.proto_ipv4"] or row["eth.src"]
         dst_ip = row["ip.dst"] or row["ipv6.dst"] or row["arp.dst.proto_ipv4"] or row["eth.dst"]
 
-        tcp_flags = (
-            {
-                "syn": to_bool(row["tcp.flags.syn"]),
-                "ack": to_bool(row["tcp.flags.ack"]),
-                "fin": to_bool(row["tcp.flags.fin"]),
-                "rst": to_bool(row["tcp.flags.reset"]),
-                "psh": to_bool(row["tcp.flags.push"]),
-                "urg": to_bool(row["tcp.flags.urg"]),
-            }
-            if row["tcp.srcport"]
-            else None
-        )
+        outer_proto = to_int(row["ip.proto"])
+        is_icmp_error = outer_proto == 1 or (bool(row["icmp.type"]) and outer_proto not in (6, 17))
+        raw_transport = "TCP" if row["tcp.srcport"] else ("UDP" if row["udp.srcport"] else None)
+
+        if is_icmp_error:
+            transport = None
+            src_port = None
+            dst_port = None
+            tcp_flags = None
+            quoted_transport = raw_transport
+            quoted_src_port = to_int(row["udp.srcport"]) or to_int(row["tcp.srcport"])
+            quoted_dst_port = to_int(row["udp.dstport"]) or to_int(row["tcp.dstport"])
+        else:
+            transport = raw_transport
+            src_port = to_int(row["tcp.srcport"]) or to_int(row["udp.srcport"])
+            dst_port = to_int(row["tcp.dstport"]) or to_int(row["udp.dstport"])
+            quoted_transport = None
+            quoted_src_port = None
+            quoted_dst_port = None
+            tcp_flags = (
+                {
+                    "syn": to_bool(row["tcp.flags.syn"]),
+                    "ack": to_bool(row["tcp.flags.ack"]),
+                    "fin": to_bool(row["tcp.flags.fin"]),
+                    "rst": to_bool(row["tcp.flags.reset"]),
+                    "psh": to_bool(row["tcp.flags.push"]),
+                    "urg": to_bool(row["tcp.flags.urg"]),
+                }
+                if row["tcp.srcport"]
+                else None
+            )
+
+        ip_ttl = to_int(row["ip.ttl"])
+        hlim = to_int(row["ipv6.hlim"])
         icmp_type = to_int(row["icmp.type"])
         dns_rcode = to_int(row["dns.flags.rcode"])
 
@@ -378,20 +435,27 @@ def extract_capture(pcap_path: Path, cap_meta: dict) -> dict:
             "ipSrc": row["ip.src"] or row["ipv6.src"] or None,
             "ipDst": row["ip.dst"] or row["ipv6.dst"] or None,
             "isIpv6": bool(row["ipv6.src"]),
-            "ttl": to_int(row["ip.ttl"]) or to_int(row["ipv6.hlim"]),
+            "ttl": ip_ttl if ip_ttl is not None else hlim,
             "ipId": row["ip.id"].lower() if row["ip.id"] else None,
             "ipFlagsDf": to_bool(row["ip.flags.df"]) if row["ip.src"] else None,
             "ipFlagsMf": to_bool(row["ip.flags.mf"]) if row["ip.src"] else None,
             "ipFragOffset": to_int(row["ip.frag_offset"]),
-            "transport": "TCP" if row["tcp.srcport"] else ("UDP" if row["udp.srcport"] else None),
-            "srcPort": to_int(row["tcp.srcport"]) or to_int(row["udp.srcport"]),
-            "dstPort": to_int(row["tcp.dstport"]) or to_int(row["udp.dstport"]),
+            "transport": transport,
+            "srcPort": src_port,
+            "dstPort": dst_port,
+            "quotedTransport": quoted_transport,
+            "quotedSrcPort": quoted_src_port,
+            "quotedDstPort": quoted_dst_port,
             "tcpFlags": tcp_flags,
             "icmpType": icmp_type,
             "icmpCode": to_int(row["icmp.code"]),
             "arpOpcode": to_int(row["arp.opcode"]),
             "arpSrcIp": row["arp.src.proto_ipv4"] or None,
             "arpDstIp": row["arp.dst.proto_ipv4"] or None,
+            "arpDuplicate": bool(
+                row["arp.duplicate-address-detected"].strip()
+                or row["arp.duplicate-address-frame"].strip()
+            ),
             "dnsQuery": row["dns.qry.name"] or None,
             "dnsQtype": to_int(row["dns.qry.type"]),
             "dnsRcode": dns_rcode,

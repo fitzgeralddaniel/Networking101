@@ -11,8 +11,8 @@ const { title = 'Life of a Web Request (Step-by-Step)' } = Astro.props;
     <div>
       <h3>{title}</h3>
       <p class="n101-wrs-sub">
-        Click through the 6 backstage steps that happen every time you type{' '}
-        <code class="n101-mono">https://shop.example.com</code> into your browser.
+        Trace the 6 sequential exchanges triggered when you open{' '}
+        <code class="n101-mono">https://app.example.com</code> on a fresh LAN connection.
       </p>
     </div>
     <div class="n101-wrs-controls">
@@ -38,22 +38,22 @@ const { title = 'Life of a Web Request (Step-by-Step)' } = Astro.props;
   <div class="n101-wrs-stage">
     <div class="n101-wrs-actors">
       <div class="n101-wrs-node" data-wrs-node="laptop">
-        <strong>Your Laptop</strong>
+        <strong>Client (ws1)</strong>
         <span class="n101-mono" data-wrs-laptop-ip>
-          No IP yet
+          0.0.0.0 (no lease)
         </span>
       </div>
       <div class="n101-wrs-node" data-wrs-node="router">
-        <strong>Wi-Fi Router</strong>
+        <strong>Gateway / DHCP Relay</strong>
         <span class="n101-mono">10.10.10.1</span>
       </div>
       <div class="n101-wrs-node" data-wrs-node="dns">
-        <strong>DNS Server</strong>
+        <strong>DNS / DHCP Server</strong>
         <span class="n101-mono">10.10.20.53</span>
       </div>
       <div class="n101-wrs-node" data-wrs-node="web">
         <strong>Web Server</strong>
-        <span class="n101-mono">shop.example.com</span>
+        <span class="n101-mono">app.example.com (198.51.100.20)</span>
       </div>
     </div>
 
@@ -61,7 +61,7 @@ const { title = 'Life of a Web Request (Step-by-Step)' } = Astro.props;
       <span class="n101-badge n101-mono" data-wrs-proto>
         Step 1
       </span>
-      <strong data-wrs-direction>Laptop ↔ Wi-Fi Router</strong>
+      <strong data-wrs-direction>ws1 ↔ Gateway Relay ↔ DHCP Server</strong>
     </div>
 
     <div class="n101-wrs-cards">
@@ -92,66 +92,69 @@ const { title = 'Life of a Web Request (Step-by-Step)' } = Astro.props;
     {
       shortLabel: '1. DHCP',
       proto: 'DHCP (UDP 67/68)',
-      activeNodes: ['laptop', 'router'],
-      laptopIp: 'Receiving 10.10.10.11',
-      direction: 'Your Laptop ↔ Wi-Fi Router (DHCP)',
-      what: 'When you join Wi-Fi, your laptop does not have an IP address yet. It broadcasts a DHCP Discover ("Hey, I am new here!") and the router leases it an IP address (10.10.10.11), a default gateway (10.10.10.1), and a DNS server address.',
+      activeNodes: ['laptop', 'router', 'dns'],
+      laptopIp: 'Leasing 10.10.10.11',
+      direction: 'ws1 → Gateway Relay (10.10.10.1) ↔ DHCP Server (10.10.20.53)',
+      what: 'Without an IP, ws1 broadcasts a DHCP Discover on VLAN 10 from 0.0.0.0:68 to 255.255.255.255:67. The gateway acts as a DHCP Relay forwarding the request across L3 to the server on VLAN 20, returning lease 10.10.10.11/24, default gateway 10.10.10.1, and DNS server 10.10.20.53.',
       ifFails:
-        'Your device says "Connected, no internet" or gives itself a fallback 169.254.x.x address and cannot reach anything.',
+        'The host falls back to an APIPA link-local address (169.254.x.x) or loses its gateway/DNS options, leaving it unable to route off-subnet.',
     },
     {
       shortLabel: '2. ARP',
-      proto: 'ARP (Local LAN)',
+      proto: 'ARP (EtherType 0x0806)',
       activeNodes: ['laptop', 'router'],
       laptopIp: '10.10.10.11',
-      direction: 'Your Laptop ↔ Wi-Fi Router',
-      what: 'Your laptop knows the router’s IP (10.10.10.1), but Ethernet switches need the router’s hardware MAC address to deliver the frame. ARP shouts to the local network: "Who has 10.10.10.1?" and the router replies with its MAC.',
+      direction: 'ws1 ↔ Gateway (10.10.10.1)',
+      what: 'Because both DNS (10.10.20.53) and the web server (198.51.100.20) sit outside 10.10.10.0/24, ws1 needs the default gateway’s MAC address to build an Ethernet frame. It broadcasts "Who has 10.10.10.1?" and caches the router’s reply.',
       ifFails:
-        'Traffic never leaves your room/subnet. Also, if a rogue device fakes this reply (ARP spoofing), traffic is hijacked.',
+        'No off-subnet packet can leave VLAN 10. If a rogue host sends a spoofed ARP reply claiming 10.10.10.1, traffic is intercepted (ARP spoofing).',
     },
     {
       shortLabel: '3. DNS',
       proto: 'DNS (UDP 53)',
-      activeNodes: ['laptop', 'dns'],
+      activeNodes: ['laptop', 'router', 'dns'],
       laptopIp: '10.10.10.11',
-      direction: 'Your Laptop ↔ DNS Server',
-      what: 'Humans remember "shop.example.com", while routers need a numerical IP address. Your laptop asks the DNS server to translate the domain name into 93.184.216.34.',
+      direction: 'ws1 → Gateway → DNS Server (10.10.20.53)',
+      what: 'IP headers carry addresses, not hostnames. ws1 sends a UDP/53 query routed through 10.10.10.1 to 10.10.20.53 asking for the A record of app.example.com and receives 198.51.100.20.',
       ifFails:
-        'You can still ping raw IP addresses, but websites fail with "Server IP address could not be found" or NXDOMAIN.',
+        'Direct-IP pings and connections still succeed, but hostname lookups fail with NXDOMAIN, SERVFAIL, or timeout.',
     },
     {
       shortLabel: '4. TCP',
       proto: 'TCP 3-Way Handshake',
-      activeNodes: ['laptop', 'web'],
+      activeNodes: ['laptop', 'router', 'web'],
       laptopIp: '10.10.10.11',
-      direction: 'Your Laptop ↔ Web Server (Port 443)',
-      what: 'Before sending a webpage, your laptop and the web server do a quick 3-step handshake (SYN → SYN-ACK → ACK) to make sure both sides are ready and can deliver data reliably in order.',
+      direction: 'ws1 → Gateway → app.example.com:443',
+      what: 'Routed through 10.10.10.1 (where edge NAT/PAT rewrites the private source IP if leaving the LAN), ws1 and 198.51.100.20 exchange SYN → SYN-ACK → ACK to agree on initial sequence numbers and MSS before sending application bytes.',
       ifFails:
-        'A firewall dropping packets causes a timeout; a closed port sends back a TCP Reset (RST) and "Connection refused".',
+        'A silently dropped packet causes repeated SYN retries and a timeout; a closed port returns RST+ACK ("Connection refused").',
     },
     {
       shortLabel: '5. TLS',
-      proto: 'TLS Encryption',
-      activeNodes: ['laptop', 'web'],
+      proto: 'TLS 1.3 Handshake',
+      activeNodes: ['laptop', 'router', 'web'],
       laptopIp: '10.10.10.11',
-      direction: 'Your Laptop ↔ Web Server (Padlock Setup)',
-      what: 'Because you typed https://, your browser checks the web server’s digital certificate (proving it really is shop.example.com) and agrees on secret encryption keys.',
+      direction: 'ws1 → Gateway → app.example.com:443',
+      what: 'Inside the TCP stream, ws1 sends a TLS ClientHello (including plaintext SNI app.example.com), verifies the server certificate against trusted CAs, and negotiates symmetric session keys.',
       ifFails:
-        'Your browser blocks the page with a big certificate/privacy warning—for example if your system clock is wrong or someone tries to intercept HTTPS.',
+        'The client aborts with a certificate validation error if the clock is skewed, the hostname mismatches, or an untrusted proxy intercepts TLS.',
     },
     {
       shortLabel: '6. HTTP',
       proto: 'HTTPS / HTTP Request',
-      activeNodes: ['laptop', 'web'],
+      activeNodes: ['laptop', 'router', 'web'],
       laptopIp: '10.10.10.11',
-      direction: 'Your Laptop → Web Server → Webpage Loads!',
-      what: 'Inside that encrypted tunnel, your browser sends "GET /" and the server streams back the HTML, images, and styles that paint the page on your screen.',
+      direction: 'ws1 → Gateway → app.example.com (Encrypted)',
+      what: 'Encrypted inside TLS, the browser sends "GET / HTTP/1.1" (or HTTP/2 frames) and receives the response headers and HTML body. On the wire, analysts see TLS Application Data records rather than plaintext URLs.',
       ifFails:
-        'You see HTTP status errors like 404 Not Found (missing page) or 500 Internal Server Error (the web app crashed).',
+        'Transport succeeds, but the application returns 4xx/5xx status codes such as 403 Forbidden, 404 Not Found, or 500 Internal Server Error.',
     },
   ];
 
   document.querySelectorAll<HTMLElement>('[data-widget="web-request-stepper"]').forEach((root) => {
+    if (root.dataset.initialized === 'true') return;
+    root.dataset.initialized = 'true';
+
     const pillsEl = root.querySelector<HTMLElement>('[data-wrs-pills]');
     const prevBtn = root.querySelector<HTMLButtonElement>('[data-wrs-prev]');
     const nextBtn = root.querySelector<HTMLButtonElement>('[data-wrs-next]');

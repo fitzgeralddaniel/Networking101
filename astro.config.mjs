@@ -82,7 +82,10 @@ export default defineConfig({
       sidebar: [
         {
           label: 'Getting Started',
-          items: [{ label: 'Setup & Clone Walkthrough', link: '/getting-started/setup/' }],
+          items: [
+            { label: 'Setup & Clone Walkthrough', link: '/getting-started/setup/' },
+            { label: 'Wireshark & Capture Primer', link: '/getting-started/wireshark-primer/' },
+          ],
         },
         {
           label: '1. What Is a Packet & Framing',

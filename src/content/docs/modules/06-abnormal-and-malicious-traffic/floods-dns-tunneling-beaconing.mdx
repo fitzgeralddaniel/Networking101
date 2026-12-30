@@ -1,6 +1,6 @@
 ---
 title: '6.2 Floods, Cleartext Auth, DNS Tunneling & C2 Beaconing'
-description: How ICMP and TCP SYN floods overwhelm networks, why Base64 HTTP logins are unsafe, and how analysts spot DNS tunneling and malware C2 beacons.
+description: Failure-mode-first guide to ICMP link saturation vs. two-phase TCP SYN backlog exhaustion, Base64 cleartext auth, storage vs. timing covert channels, DNS tunneling, and jittered C2 beacons.
 sidebar:
   order: 3
 ---
@@ -12,88 +12,82 @@ import KnowledgeCheck from '../../../../components/KnowledgeCheck.astro';
 export const m06Questions = [
   {
     prompt:
-      'During an incident, your server receives 500 TCP SYN packets per second from dozens of unfamiliar IP addresses, sends back SYN, ACK replies, and never receives the final ACK. What resource is the attacker trying to exhaust?',
+      'A server receives 40 spoofed TCP SYN packets, answers the first 10 with SYN, ACK, receives zero final ACKs, and silently stops answering the remaining 30 SYNs. Which kernel resource filled up?',
     options: [
-      'The server’s DNS cache.',
-      'The server’s half-open connection table (SYN backlog), blocking real users from starting new sessions.',
-      'The local switch’s ARP table.',
-      'The client browser’s cookie storage.',
+      'The upstream switch CAM table.',
+      'The local DNS recursive cache.',
+      'The server’s half-open connection queue (SYN backlog of SYN_RECEIVED TCB entries), causing subsequent SYNs to be dropped until entries time out or SYN cookies are enabled.',
+      'The client’s ephemeral port range.',
     ],
-    correctIndex: 1,
+    correctIndex: 2,
     explanation:
-      'A TCP SYN flood leaves connections stuck in the half-open SYN_RECEIVED state because spoofed source IPs never send the final ACK. Once the server’s SYN backlog fills up, legitimate users cannot connect—unless defenses like SYN cookies are enabled.',
+      'Spoofed SYNs trigger SYN, ACK replies sent to unreachable or non-initiating IPs, so the 3rd-step ACK never returns. Once the SYN_RECEIVED backlog fills, the kernel discards new SYNs—blocking legitimate clients alongside the attacker.',
   },
   {
     prompt:
-      'You inspect a captured HTTP login and see the header "Authorization: Basic b3BzOnRlc3RwYXNz" sent over TCP port 80. Why is this a serious security failure?',
+      'A capture shows `Authorization: Basic b3BzOnRlc3RwYXNz` transmitted over TCP port 80. What is the security impact?',
     options: [
-      'Base64 uses an outdated encryption key that takes 10 minutes to crack.',
-      'Base64 is reversible encoding, not encryption—anyone on the wire can decode "ops:testpass" instantly without a key.',
-      'HTTP Basic authentication disables TCP sequence numbers.',
-      'TCP port 80 strips TLS certificates automatically.',
-    ],
-    correctIndex: 1,
-    explanation:
-      'Encoding turns data into safe ASCII characters for transport; it provides zero secrecy. Over unencrypted HTTP (port 80), Base64 credentials can be read by any passive tap or ARP-spoofing attacker in milliseconds.',
-  },
-  {
-    prompt:
-      'Which combination of clues in a packet capture strongly points to DNS tunneling rather than normal web browsing?',
-    options: [
-      'Short, readable names like www.example.com queried once every few minutes using A records.',
-      'A burst of unique, long, random-looking subdomains (like a7f9c2e10b4d88f12c9a.d1.tunnel.example.net) using TXT records.',
-      'A 1:1 match between ICMP Echo Requests and Echo Replies.',
-      'A single TLS handshake whose SNI matches the requested web hostname.',
-    ],
-    correctIndex: 1,
-    explanation:
-      'Normal DNS lookups use short human-friendly words and mostly A/AAAA records. DNS tunneling packs encoded data into long, unique, random-looking subdomain labels (so resolvers cannot cache them) and often abuses TXT records to carry larger payloads back.',
-  },
-  {
-    prompt:
-      'Why do modern malware implants add small random timing jitter (for example, checking in every 7.4 to 8.3 seconds) instead of calling their Command-and-Control server at an exact 5.000-second interval?',
-    options: [
-      'To hide from simple exact-interval rules, even though the tight cluster of check-in times still stands out compared to irregular human browsing.',
-      'Because TCP refuses to send packets at exact 5-second intervals.',
-      'To encrypt the HTTP URI path automatically.',
-      'To force DNS servers to switch from UDP to TCP.',
+      'Base64 is reversible transport encoding with zero confidentiality; any passive tap or ARP MitM attacker can decode `ops:testpass` instantly without a key.',
+      'Base64 uses a 56-bit key that takes several hours to brute-force.',
+      'HTTP Basic authentication disables TCP checksums.',
+      'TCP port 80 downgrades TLSv1.3 to TLSv1.2 automatically.',
     ],
     correctIndex: 0,
     explanation:
-      'Human web traffic happens in erratic bursts separated by reading pauses. Even when malware adds ±10% jitter to defeat rigid exact-timer alerts, plotting or comparing the gaps between connections still reveals a remarkably steady, machine-like heartbeat.',
+      'HTTP Basic Auth encodes `username:password` in plain Base64 (RFC 7617). Without TLS encryption (HTTPS/443), credentials traverse the wire in effectively cleartext form.',
+  },
+  {
+    prompt:
+      'Why do DNS tunneling tools pack data into unique, high-entropy leftmost subdomain labels (such as `a7f9c2e10b4d88f12c9a.d1.tunnel.example.net`) and heavily use TXT records?',
+    options: [
+      'Because recursive DNS resolvers reject lowercase ASCII words.',
+      'Because A records cannot cross VLAN trunks.',
+      'Because TXT records automatically bypass TLS inspection.',
+      'Unique labels prevent recursive resolver caching so every chunk reaches the attacker’s authoritative server, while TXT responses carry larger arbitrary payloads back downstream.',
+    ],
+    correctIndex: 3,
+    explanation:
+      'Repeating a static hostname would hit the local resolver cache and kill the covert channel. Unique high-entropy labels force upstream forwarding (exfil uplink), and TXT records provide higher-capacity encoded replies (downlink).',
+  },
+  {
+    prompt:
+      'An implant switches from an exact 5.000 s HTTP beacon to jittered intervals between 7.4 s and 8.3 s. Why does it still stand out from human browsing?',
+    options: [
+      'TCP forbids irregular gaps shorter than 10 seconds.',
+      'Even with ±10% jitter, its inter-arrival coefficient of variation (CV = σ / μ ≈ 0.06) stays tightly clustered and machine-regular, unlike bursty human traffic (CV >> 1).',
+      'Jittered packets always set the TCP URG flag.',
+      'Non-standard destination ports force HTTP payloads into cleartext.',
+    ],
+    correctIndex: 1,
+    explanation:
+      'Jitter defeats naive exact-equality alerts (`Δt == 5.000`), not statistical variance checks. Computing `CV = σ / μ` across session start times exposes tight automated polling immediately.',
   },
 ];
 
-## The Big Picture: Overloading the Doorway & Hiding in Plain Sight
+## Availability Exhaustion and Egress Bypass
 
-Think of network availability and confidentiality attacks through four everyday pictures:
+Two distinct operational failures drive the remaining Module 6 threats:
 
-- **Volumetric Flood (ICMP Flood):** Shouting so loudly in a crowded room that nobody else can hear a conversation—filling the pipe with huge, pointless packets.
-- **Reservation Flood (TCP SYN Flood):** Calling a restaurant 500 times under fake names to reserve every table and never showing up, so real diners get turned away at the door.
-- **Cleartext Password (HTTP Basic Auth):** Writing your bank PIN on a postcard in a simple substitution code (`Base64`) instead of putting it in a locked envelope (`HTTPS / TLS`). Anyone handling the mail can read it.
-- **Covert Channels (DNS Tunneling & C2 Beaconing):** Because corporate firewalls almost always allow DNS lookups and outbound web traffic, malware hides stolen data inside fake website lookups (**DNS tunneling**) and phones home on a steady timer (**beaconing**) to ask for instructions.
-
-## Why It Matters ("So What?")
-
-- **Floods break normal services in seconds:** Knowing whether an outage is caused by saturated bandwidth (large `ICMP` packets) or exhausted server state (unanswered `TCP SYN`s) tells you which defense to deploy.
-- **Cleartext traffic turns small LAN bugs into password breaches:** Combine unencrypted HTTP logins with Lesson 6.1's ARP spoofing, and an attacker on the Wi-Fi can harvest admin credentials without breaking any encryption.
-- **Malware hides inside "allowed" protocols:** Blocking all DNS or web traffic would shut down the business, so analysts rely on traffic patterns—weird subdomain strings and metronome-like timing—to catch compromised hosts.
+1. **Asymmetric resource exhaustion (DoS):** A small attacker effort consumes either **link bandwidth** (oversized ICMP Echo blasts) or **victim kernel state** (spoofed `TCP SYN`s forcing half-open `SYN_RECEIVED` allocations before any client proves reachability).
+2. **Covert channels inside allowed egress:** Perimeter firewalls rarely block `UDP/53` (DNS) or outbound HTTP/HTTPS. Compromised hosts exploit that necessity by smuggling stolen bytes inside **DNS storage fields** (subdomain labels and `TXT` replies) and polling external controllers on **periodic HTTP timers** that blend past simple port ACLs.
 
 ---
 
-## 1. Volumetric & State-Exhaustion Floods
+## 1. Volumetric vs. State-Exhaustion Floods
 
-Not all Denial-of-Service (DoS) floods break a network the same way. Packet captures reveal two distinct patterns:
+Inspect packet sizes, ratios, and completion counts to separate the two flood mechanics:
 
-1. **ICMP Echo Flood (Saturating the Pipe):** An attacker blasts high-rate `ICMP Echo Request` (`icmp.type == 8`) packets—often padded close to the `1500 B` Ethernet limit (`frame.len > 1000`, such as `1442 B` total frames)—to chew up link bandwidth and router CPU.
-2. **TCP SYN Flood (Filling the Server's Waiting List):** The attacker sends hundreds of `TCP SYN` packets—usually with **spoofed (forged) source IP addresses**—to a server port like `80` or `443`. The server replies `SYN, ACK` to fake addresses that never answer back, leaving half-open connections stuck in memory until real users cannot connect.
+1. **ICMP Echo Flood (link/CPU saturation):** An attacker transmits rapid `ICMP Echo Request` (`icmp.type == 8`) packets—often padded near the `1500 B` Ethernet MTU (`frame.len > 1000`, e.g., `1442 B` total frames)—driving high byte volume with zero reciprocal traffic when replies are rate-limited or blocked.
+2. **Two-Phase TCP SYN Flood (backlog exhaustion):** Attackers transmit `TCP SYN` segments from **spoofed source IPs** (such as `198.51.100.10–49` toward `srv_web` `10.10.20.20:80`). The attack unfolds in two visible phases on the wire:
+   - **Phase A (backlog filling):** For each incoming `SYN`, the server allocates a half-open `SYN_RECEIVED` Transmission Control Block (TCB) and replies `SYN, ACK` to the spoofed address—which never sends the 3rd-step `ACK`.
+   - **Phase B (backlog saturated):** Once the queue hits capacity, the server stops emitting `SYN, ACK` replies and silently drops subsequent `SYN`s—denying legitimate users alongside the attacker.
 
 <div
   class="n101-diagram"
   role="img"
-  aria-label="Comparison of normal 3-way handshake vs spoofed-source TCP SYN flood exhausting half-open queue"
+  aria-label="Comparison of normal 3-way handshake vs two-phase spoofed-source TCP SYN flood exhausting srv_web half-open queue"
 >
-  <svg viewBox="0 0 840 210" xmlns="http://www.w3.org/2000/svg" font-family="var(--sl-font-mono)">
+  <svg viewBox="0 0 840 220" xmlns="http://www.w3.org/2000/svg" font-family="var(--sl-font-mono)">
     <text
       x="420"
       y="24"
@@ -102,13 +96,13 @@ Not all Denial-of-Service (DoS) floods break a network the same way. Packet capt
       font-size="14"
       font-weight="700"
     >
-      {'Baseline Handshake vs. Spoofed-Source TCP SYN Flood (RFC 4987)'}
+      {'Baseline Handshake vs. Two-Phase Spoofed TCP SYN Flood (RFC 4987)'}
     </text>
     <rect
       x="20"
       y="42"
       width="380"
-      height="150"
+      height="160"
       rx="6"
       fill="var(--n101-surface-alt)"
       stroke="var(--n101-ok)"
@@ -121,25 +115,25 @@ Not all Denial-of-Service (DoS) floods break a network the same way. Packet capt
       font-size="12"
       font-weight="700"
     >
-      {'Baseline Client: Balanced FSM'}
+      {'Baseline: Balanced 3-Way Handshake'}
     </text>
     <text x="40" y="92" fill="var(--n101-text)" font-size="11">
-      {'10.30.30.15 --[SYN]--> 10.30.40.50:443'}
+      {'10.10.10.11 --[SYN]--> 10.10.20.20:80'}
     </text>
     <text x="40" y="114" fill="var(--n101-text)" font-size="11">
-      {'10.30.30.15 <--[SYN,ACK]-- 10.30.40.50:443'}
+      {'10.10.10.11 <--[SYN,ACK]-- 10.10.20.20:80'}
     </text>
     <text x="40" y="136" fill="var(--n101-text)" font-size="11">
-      {'10.30.30.15 --[ACK]--> 10.30.40.50:443'}
+      {'10.10.10.11 --[ACK]--> 10.10.20.20:80'}
     </text>
-    <text x="40" y="166" fill="var(--n101-ok)" font-size="11">
-      {'SYN: 1 | SYN+ACK: 1 | Full App + FIN'}
+    <text x="40" y="172" fill="var(--n101-ok)" font-size="11">
+      {'SYN: 1 | SYN+ACK: 1 | ACK: 1 (Full HTTP + FIN)'}
     </text>
     <rect
       x="440"
       y="42"
       width="380"
-      height="150"
+      height="160"
       rx="6"
       fill="var(--n101-surface-alt)"
       stroke="var(--n101-err)"
@@ -152,64 +146,71 @@ Not all Denial-of-Service (DoS) floods break a network the same way. Packet capt
       font-size="12"
       font-weight="700"
     >
-      {'SYN Flood: Half-Open Queue Exhaustion'}
+      {'SYN Flood: Queue Fill -> Silent Drop'}
     </text>
-    <text x="460" y="92" fill="var(--n101-text)" font-size="11">
-      {'198.51.100.1 --[SYN]--> 10.30.40.50:443'}
+    <text x="460" y="92" fill="var(--n101-text)" font-size="10.5">
+      {'Phase A (10 slots): .10-.19 SYN -> SYN,ACK (0 ACK)'}
     </text>
-    <text x="460" y="114" fill="var(--n101-text)" font-size="11">
-      {'198.51.100.2 --[SYN]--> 10.30.40.50:443'}
+    <text x="460" y="116" fill="var(--n101-warn)" font-size="10.5">
+      {'Phase B (full):     .20-.49 SYN -> [Silent Drop]'}
     </text>
-    <text x="460" y="136" fill="var(--n101-muted)" font-size="11">
-      {'... (many spoofed source IPs) ...'}
+    <text x="460" y="142" fill="var(--n101-muted)" font-size="10">
+      {'Spoofed src range: 198.51.100.10..49'}
     </text>
-    <text x="460" y="166" fill="var(--n101-err)" font-size="11">
-      {'SYN: 50 | Completions: 0 (SYN cookies needed)'}
+    <text x="460" y="172" fill="var(--n101-err)" font-size="11">
+      {'Flood SYN: 40 | SYN+ACK: 10 | Spoofed ACK: 0'}
     </text>
   </svg>
 </div>
 
-**How networks defend against floods:**
+**Mitigations:**
 
-- **SYN Cookies:** Instead of reserving server memory on every incoming `SYN`, the server encodes the connection handshake details into its `SYN, ACK` sequence number and only allocates memory if a real client sends back the final `ACK`.
-- **Ingress Filtering (uRPF / BCP 38):** Edge routers drop outbound or inbound packets whose source IP address couldn't possibly belong to the network interface they arrived on—stopping spoofed-source floods near their origin.
+- **SYN Cookies (`net.ipv4.tcp_syncookies=1`):** Encodes connection parameters (`MSS` tier, timestamp, cryptographic hash of the 4-tuple) into the server's `ISN` inside `SYN, ACK` instead of allocating a TCB on `SYN`. Memory is allocated only if a real peer echoes `ISN + 1` in the final `ACK`.
+- **Ingress Filtering (`uRPF` / BCP 38):** Edge routers drop packets whose source IP does not route back through the ingress interface—cutting off spoofed-source floods near their origin.
 
 ---
 
-## 2. Cleartext Credentials on the Wire
+## 2. Cleartext Credential Exposure (Base64 Is Not Encryption)
 
-**Encoding is not encryption.** HTTP Basic Authentication sends `Authorization: Basic <base64(username:password)>`. When that happens over plain **HTTP (port 80)** instead of **HTTPS (port 443)**, anyone watching the wire can copy the string and decode it in one second:
+HTTP Basic Authentication (`RFC 7617`) formats credentials as `Authorization: Basic <base64(username:password)>`. Base64 merely maps binary bytes into transport-safe ASCII characters; it provides **zero** secrecy. Over unencrypted TCP/`80`, any passive span or Layer 2 ARP MitM captures and decodes credentials instantly:
 
 ```bash
-# Decode a captured HTTP Basic Authorization header (illustrative example):
 printf 'b3BzOnRlc3RwYXNz' | base64 -d
-# Output: ops:testpass
+# ops:testpass
 ```
 
-In Wireshark, typing `http.authorization` into the display filter bar surfaces every HTTP login header immediately—making it one of the fastest security sanity checks you can run on any capture.
+Filtering `http.authorization` should be a routine check on every incident triage; any hit over port `80` indicates immediate credential exposure requiring rotation and migration to HTTPS (`TLS`).
 
 ---
 
-## 3. Covert Channels: DNS Tunneling & C2 Beaconing
+## 3. Covert Channels: Storage Entropy vs. Timing Regularity
 
-### Spotting DNS Tunneling
+Covert channels split into two measurable classes on the wire:
 
-Compare a normal human DNS query (`www.example.com`) with a DNS tunneling query (`a7f9c2e10b4d88f12c9a.d1.tunnel.example.net`):
+### Storage Channel: DNS Tunneling (& DNS Spoofing Contrast)
 
-- **Long, scrambled leftmost labels:** Normal hostnames are short readable words (`www`, `api`, `mail`). Tunneling encodes stolen files or commands into long strings of hex or Base32 characters that look like random gibberish.
-- **Every query is brand new:** Subdomains increment or change (`d1`, `d2`, ..., `d8`) so the local DNS resolver cannot serve a cached answer and has to forward every packet out to the attacker's DNS server.
-- **Heavy use of `TXT` records (`dns.qry.type == 16`):** Normal workstations rarely fire off bursts of `TXT` lookups to one domain, but attackers love `TXT` records because they can smuggle whole blocks of text back down to the infected computer.
+Comparing a normal lookup (`www.example.com`) against a tunnel query (`a7f9c2e10b4d88f12c9a.d1.tunnel.example.net`) exposes three structural deviations:
 
-### Spotting C2 Beaconing (Fixed vs. Jittered)
+1. **High-entropy leftmost labels:** Normal hostnames use short dictionary tokens (`www`, `api`, `portal`, Shannon entropy `H(X) ≈ 1.5–2.8 bits/char`). Encoded hex/Base32 payloads push randomness toward `4.0–5.8 bits/char`.
+2. **Cache-busting uniqueness:** Every query introduces a new label/sequence (`d1`, `d2`, …) so recursive resolvers cannot return a cached record and must forward traffic to the attacker's authoritative domain.
+3. **Record-type skew (`TXT`, `QTYPE = 16`):** While normal clients issue mostly `A`/`AAAA` lookups, tunnel implants lean on `TXT` responses to carry larger arbitrary byte chunks downstream.
 
-Human web browsing is erratic: you click a link, load ten assets at once, then pause for two minutes while reading. A compromised machine running a **Command-and-Control (C2) beacon** behaves like a metronome:
+_Security-visibility distinction:_ **DNS tunneling** abuses a compromised host's _authorized_ outbound resolution to exfiltrate data to an attacker-controlled domain; **DNS spoofing / cache poisoning** injects forged answers for a _legitimate_ domain (such as `portal.example.com`) to redirect innocent hosts. Monitor both unique-subdomain query volume per parent domain and anomalous unsolicited/duplicate `TXID` replies.
 
-- **Fixed-interval beacon:** Calls home to a strange IP or non-standard port (like `:8080` or `:8443`) at an exact rhythm—for example, every `5.000 seconds` on the dot.
-- **Jittered beacon:** Smarter malware adds slight random variation (say `7.4 s` to `8.3 s`) so an exact-timer alert misses it. Even with jitter, sorting HTTP requests by time shows a tight, robotic cluster of gaps (`~8 seconds` over and over) that looks nothing like human clicks.
+### Timing Pattern: Fixed vs. Jittered C2 Beaconing
 
-### Interactive Walkthrough: DNS Tunneling & Beaconing
+Interactive browsing arrives in heavy bursts separated by variable idle pauses (`CV = σ / μ >> 1`). An automated C2 implant calling an external IP on non-standard ports (such as `:8080` or `:8443`) produces a tight **inter-arrival cluster**:
 
-Use the filter sandbox below to separate normal browsing from threats. Try `dns.qry.type == 16`, `dns.qry.name contains "tunnel.example.net"`, `http.authorization`, and `http.request.uri contains "/beacon"`:
+- **Fixed interval:** Identical gaps (e.g., exact `5.000 s`, `σ = 0`, `CV = 0`).
+- **Jittered interval:** Bounded randomization (e.g., `±10%`, `7.4 s`–`8.3 s`) defeats exact-timer rules (`Δt == 5.000`), yet still keeps `CV = σ / μ < 0.2`—far tighter than human sessions.
+
+### Predict Before Running `FilterSandbox`
+
+Commit to three predictions on the `dns-beacon` dataset (`118` frames) before applying filters:
+
+1. Filter `dns.qry.type == 16`—how many total frames (queries + responses) appear, and how does `dns.qry.name contains "tunnel.example.net"` compare (hint: are non-`TXT` record types also used)?
+2. Does `http.authorization` reveal a cleartext credential over TCP/`80` or TCP/`443`?
+3. Compare timestamps of `http.request.method == "GET" && http.request.uri contains "/beacon"` against `"/poll"`—which channel uses exact periodicity and which uses jitter?
 
 <FilterSandbox
   defaultDataset="dns-beacon"
@@ -217,16 +218,6 @@ Use the filter sandbox below to separate normal browsing from threats. Try `dns.
 />
 
 ---
-
-## Practical Networking 101 Takeaways
-
-- **Compare requests against completions:** In a flood, one side skyrockets (`41` SYNs vs. `1` `SYN, ACK`, or `31` Echo Requests with almost no replies).
-- **Check `http.authorization` on every incident triage:** Any Basic Auth header over plain TCP/80 means the account password is already compromised.
-- **Scan DNS `TXT` queries and HTTP `GET` timestamps:** Long random subdomains (`dns.qry.type == 16`) point to DNS tunneling; rhythmic outbound HTTP `GET` requests to an unfamiliar external IP point to C2 beaconing.
-
----
-
-## Knowledge Check
 
 <KnowledgeCheck title="Module 6 Engineering Check" questions={m06Questions} />
 
@@ -237,6 +228,6 @@ Use the filter sandbox below to separate normal browsing from threats. Try `dns.
 - **RFC 7617:** _The 'Basic' HTTP Authentication Scheme_ (Base64 `user:pass` encoding; requires TLS/HTTPS for confidentiality).
 - **RFC 1035 / RFC 8499:** _Domain Names — Implementation and Specification_ (`A` `QTYPE=1`, `TXT` `QTYPE=16`).
 - **BCP 38 / RFC 2827:** _Network Ingress Filtering_ (anti-spoofing defense against forged source IP floods).
-- **Quantitative Tunnel & Beacon Metrics:** Analysts often score subdomain randomness using **Shannon entropy** (`H(X) = -Σ p(xᵢ) · log₂(p(xᵢ))`, where English words score `~1.5–2.8 bits/char` vs. hex/Base32 payloads at `4.0–5.8 bits/char`) and measure beacon regularity via the **coefficient of variation** (`CV = σ / μ`, where jittered beacons stay tight around `CV < 0.2` while human browsing has `CV >> 1`).
+- **Quantitative Covert-Channel Metrics:** Subdomain **Shannon entropy** (`H(X) = -Σ p(xᵢ) · log₂(p(xᵢ))`) separates natural labels (`~1.5–2.8 bits/char`) from encoded exfiltration (`~4.0–5.8 bits/char`); beacon **coefficient of variation** (`CV = σ / μ`) exposes low-variance automated polling (`CV < 0.2`) versus bursty user browsing (`CV >> 1`).
 
 </details>

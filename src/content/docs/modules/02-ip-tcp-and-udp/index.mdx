@@ -1,22 +1,23 @@
 ---
 title: 'Module 2: IP, TCP, and UDP'
-description: Beginner-friendly guide to IPv4 and IPv6 addresses, subnet neighborhoods, default gateways, reliable TCP connections, and fast UDP datagrams.
+description: Hierarchical IPv4/IPv6 addressing, CIDR and longest-prefix match, NAT/PAT, OS sockets, TCP state/flow/congestion control, UDP, and ICMP errors.
 sidebar:
   order: 1
 ---
 
 import { Aside, Card, CardGrid } from '@astrojs/starlight/components';
 
-If Layer 2 Ethernet delivers frames inside one local room or Wi-Fi network, **Layer 3 (IP)** acts like the postal system that routes packets across the world, and **Layer 4 (TCP and UDP)** delivers data to the exact app running on a device (like your web browser or a game). In Module 2, you will learn how IP addressing and subnet neighborhoods work, how TCP builds reliable connections, and when networks choose fast, lightweight UDP instead.
+Ethernet switches only move frames across a single local broadcast domain. Scaling beyond one room requires **Layer 3 (IP)** to group addresses into routable prefixes, decrement loop-preventing TTLs across routers, and translate private LAN addresses at the edge (**NAT/PAT**). Because IP provides only **best-effort** delivery, **Layer 4 (TCP and UDP)** connects individual OS **sockets**—trading handshake latency and state for reliability, flow control, and congestion pacing when applications need them.
 
 ## Learning Objectives
 
 By the end of Module 2, you will be able to:
 
-1. Explain what an **IP address**, **subnet mask** (`/24` neighborhood), and **default gateway** do, and compare **IPv4** with **IPv6**.
-2. Size practical IPv4 subnets (like `/26`, `/27`, `/23`, and `/31` router links) using **CIDR** and **VLSM** without wasting or overlapping addresses.
-3. Trace the full **TCP connection lifecycle**—the 3-way handshake (`SYN`, `SYN+ACK`, `ACK`), byte-counting `Seq`/`Ack` numbers, polite `FIN` teardown, and `RST+ACK` connection refusals.
-4. Contrast **TCP** reliability with **UDP** stateless datagrams and explain how `TTL = 1` expiration powers `traceroute`.
+1. Apply the host subnet test `(dst_ip & mask) == (src_ip & mask)` to distinguish same-subnet L2 ARP from default-gateway forwarding, and trace router **longest-prefix match (LPM)**.
+2. Explain **IPv4 exhaustion**, why **NAT/PAT** exists (and what it trades away), and how **IPv6** (`/64`, `fe80::/10`, SLAAC vs. DHCPv6) addresses the problem structurally.
+3. Size contiguous subnets with **CIDR** and **VLSM** (including `/31` point-to-point links) and diagnose wrong-mask black holes.
+4. Trace **OS sockets** to TCP/UDP wire headers, **3-way handshakes** (`MSS=1460`), `Seq`/`Ack` arithmetic, `FIN` vs. `RST`, **flow control (`rwnd`)**, and **congestion control (`cwnd`)**.
+5. Contrast **TCP** reliability and HoL blocking with **UDP** (and **QUIC**) and trace `TTL = 1` expiration through ICMP Type 11 quoted headers.
 
 ---
 
@@ -221,31 +222,32 @@ By the end of Module 2, you will be able to:
 ## Lessons & Lab in This Module
 
 <CardGrid>
-  <Card title="2.1 IPv4, IPv6, CIDR & VLSM" icon="setting">
-    IP addresses, subnet neighborhoods, default gateways, IPv4 vs. IPv6, and interactive subnet
-    sizing. [Read Lesson 2.1 →](/modules/02-ip-tcp-and-udp/ipv4-ipv6-and-subnetting/)
+  <Card title="2.1 IPv4, IPv6, CIDR, LPM & NAT/PAT" icon="setting">
+    Why flat addressing fails, host mask test vs. router LPM, IPv4 exhaustion & NAT/PAT, IPv6, and
+    wrong-mask fault drills. [Read Lesson 2.1
+    →](/modules/02-ip-tcp-and-udp/ipv4-ipv6-and-subnetting/)
   </Card>
-  <Card title="2.2 TCP Handshake, FSM & SEQ/ACK" icon="random">
-    The 3-way handshake, how TCP counts bytes, polite `FIN` teardowns, `RST` refusals, and the
-    interactive walkthrough. [Read Lesson 2.2
+  <Card title="2.2 TCP Sockets, Handshake, State & Pacing" icon="random">
+    OS sockets, physical vs. logical ports, 3-way handshake (`MSS=1460`), `Seq`/`Ack`, `FIN`/`RST`,
+    flow control (`rwnd`), and congestion control (`cwnd`). [Read Lesson 2.2
     →](/modules/02-ip-tcp-and-udp/tcp-handshake-and-state/)
   </Card>
-  <Card title="2.3 UDP & Transport Comparison" icon="document">
-    TCP vs. UDP tradeoffs, lightweight 8-byte datagrams, and how `TTL = 1` makes `traceroute` work.
-    [Read Lesson 2.3 →](/modules/02-ip-tcp-and-udp/udp-and-transport-comparison/)
+  <Card title="2.3 UDP, QUIC & ICMP TTL Errors" icon="document">
+    TCP vs. UDP HoL tradeoffs, DNS/QUIC, 8-byte datagrams, and `TTL = 1` quoted ICMP headers. [Read
+    Lesson 2.3 →](/modules/02-ip-tcp-and-udp/udp-and-transport-comparison/)
   </Card>
   <Card title="Module 2 Packet Lab" icon="laptop">
-    Practical subnet planning plus Wireshark-first analysis of both Module 2 packet captures. [Open
-    Module 2 Lab →](/modules/02-ip-tcp-and-udp/lab/)
+    VLSM planning plus diagnostic analysis of `m02-tcp-handshake-teardown.pcap` and
+    `m02-udp-vs-tcp-ttl.pcap`. [Open Module 2 Lab →](/modules/02-ip-tcp-and-udp/lab/)
   </Card>
   <Card title="Instructor Guide (M02)" icon="open-book">
-    Teaching notes, tough Q&A, CIDR/VLSM answer key, and complete Tier 1–3 solutions. [Open M02
-    Guide →](/instructor/m02-guide/)
+    POE cues, `MSS=1460` & DNS/53 notes, VLSM answer table, and verified Tier 1–3 solutions. [Open
+    M02 Guide →](/instructor/m02-guide/)
   </Card>
 </CardGrid>
 
-<Aside type="tip" title="Optional RFC Details">
-  Every lesson leads with plain-English concepts and real-world troubleshooting takeaways. Official
-  IETF RFC numbers, bit diagrams, and formulas are tucked neatly inside collapsible **Standards &
-  RFC Reference** boxes at the bottom of each lesson.
+<Aside type="note" title="Standards & RFCs">
+  Optional bit layouts, bitwise formulas, and RFC citations live inside collapsible **Standards &
+  RFC Reference** drawers at the bottom of each lesson so the main prose stays focused on wire
+  behavior and fault diagnosis.
 </Aside>

@@ -1,6 +1,6 @@
 ---
-title: '2.1 IPv4, IPv6, CIDR & VLSM Subnetting'
-description: What IP addresses, subnet masks (/24 neighborhoods), default gateways, and IPv6 are for, plus practical CIDR & VLSM subnet sizing.
+title: '2.1 IPv4, IPv6, CIDR, LPM & NAT/PAT'
+description: Why flat addressing breaks, host subnet tests vs. router longest-prefix match, IPv4 exhaustion and NAT/PAT, IPv6 essentials, CIDR/VLSM sizing, and wrong-mask debugging.
 sidebar:
   order: 2
 ---
@@ -9,214 +9,123 @@ import { Aside } from '@astrojs/starlight/components';
 import SubnetCalculator from '../../../../components/widgets/SubnetCalculator.astro';
 import KnowledgeCheck from '../../../../components/KnowledgeCheck.astro';
 
-## The Big Picture: Street Addresses, Neighborhoods & Exit Ramps
+## Why Flat Addressing Does Not Scale
 
-Think of an **IP address** like a mailing address made of two parts: a **neighborhood** (the **network** part) and a **house number** (the **host** part).
-
-- **IP Address (`192.168.1.10`):** Your device's full address on the network.
-- **Subnet Mask / Prefix (`/24` or `255.255.255.0`):** Draws the neighborhood fence. A `/24` says _"the first 24 bits (`192.168.1`) are the neighborhood; the last 8 bits (`.10`) are the specific house."_
-- **Default Gateway (`192.168.1.1`):** The neighborhood's **exit ramp** (your router). If you want to talk to someone _inside_ your neighborhood (`192.168.1.50`), your device sends directly over the local Wi-Fi or switch. If you want to reach someone _outside_ (`142.250.190.78` or `10.10.20.20`), your device hands the packet to the Default Gateway to route onward.
-- **IPv6 (`2001:db8:10::11`):** Because IPv4 only has about 4.3 billion addresses (not enough for every phone, sensor, and cloud server on Earth), **IPv6** expands addresses to 128 bits—essentially unlimited space—with a cleaner, fixed-size header.
+If the global Internet routed on flat, unstructured identifiers like 48-bit MAC addresses, every core router would need billions of individual forwarding entries—and moving one server between buildings would trigger worldwide route updates. **IP addressing** fixes this with **hierarchical prefixes** (`CIDR`): consecutive host addresses share a common leading bit pattern so routers store one aggregated prefix per organization or subnet instead of millions of single-host entries.
 
 ---
 
-## Why It Matters ("So What?")
+## 1. Host Forwarding Decision vs. Router Longest-Prefix Match
 
-- **Wrong subnet mask or gateway = silent black hole:** If your laptop has the wrong subnet mask, it may think a remote server is "local" (and ARP forever with no answer) or send local traffic to the gateway by mistake.
-- **Private vs. Public IPs:** Your home Wi-Fi uses private addresses like `192.168.x.x` or `10.x.x.x` behind a router doing **NAT (Network Address Translation)**, which lets millions of homes reuse the same private numbers without colliding on the public Internet.
-- **Right-sizing networks in the cloud and office:** Splitting one big block into right-sized subnets (like giving `60` engineers a `/26` instead of burning a whole `/24`) keeps departments isolated and prevents running out of IPs later.
+Two different bitwise operations govern every IP packet's path:
 
----
+### On the Sending Host: Same Subnet or Default Gateway?
 
-## Visual Walkthrough: IPv4 vs. IPv6 & Interactive Subnetting
+Before emitting an Ethernet frame, your OS checks whether the destination IP shares the local prefix:
 
-### 1. Comparing IPv4 and IPv6 at a Glance
+```text
+(dst_ip & subnet_mask) == (src_ip & subnet_mask)
+```
 
-<div
-  class="n101-diagram"
-  role="img"
-  aria-label="Beginner-friendly side-by-side comparison of IPv4 and IPv6 addresses and headers"
->
-  <svg viewBox="0 0 820 205" xmlns="http://www.w3.org/2000/svg" font-family="var(--sl-font-mono)">
-    <text
-      x="410"
-      y="22"
-      text-anchor="middle"
-      fill="var(--n101-text)"
-      font-size="13"
-      font-weight="700"
-    >
-      {'IPv4 vs. IPv6: Why Both Exist'}
-    </text>
-    <rect
-      x="20"
-      y="38"
-      width="375"
-      height="148"
-      rx="8"
-      fill="var(--n101-surface-alt)"
-      stroke="var(--n101-border)"
-      stroke-width="1.5"
-    />
-    <text
-      x="207"
-      y="62"
-      text-anchor="middle"
-      fill="var(--n101-accent-high)"
-      font-size="13"
-      font-weight="700"
-    >
-      {'IPv4 (Classic — 32 Bits)'}
-    </text>
-    <text
-      x="207"
-      y="86"
-      text-anchor="middle"
-      fill="var(--n101-text)"
-      font-size="12"
-      font-weight="700"
-    >
-      {'10.10.10.11'}
-    </text>
-    <text x="207" y="108" text-anchor="middle" fill="var(--n101-muted)" font-size="11">
-      {'~4.3 billion total addresses'}
-    </text>
-    <text x="207" y="128" text-anchor="middle" fill="var(--n101-muted)" font-size="11">
-      {'20–60 B variable header + L3 checksum'}
-    </text>
-    <text x="207" y="148" text-anchor="middle" fill="var(--n101-muted)" font-size="11">
-      {'Hop limit field: TTL (Time to Live)'}
-    </text>
-    <text x="207" y="168" text-anchor="middle" fill="var(--n101-muted)" font-size="11">
-      {'Routers may fragment if DF = 0'}
-    </text>
-    <rect
-      x="425"
-      y="38"
-      width="375"
-      height="148"
-      rx="8"
-      fill="var(--n101-accent-low)"
-      stroke="var(--n101-accent)"
-      stroke-width="1.5"
-    />
-    <text
-      x="612"
-      y="62"
-      text-anchor="middle"
-      fill="var(--n101-accent-high)"
-      font-size="13"
-      font-weight="700"
-    >
-      {'IPv6 (Modern — 128 Bits)'}
-    </text>
-    <text
-      x="612"
-      y="86"
-      text-anchor="middle"
-      fill="var(--n101-text)"
-      font-size="12"
-      font-weight="700"
-    >
-      {'2001:db8:10::11'}
-    </text>
-    <text x="612" y="108" text-anchor="middle" fill="var(--n101-text)" font-size="11">
-      {'~3.4 × 10^38 addresses (practically endless)'}
-    </text>
-    <text x="612" y="128" text-anchor="middle" fill="var(--n101-text)" font-size="11">
-      {'Fixed 40 B header (no L3 header checksum)'}
-    </text>
-    <text x="612" y="148" text-anchor="middle" fill="var(--n101-text)" font-size="11">
-      {'Hop limit field: Hop Limit'}
-    </text>
-    <text x="612" y="168" text-anchor="middle" fill="var(--n101-text)" font-size="11">
-      {'No in-transit router fragmentation'}
-    </text>
-  </svg>
-</div>
+- **Match (same subnet):** The destination lives on the local broadcast domain. Your host ARPs directly for `dst_ip`'s MAC address and skips the router.
+- **No match (remote subnet):** Your host keeps `dst_ip` intact in the IP header, ARPs for the **default gateway** IP instead, and addresses the Ethernet frame to the gateway's MAC.
 
-| What You'll Spot in Wireshark | IPv4                                             | IPv6                                                     |
-| :---------------------------- | :----------------------------------------------- | :------------------------------------------------------- |
-| **Address Style**             | Four decimal numbers (`10.10.10.11`)             | Eight hex groups, `::` shrinks zeros (`2001:db8:10::11`) |
-| **Header Size**               | Usually `20 B` (can grow to `60 B` with options) | Always `40 B` fixed base header                          |
-| **Loop Stopper**              | `TTL` (ticks down by `1` at every router)        | `Hop Limit` (same job, ticks down by `1` per router)     |
-| **Length Field**              | `Total Length` (header + payload)                | `Payload Length` (payload only)                          |
+### On a Router: Longest-Prefix Match (LPM)
+
+When a packet arrives at a router, multiple routes can match `dst_ip` simultaneously. Routers break ties by picking the **most specific match** (the largest `/prefix` length), never the first row in the table:
+
+| Route Prefix                | Next Hop / Interface       | Matches `10.10.20.20`?       |
+| :-------------------------- | :------------------------- | :--------------------------- |
+| `0.0.0.0/0` (default)       | ISP uplink (`203.0.113.1`) | Yes (`0` bits matched)       |
+| `10.10.0.0/16` (summary)    | Core trunk `eth1`          | Yes (`16` bits matched)      |
+| `10.10.20.0/24` (connected) | Server VLAN 20 (`eth2`)    | **Yes (`24` bits — WINNER)** |
+
+Consequently, `10.10.20.20` routes out `eth2` even though both `0.0.0.0/0` and `10.10.0.0/16` also cover that address.
 
 ---
 
-### 2. Practical Subnet Sizing (CIDR & Neighborhood Boundaries)
+## 2. IPv4 Exhaustion, RFC 1918 & NAT/PAT
 
-Every `/prefix` tells you how many bits belong to the **neighborhood** (`p`) and how many remain for **devices** (`32 - p`). Each step up or down doubles or halves the neighborhood size:
+A 32-bit IPv4 address holds ~4.3 billion total addresses—far too few for modern phones, VMs, cloud workloads, and IoT sensors. Rather than waiting for full IPv6 adoption, networks combined **private RFC 1918 space** (`10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16`) with **Network Address / Port Address Translation (NAT/PAT)** at the edge router.
 
-- **`/24` (`255.255.255.0`):** `256` total addresses (`254` usable devices after reserving the first **Network ID** `.0` and last **Broadcast** `.255`).
-- **`/25` (`255.255.255.128`):** Splits a `/24` in half → `128` total (`126` usable).
-- **`/26` (`255.255.255.192`):** Splits into quarters → `64` total (`62` usable).
-- **`/27` (`255.255.255.224`):** `32` total (`30` usable).
-- **`/28` (`255.255.255.240`):** `16` total (`14` usable).
+In **PAT** (also called masquerade/NAPT), an edge router replaces many private `(internal_ip:ephemeral_port)` pairs with a single public IP and unique translated source ports:
 
-#### Worked Example 1: Finding the Neighborhood for `192.168.10.145/26`
+```text
+Outbound:  10.10.10.11:51200 -> 198.51.100.20:443   ==PAT==>   203.0.113.5:40102 -> 198.51.100.20:443
+Inbound:   198.51.100.20:443 -> 203.0.113.5:40102   ==PAT==>   198.51.100.20:443 -> 10.10.10.11:51200
+```
 
-- A `/26` cuts the 4th octet into blocks of **`64`**: `0..63`, `64..127`, `128..191`, `192..255`.
-- Where does `.145` land? Inside **`128..191`**!
-- **Network Address:** `192.168.10.128/26` | **Broadcast:** `192.168.10.191` | **Usable IPs (`62`):** `.129 – .190`.
+**Tradeoffs of NAT/PAT:**
 
-#### Worked Example 2: Cross-Octet Block (`172.16.45.200/20`)
+- **Gained:** Conserves public IPv4 addresses and hides internal host counts from unsolicited external scans.
+- **Sacrificed:** Breaks IP's end-to-end address transparency—inbound connections require manual port forwarding or tunnels, protocols embedding IP addresses inside payloads (legacy FTP, SIP) break without helpers, and the router must maintain **per-flow state** (vulnerable to state-table exhaustion under floods).
 
-- A `/20` sits halfway through the **3rd octet** (`16` network bits + `4` bits into octet 3), giving blocks of **`16`** in the 3rd octet: `0, 16, 32, 48, ...`
-- Since `45` lands in `[32, 47]`, the neighborhood is **`172.16.32.0/20`**, spanning `172.16.32.0` through `172.16.47.255` (`4094` usable hosts).
+| Reserved IPv4 Range                                 | Purpose                                                                  |
+| :-------------------------------------------------- | :----------------------------------------------------------------------- |
+| `10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16`     | **RFC 1918 private** (non-routable on public Internet)                   |
+| `100.64.0.0/10`                                     | **Carrier-Grade NAT (CGNAT)** shared ISP customer space                  |
+| `169.254.0.0/16`                                    | **Link-local / APIPA** (DHCP fallback; cloud metadata `169.254.169.254`) |
+| `192.0.2.0/24`, `198.51.100.0/24`, `203.0.113.0/24` | **RFC 5737 documentation / lab ranges** (`TEST-NET-1/2/3`)               |
+| `127.0.0.0/8`                                       | **Loopback** (`127.0.0.1` stays inside the local OS kernel)              |
 
 ---
 
-### 3. Special IPv4 Ranges & `/31` Router Links
+## 3. IPv6: Solving Exhaustion Structurally
 
-| IPv4 Range                                          | Purpose                                                                                       |
-| :-------------------------------------------------- | :-------------------------------------------------------------------------------------------- |
-| `10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16`     | **Private networks** (home, office, cloud VPCs — not routed on the public Internet)           |
-| `100.64.0.0/10`                                     | **Carrier-Grade NAT (CGNAT)** shared ISP space                                                |
-| `169.254.0.0/16`                                    | **Link-Local / APIPA** (self-assigned when DHCP fails; also cloud metadata `169.254.169.254`) |
-| `192.0.2.0/24`, `198.51.100.0/24`, `203.0.113.0/24` | **Documentation & lab examples** (`TEST-NET-1/2/3`)                                           |
-| `127.0.0.0/8`                                       | **Loopback** (`127.0.0.1` = "this exact machine")                                             |
+IPv6 expands addresses from `32` to **`128` bits** (~3.4 × 10<sup>38</sup> addresses) and streamlines forwarding by using a **fixed `40 B` header** with **no L3 header checksum** and **no mid-path router fragmentation**:
 
-<Aside type="note" title="/31 Point-to-Point Links & /32 Single Hosts">
-  A direct cable between two routers only needs **2 IPs**. Under normal rules, a `/30` burns `4` IPs
-  (2 usable + network + broadcast). **RFC 3021** lets router links use a **`/31`**
-  (`255.255.255.254`) with **no wasted network/broadcast addresses**, so both IPs (e.g.,
-  `10.10.99.2` and `10.10.99.3`) are usable! A **`/32`** (`255.255.255.255`) identifies one single
-  host IP.
+- **Compression rule (`::`):** Leading zeros inside each 16-bit hex group drop, and one contiguous run of all-zero groups collapses to `::` (e.g., `2001:0db8:0010:0000:0000:0000:0000:0011` → `2001:db8:10::11`).
+- **Standard `/64` subnets:** LAN subnets use `/64` prefixes so the lower 64 bits hold interface IDs (often privacy-randomized).
+- **Link-local `fe80::/10`:** Every IPv6 interface automatically generates a `fe80::` address used strictly on that link (for Neighbor Discovery, router gateways, and routing protocols).
+- **Autoconfiguration (`SLAAC` vs. `DHCPv6`):** With **SLAAC**, routers advertise the `/64` prefix via ICMPv6 Router Advertisements and hosts self-assign addresses without server lease state. **DHCPv6** adds centralized address tracking and extra options when enterprise policy requires it.
+
+| Header / Wire Field       | IPv4                              | IPv6                                               |
+| :------------------------ | :-------------------------------- | :------------------------------------------------- |
+| **Header length**         | Variable `20–60 B` (`IHL`)        | Fixed `40 B` base header                           |
+| **Loop-prevention field** | `TTL` (decremented per hop)       | `Hop Limit` (decremented per hop)                  |
+| **Length field**          | `Total Length` (header + payload) | `Payload Length` (payload only)                    |
+| **L3 checksum**           | Present (recomputed per hop)      | Removed (relies on L2 FCS + mandatory L4 checksum) |
+
+---
+
+## 4. CIDR Sizing, VLSM & `/31` Point-to-Point Links
+
+A prefix `/p` reserves `p` network bits and `32 - p` host bits. Standard subnets subtract `2` for the **Network ID** (all host bits `0`) and **Broadcast** (all host bits `1`):
+
+- `/24` (`255.255.255.0`): `256` total (`254` usable)
+- `/25` (`255.255.255.128`): `128` total (`126` usable)
+- `/26` (`255.255.255.192`): `64` total (`62` usable)
+- `/27` (`255.255.255.224`): `32` total (`30` usable)
+- `/28` (`255.255.255.240`): `16` total (`14` usable)
+- **`/31` (`255.255.255.254`, RFC 3021):** Point-to-point router links need zero broadcast address, so **both** IPs are usable (e.g., `10.20.0.112` and `.113`). **`/32`** identifies a single host route.
+
+**Cross-octet example (`172.16.45.200/20`):** `/20` cuts 4 bits into octet 3, creating blocks of `16` (`0, 16, 32, 48...`). Since `45` falls in `[32, 47]`, the network is **`172.16.32.0/20`**, broadcast `172.16.47.255`, `4,094` usable hosts.
+
+**VLSM golden rule (largest block first):** Every subnet must start on a multiple of its block size (a `/26` can only start at `.0`, `.64`, `.128`, or `.192`). Allocating smallest-first fragments the address space and causes misaligned overlaps. Carving **`10.20.0.0/24`** for `Engineering` (`60`), `App-Servers` (`25`), `Ops-Mgmt` (`10`), and `P2P-Uplink` (`2`):
+
+| Segment       | Needed | Prefix | Block | Assigned CIDR    | Usable Range  | Netmask           |
+| :------------ | :----: | :----: | :---: | :--------------- | :------------ | :---------------- |
+| `Engineering` |  `60`  | `/26`  | `64`  | `10.20.0.0/26`   | `.1 – .62`    | `255.255.255.192` |
+| `App-Servers` |  `25`  | `/27`  | `32`  | `10.20.0.64/27`  | `.65 – .94`   | `255.255.255.224` |
+| `Ops-Mgmt`    |  `10`  | `/28`  | `16`  | `10.20.0.96/28`  | `.97 – .110`  | `255.255.255.240` |
+| `P2P-Uplink`  |  `2`   | `/31`  |  `2`  | `10.20.0.112/31` | `.112 – .113` | `255.255.255.254` |
+
+_(Router ACL syntax often uses inverted **wildcard masks** like `0.0.0.63`—we revisit wildcard masks in Module 5 alongside ACL configuration.)_
+
+---
+
+## Fault Drill & Interactive Subnet Calculator
+
+<Aside type="caution" title="Predict Before Using the Calculator">
+  Suppose `ws1` (`VLAN 10`, gateway `10.10.10.1`) is accidentally configured as **`10.10.10.11/16`** (`255.255.0.0`) instead of `/24`, and tries to reach `app` at **`10.10.20.20`** on `VLAN 20`.
+  1. Predict what `(10.10.20.20 & 255.255.0.0) == (10.10.10.11 & 255.255.0.0)` evaluates to.
+  2. Predict whether `ws1` sends an ARP request for `10.10.10.1` or `10.10.20.20`—and what appears on the wire.
+
+Test both `10.10.10.11/16` and `172.16.45.200/20` in the **Subnet Calculator** below, then explore **VLSM Planner** and **Graded Practice**.
+
 </Aside>
 
----
-
-### 4. Right-Sizing with VLSM (Largest Block First!)
-
-**Variable-Length Subnet Masking (VLSM)** lets you carve one network block into different-sized subnets so small teams don't waste hundreds of IPs. The golden rule: **always assign the largest subnets first** so every block lands cleanly on its natural power-of-2 boundary without gaps or overlaps.
-
-Suppose you are carving **`10.20.0.0/24`** for four segments (`Engineering` `60`, `App-Servers` `25`, `Ops-Mgmt` `10`, `P2P-Uplink` `2`):
-
-| Subnet Name   | Needed | Smallest Fit        | Block Size | Assigned CIDR    | Usable Host Range           | Subnet Mask / Wildcard         |
-| :------------ | :----: | :------------------ | :--------: | :--------------- | :-------------------------- | :----------------------------- |
-| `Engineering` |  `60`  | `/26` (`62` usable) |    `64`    | `10.20.0.0/26`   | `10.20.0.1 – 10.20.0.62`    | `255.255.255.192` / `0.0.0.63` |
-| `App-Servers` |  `25`  | `/27` (`30` usable) |    `32`    | `10.20.0.64/27`  | `10.20.0.65 – 10.20.0.94`   | `255.255.255.224` / `0.0.0.31` |
-| `Ops-Mgmt`    |  `10`  | `/28` (`14` usable) |    `16`    | `10.20.0.96/28`  | `10.20.0.97 – 10.20.0.110`  | `255.255.255.240` / `0.0.0.15` |
-| `P2P-Uplink`  |  `2`   | `/31` (`2` usable)  |    `2`     | `10.20.0.112/31` | `10.20.0.112 – 10.20.0.113` | `255.255.255.254` / `0.0.0.1`  |
-
-_(Notice the **Wildcard Mask** in the last column—some router ACL rules write masks upside down by subtracting each octet from `255`, so `255.255.255.192` becomes `0.0.0.63`.)_
-
----
-
-### 5. Interactive CIDR, VLSM & Graded Subnet Practice
-
-Experiment with cross-octet neighborhoods, build VLSM plans, and test yourself in **Graded Practice** mode below:
-
 <SubnetCalculator initialCidr="172.16.45.200/20" initialTab="analyzer" />
-
----
-
-## Practical Networking 101 Takeaways
-
-1. **Subnet masks answer one yes/no question:** _"Is that destination IP in my local neighborhood, or should I send it to my Default Gateway?"_
-2. **Always subtract 2 for standard subnets (except `/31` and `/32`):** The very first address is the **Network ID** and the very last is the **Broadcast Address**, leaving `2^(host bits) - 2` usable device IPs.
-3. **Pack VLSM biggest-to-smallest:** A `/26` (`64` IPs) can only start at `.0`, `.64`, `.128`, or `.192`. Putting smaller subnets first misaligns the grid.
 
 <details class="n101-rfc-ref">
 <summary>Standards & RFC Reference (Optional)</summary>
@@ -230,59 +139,59 @@ Experiment with cross-octet neighborhoods, build VLSM plans, and test yourself i
 ---
 
 <KnowledgeCheck
-  title="Check Your Understanding: IP Addresses, Gateways & Subnetting"
+  title="Check Your Understanding: CIDR, LPM, NAT/PAT & IPv6"
   questions={[
     {
       prompt:
-        'Your computer is configured as 192.168.10.15/24 with Default Gateway 192.168.10.1. When you connect to 192.168.20.50, where does your computer send the packet first?',
+        'A router holds three matching routes for destination 10.10.20.20: 0.0.0.0/0, 10.10.0.0/16, and 10.10.20.0/24. Which route does the router select?',
       options: [
-        'Directly to 192.168.20.50 using ARP for its MAC address',
-        'To the Default Gateway (192.168.10.1), because 192.168.20.50 is outside the local 192.168.10.0/24 neighborhood',
-        'To 127.0.0.1 loopback',
-        'It broadcasts the packet to 255.255.255.255',
+        '0.0.0.0/0, because default routes always have top priority',
+        '10.10.0.0/16, because it covers the largest address block',
+        'Whichever route appears first in the config file',
+        '10.10.20.0/24, because longest-prefix match always selects the most specific (longest) mask',
       ],
-      correctIndex: 1,
+      correctIndex: 3,
       explanation:
-        'With a /24 mask, your local neighborhood is 192.168.10.0–255. Since 192.168.20.50 is in a different subnet, your host forwards the packet to its Default Gateway (192.168.10.1).',
+        'Routers apply longest-prefix match (LPM): 24 matching bits beat 16 and 0 regardless of insertion order.',
     },
     {
       prompt:
-        'You need a subnet for 50 office servers. Which CIDR prefix fits all 50 servers while wasting the fewest addresses?',
+        'A technician misconfigures ws1 (VLAN 10) as 10.10.10.11/16 instead of /24. When ws1 pings 10.10.20.20 (VLAN 20), what happens on the wire?',
       options: [
-        '/27 (32 total, 30 usable)',
-        '/26 (64 total, 62 usable)',
-        '/25 (128 total, 126 usable)',
-        '/24 (256 total, 254 usable)',
+        'ws1 sends the packet to the default gateway, which fixes the mask automatically',
+        'ws1 concludes 10.10.20.20 is local, broadcasts ARP "Who has 10.10.20.20?" inside VLAN 10, gets no reply, and times out',
+        'The switch bridges VLAN 10 to VLAN 20 because both IPs start with 10.10',
+        'IPv4 automatically falls back to IPv6 link-local addressing',
       ],
       correctIndex: 1,
       explanation:
-        'A /27 only holds 30 usable hosts (too small), whereas a /26 provides 64 total addresses (62 usable after reserving Network and Broadcast), fitting 50 servers with minimal waste.',
+        'With /16, (10.10.20.20 & /16) == (10.10.10.11 & /16) == 10.10.0.0. ws1 treats VLAN 20 as local and ARPs on VLAN 10; routers drop L2 broadcasts at the subnet boundary.',
     },
     {
       prompt:
-        'When designing a VLSM subnet plan, why should you always allocate the largest subnet requirements before the smaller ones?',
+        'How does PAT (Port Address Translation) let hundreds of internal 10.10.10.x hosts share a single public IPv4 address 203.0.113.5?',
       options: [
-        'Routers always drop traffic from smaller subnets first',
-        'Every subnet must start on a multiple of its block size (e.g., 64 or 128); placing small subnets first creates awkward alignment gaps or overlaps',
-        'IPv4 requires the largest subnet to have the lowest VLAN ID',
-        'Smaller subnets cannot use a Default Gateway',
+        'It assigns each host a permanent /31 public subnet',
+        'It hides the IP header inside an 802.1Q VLAN tag',
+        'It rewrites each outbound flow’s source IP to 203.0.113.5 with a unique translated source port and tracks the mapping in a state table to reverse replies',
+        'It disables TCP port numbers so replies broadcast to every LAN host',
       ],
-      correctIndex: 1,
+      correctIndex: 2,
       explanation:
-        'Subnets align on power-of-2 boundaries (for example, a /26 of size 64 can only start at .0, .64, .128, or .192). Allocating largest-first packs blocks cleanly without wasting space.',
+        'PAT multiplexes internal hosts onto one public IP using unique Layer 4 source ports stored in a stateful translation table. The tradeoff is broken end-to-end address transparency and added router state.',
     },
     {
       prompt:
-        'Why was IPv6 created with 128-bit addresses instead of keeping IPv4’s 32-bit addresses?',
+        'Which combination of features was specifically included in IPv6 (RFC 8200) to simplify router forwarding compared to IPv4?',
       options: [
-        'To make Ethernet cables run at 10 Gbps',
-        'Because IPv4 only supports ~4.3 billion addresses, which ran out as billions of phones, servers, and IoT devices came online',
-        'Because IPv4 cannot carry TCP traffic',
-        'To eliminate the need for DNS',
+        'A fixed 40-byte base header, no L3 header checksum, and no mid-path router fragmentation',
+        'Mandatory NAT/PAT on every home router and variable 20–60 byte base headers',
+        'Broadcast ARP on ff:ff:ff:ff:ff:ff and 32-bit decimal addresses',
+        'Per-hop L3 checksum recomputation and router-side fragmentation when DF=0',
       ],
-      correctIndex: 1,
+      correctIndex: 0,
       explanation:
-        'IPv4’s 32-bit space (~4.3 billion addresses) was exhausted. IPv6 expands addresses to 128 bits (~3.4 × 10^38) and streamlines the fixed 40-byte header.',
+        'IPv6 removes the per-hop L3 header checksum and router fragmentation while fixing the base header at 40 bytes, reducing per-packet forwarding work.',
     },
   ]}
 />

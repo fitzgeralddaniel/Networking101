@@ -1,6 +1,6 @@
 ---
 title: 'Module 7 Capstone Lab: Mixed Incident Triage & Post-Remediation Audit'
-description: Three-tier Wireshark-first capstone packet lab on m07-incident-triage-mixed.pcap (109 frames) and m07-post-remediation-verify.pcap (39 frames).
+description: Three-tier Wireshark-first capstone packet lab on interleaved m07-incident-triage-mixed.pcap (109 frames) and m07-post-remediation-verify.pcap (39 frames).
 sidebar:
   order: 4
 ---
@@ -8,35 +8,53 @@ sidebar:
 import { Aside, Steps } from '@astrojs/starlight/components';
 import WiresharkViewer from '../../../../components/widgets/WiresharkViewer.astro';
 
-## Capstone Scenario & Captures
+## Incident Ticket & CompTIA 7-Step Prediction
 
-An alert fires for suspicious outbound traffic and intermittent workstation web failures on VLAN 10. You are handed two captures to inspect directly in the built-in Wireshark viewers below (or download for **Wireshark Desktop**):
+**Ticket:** SOC alerts report intermittent outbound web failures on VLAN `10` alongside anomalous DNS queries and port probes hitting `srv_web` (`10.10.20.20`). You receive two captures: an **interleaved incident trace** (`109` frames) mixing normal business traffic with multiple concurrent threats, and a **post-remediation verification trace** (`39` frames) taken after engineering applied fixes.
 
-| Capture                                | Frames | Purpose                                       | Download                                                            |
-| :------------------------------------- | :----- | :-------------------------------------------- | :------------------------------------------------------------------ |
-| **`m07-incident-triage-mixed.pcap`**   | `109`  | Mixed healthy baseline + 3 concurrent threats | [Download](/pcaps/m07-remediation/m07-incident-triage-mixed.pcap)   |
-| **`m07-post-remediation-verify.pcap`** | `39`   | Post-containment verification capture         | [Download](/pcaps/m07-remediation/m07-post-remediation-verify.pcap) |
+Follow **CompTIA's 7-step troubleshooting sequence** (`1. Identify → 2. Theorize → 3. Test → 4. Plan → 5. Implement → 6. Verify → 7. Document`) using the **Statistics** tab and exact display filters—never jump straight to a single IP or rely solely on Follow TCP Stream.
 
-<Aside type="tip" title="Capstone Rules">
-  Start with **Tier 1** in the built-in Wireshark viewers to locate all threats and confirm the
-  clean verification capture, perform **Tier 2** independent triage without peeking at hints unless
-  blocked, and finish **Tier 3** by authoring least-privilege containment rules and completing the
-  post-fix audit. Verified outputs and rules live in the [Module 7 Instructor Guide
-  →](/instructor/m07-guide/).
+<Aside type="tip" title="Predict Before Opening the Captures">
+  Commit to three predictions before inspecting packets:
+
+1. If an attacker runs a DNS exfiltration channel, an HTTP C2 beacon, external/internal port scans, and a late ARP hijack **interleaved** across `~13` seconds, which **Statistics** view (`Protocol Hierarchy` vs. `Conversations`) exposes the **long-duration low-volume beacon** fastest?
+2. After containment, should the verification capture be completely empty (`0` packets), or what specific positive and negative checks prove remediation succeeded?
+3. Why does capturing at an aggregated router/core SPAN mirror mix MAC addresses from VLANs `10`, `20`, and `99` without `802.1Q` tags?
+
+</Aside>
+
+---
+
+## Capture Inventory & Vantage Note
+
+| Capture                                | Frames | Purpose                                                | Download                                                            |
+| :------------------------------------- | :----- | :----------------------------------------------------- | :------------------------------------------------------------------ |
+| **`m07-incident-triage-mixed.pcap`**   | `109`  | Interleaved healthy baseline + multiple active threats | [Download](/pcaps/m07-remediation/m07-incident-triage-mixed.pcap)   |
+| **`m07-post-remediation-verify.pcap`** | `39`   | Post-containment verification capture                  | [Download](/pcaps/m07-remediation/m07-post-remediation-verify.pcap) |
+
+<Aside type="note" title="Synthetic vs. Live Capture Note (Aggregated Untagged SPAN)">
+  Both captures model an **aggregated untagged router/core SPAN vantage**: frames from VLAN `10`
+  (`ws1`/`ws2`/`ws3`/`rogue_lan`), VLAN `20` (`srv_web`/`srv_dns`), and VLAN `99` (`admin`) appear
+  together **without 802.1Q VLAN headers** so standard untagged `tcpdump` BPF filters (`host ...`,
+  `tcp[tcpflags] == 0x29`) match directly. On a live multi-VLAN trunk SPAN, expect `0x8100` tags
+  (requiring `vlan and ...` in BPF), background chatter, and higher packet counts.
 </Aside>
 
 ---
 
 ## Interactive Capstone Viewers
 
+Explanations start collapsed, and the verification capture intentionally omits pre-filled attacker IP filters—type your own negative IoC check using the exact indicators you uncover in Tiers 1–2.
+
 <WiresharkViewer
   captureId="m07-incident-triage-mixed"
   title="Incident Capture: m07-incident-triage-mixed.pcap (109 packets)"
+  hideExplanationsByDefault={true}
   quickFilters={[
     { label: 'All ARP', expr: 'arp' },
     { label: 'Duplicate IP alert', expr: 'arp.duplicate-address-detected' },
     { label: 'Xmas scan (0x029)', expr: 'tcp.flags == 0x029' },
-    { label: 'DNS TXT exfil', expr: 'dns.qry.type == 16' },
+    { label: 'DNS TXT queries', expr: 'dns.qry.type == 16' },
     { label: 'HTTP GET requests', expr: 'http.request.method == "GET"' },
   ]}
 />
@@ -44,55 +62,49 @@ An alert fires for suspicious outbound traffic and intermittent workstation web 
 <WiresharkViewer
   captureId="m07-post-remediation-verify"
   title="Verification Capture: m07-post-remediation-verify.pcap (39 packets)"
+  hideExplanationsByDefault={true}
   quickFilters={[
     { label: 'Clean ARP', expr: 'arp' },
-    {
-      label: 'Residual IoCs (expect 0)',
-      expr: 'ip.addr == 10.10.10.66 || ip.addr == 203.0.113.45 || ip.addr == 198.51.100.77',
-    },
     { label: 'Healthy DNS', expr: 'dns' },
     { label: 'Healthy HTTP / TLS', expr: 'http || tls' },
+    { label: 'Healthy NTP', expr: 'ntp' },
     { label: 'Admin SSH', expr: 'ssh' },
   ]}
 />
 
 ---
 
-## Tier 1 — Core Foundations (Guided)
+## Tier 1 — Core Foundations (Steps 1–3: Identify & Test)
 
 <Steps>
 
-1.  **Map out protocols and top conversations in `m07-incident-triage-mixed.pcap` (`109` frames):**
+1.  **Start macro-to-micro in the Statistics tab (`m07-incident-triage-mixed.pcap`):**
 
-    Scroll through the **Incident Capture (`m07-incident-triage-mixed.pcap`)** viewer above (or open the downloaded `.pcap` in Wireshark Desktop and check _Statistics → Protocol Hierarchy_ and _Statistics → Conversations → IPv4_). Notice the shift around Frame 44: Frames 1–43 are normal `ARP`, `DNS`, `HTTP`, `TLS`, `NTP`, and `SSH`, while Frames 44–109 introduce suspicious scans, duplicate ARP replies, `TXT` DNS lookups, and callbacks to external IPs.
+    Open the **Statistics** tab inside the **Incident Capture** viewer (or _Statistics → Protocol Hierarchy_ and _Conversations → IPv4_ in Wireshark Desktop). Because healthy and malicious flows are **interleaved** across the timeline, list every protocol present and classify all `10` IPv4 conversations into tentative **short scan bursts**, **long-duration/recurring outbound flows**, **high-entropy DNS**, or **normal baseline**.
 
-2.  **Run the four anomaly-discovery filters in the Incident Capture viewer:**
+2.  **Run the four anomaly-discovery filters:**
 
-    Click each quick filter in **Incident Capture (`m07-incident-triage-mixed.pcap`)** and inspect the matching rows and bottom layer tree:
-    - **All ARP** (`arp`) and **Duplicate IP alert** (`arp.duplicate-address-detected`): compare Frame 2 against Frames 44–45 to record the **rogue MAC** and verify which internal IP sent the rogue replies.
+    Click each quick filter in **Incident Capture** and record the exact indicators you find:
+    - **All ARP** (`arp`) and **Duplicate IP alert** (`arp.duplicate-address-detected`): compare the earliest gateway reply against any later unsolicited replies to capture the **rogue MAC**.
     - **Xmas scan** (`tcp.flags == 0x029`): record the **external scanner IP** and targeted ports.
-    - **DNS TXT exfil** (`dns.qry.type == 16`): record the **compromised internal IP** and the parent **exfiltration domain**.
-    - **HTTP GET requests** (`http.request.method == "GET"`): compare Frame 8 (normal `/status`) against the later `GET /checkin` callbacks to record the **external C2 IP and port**.
+    - **DNS TXT queries** (`dns.qry.type == 16`): record the **source IP** and parent **exfiltration domain**.
+    - **HTTP GET requests** (`http.request.method == "GET"`): distinguish normal internal status requests from recurring external polling (`IP:port`, URI, and timestamps).
 
-3.  **Run the negative IoC check on `m07-post-remediation-verify.pcap` (`39` frames):**
+3.  **Build your own negative IoC check in `m07-post-remediation-verify.pcap`:**
 
-    In the **Verification Capture (`m07-post-remediation-verify.pcap`)** viewer, click **Residual IoCs (expect 0)** and also type `eth.addr == <rogue_mac>` into the Display Filter box to confirm **zero** residual packets remain for any of the threats from Step 2.
+    Using the rogue internal IP, external scanner IP, external C2 IP, rogue MAC, and exfiltration domain discovered in Step 2, type your own display filters into the **Verification Capture** bar (`ip.addr == ... || ...`, `eth.addr == ...`, and `dns.qry.name contains ...`) and verify every count equals **`0`**.
 
 </Steps>
 
 <details>
 <summary>Prefer the terminal? Tier 1 CLI equivalents (Optional)</summary>
 
-**Step 1 — Protocol hierarchy & IP conversations:**
-
 ```bash
+# Step 1: Macro triage
 tshark -r public/pcaps/m07-remediation/m07-incident-triage-mixed.pcap -q -z io,phs
 tshark -r public/pcaps/m07-remediation/m07-incident-triage-mixed.pcap -q -z conv,ip
-```
 
-**Step 2 — Anomaly discovery (`tshark -Y` + `tcpdump` BPF):**
-
-```bash
+# Step 2: Anomaly discovery (tshark -Y + tcpdump BPF)
 tshark -r public/pcaps/m07-remediation/m07-incident-triage-mixed.pcap \
   -Y "arp.duplicate-address-detected || arp.duplicate-address-frame" \
   -T fields -E header=y -E separator='|' -e frame.number -e arp.src.hw_mac -e arp.src.proto_ipv4
@@ -104,99 +116,88 @@ tshark -r public/pcaps/m07-remediation/m07-incident-triage-mixed.pcap \
 tshark -r public/pcaps/m07-remediation/m07-incident-triage-mixed.pcap \
   -Y 'http.request.method == "GET"' \
   -T fields -E header=y -E separator='|' -e frame.number -e frame.time_relative -e ip.src -e ip.dst -e tcp.dstport -e http.request.uri
-```
 
-```bash
 tcpdump -nr public/pcaps/m07-remediation/m07-incident-triage-mixed.pcap -q "tcp[tcpflags] == 0x29" | wc -l
 tcpdump -nr public/pcaps/m07-remediation/m07-incident-triage-mixed.pcap -q "host <rogue_internal_ip>" | wc -l
 tcpdump -nr public/pcaps/m07-remediation/m07-incident-triage-mixed.pcap -q "host <external_scanner_ip>" | wc -l
 tcpdump -nr public/pcaps/m07-remediation/m07-incident-triage-mixed.pcap -q "host <external_c2_ip>" | wc -l
 ```
 
-**Step 3 — Post-remediation negative IoC check:**
-
-```bash
-tshark -r public/pcaps/m07-remediation/m07-post-remediation-verify.pcap \
-  -Y "ip.addr == <rogue_internal_ip> || ip.addr == <external_scanner_ip> || ip.addr == <external_c2_ip>" | wc -l
-tshark -r public/pcaps/m07-remediation/m07-post-remediation-verify.pcap \
-  -Y "eth.addr == <rogue_mac>" | wc -l
-```
-
 </details>
 
 ---
 
-## Tier 2 — Applied Analysis (Independent)
+## Tier 2 — Applied Analysis (Independent Incident Scoping)
 
-Reconstruct a complete **Incident Triage Report** from `m07-incident-triage-mixed.pcap` using the built-in Wireshark viewer (or Wireshark Desktop):
+Reconstruct a complete **Incident Triage Report** across the interleaved `109`-frame trace:
 
-1. **Catalogue the Healthy Baseline Traffic (Frames 1–43):**
-   - List every legitimate flow by `(protocol, src -> dst, port, frame range)` so your containment plan will preserve them.
+1. **Catalogue Every Healthy Baseline Flow:**
+   - Record `(protocol, src → dst, port, exact frame range)` for every legitimate workflow (`ARP`, `DNS`, `HTTP`, `TLS`, `NTP`, and `Admin SSH`) so containment keeps all business services online.
 
 <details>
-  <summary>Hint — Inspect Frames 1–43 by protocol</summary>
+  <summary>Hint — Filter protocol by protocol across the full timeline</summary>
 
-Clear the filter in the Incident Capture viewer and scroll through Frames 1–43, or filter individually for `arp`, `dns`, `http`, `tls`, `ntp`, and `ssh` (and inspect TCP ports in the Transmission Control Protocol layer). CLI equivalent: `tshark -r public/pcaps/m07-remediation/m07-incident-triage-mixed.pcap -Y "frame.number <= 43"`.
+Because baseline flows are interleaved with threats, filter individually for `arp`, `dns`, `http`, `tls`, `ntp`, and `ssh` (expanding IP/TCP/UDP layers) and record non-malicious frame ranges separately from the IoCs found in Tier 1.
 
 </details>
 
 2. **Profile Threat (a) — Rogue LAN Host & L2 Hijack:**
-   - What IP and MAC belong to the rogue LAN host?
-   - Which frames prove ARP spoofing, and which frames prove victim `ws1` (`10.10.10.11`) had outbound SYNs hijacked to the attacker's MAC?
-   - What internal scan did the rogue host run, and which ports on `10.10.20.20` responded `SYN, ACK`?
+   - Identify the rogue internal IP and MAC, the exact frames proving ARP spoofing, the frames proving `ws1` (`10.10.10.11`) had outbound SYNs redirected to the rogue MAC, and the internal `SYN` scan ports that returned `SYN, ACK`.
 
 <details>
-  <summary>Hint — Correlate ARP conflicts, destination MACs, and internal TCP scans</summary>
+  <summary>Hint — Correlate dst MAC hijack and internal scan flows</summary>
 
-Filter `eth.dst == <rogue_mac> && ip.src == 10.10.10.11` using the rogue MAC from Tier 1 to catch the hijacked victim packets, then filter `ip.addr == <rogue_internal_ip> && tcp` to inspect the internal SYN scan and its `SYN, ACK` replies.
+Filter `eth.dst == <rogue_mac> && ip.src == 10.10.10.11` for hijacked victim frames, then filter `ip.addr == <rogue_internal_ip> && tcp` to inspect the internal `SYN` scan and its `SYN, ACK` replies.
 
 </details>
 
 3. **Profile Threat (b) — External Reconnaissance:**
-   - Identify the external scanner IP, both scan techniques used (give exact frame numbers and TCP flags), and which ports responded `SYN, ACK` vs. `RST, ACK` vs. silent drop.
+   - Identify the external scanner IP, both scan techniques (with exact frame numbers and TCP flag masks), and which ports returned `SYN, ACK`, `RST, ACK`, or silent drop.
 
 <details>
-  <summary>Hint — Filter by the external scanner IP discovered in Tier 1</summary>
+  <summary>Hint — Slice by external scanner IP and TCP flags</summary>
 
-Filter `ip.addr == <external_scanner_ip>` in the Incident Capture viewer and compare the Xmas sweep (`tcp.flags == 0x029`) against the SYN sweep (`tcp.flags.syn == 1 && tcp.flags.ack == 0`).
+Filter `ip.addr == <external_scanner_ip>` in **Incident Capture** and compare the `0x029` Xmas sweep against the `SYN`-only sweep.
 
 </details>
 
-4. **Profile Threat (c) — Compromised Internal Host (`ws3`):**
-   - Identify the compromised host's IP/MAC, its DNS exfiltration domain and record type, and its HTTP C2 server IP:port, URI, and exact beaconing interval (`Δt`).
+4. **Profile Threat (c) — Compromised Internal Host:**
+   - Identify the compromised host's IP/MAC, all frame ranges carrying DNS `TXT` exfiltration (record type + parent domain), and its HTTP C2 callback destination (`IP:port`, URI, frame numbers, and exact `Δt` interval).
 
 <details>
-  <summary>Hint — Filter by the exfiltration domain and C2 URI observed in Tier 1</summary>
+  <summary>Hint — Group exfil queries and HTTP callbacks across the timeline</summary>
 
-Filter `dns.qry.name contains "<exfil_domain>"` and click a query packet to read the source MAC in the **Ethernet II** layer. Then filter `http.request.method == "GET" && http.request.uri contains "/checkin"` and subtract consecutive `Time` values to compute `Δt`.
+Filter `dns.qry.name contains "<exfil_domain>"` (reading `eth.src` on any query) and `http.request.method == "GET" && http.request.uri contains "/checkin"`, subtracting consecutive `Time` values to verify `Δt`.
 
 </details>
 
 ---
 
-## Tier 3 — Deep-Dive Stretch
+## Tier 3 — Containment, Verification & Step 7 Documentation
 
-1. **Author Minimal, Non-Disruptive Containment Rules:**
-   - Write both a **Linux `nftables` `forward` chain** (with default `drop`) and a **Cisco IOS-style `WAN_IN` + `VLAN10_CONTAIN_IN` ACL pair** (plus L2 DAI/port-shutdown steps) that:
-     - Neutralize **Threat (a)** (rogue host ARP spoof + L2 hijack), **Threat (b)** (external scanner), and **Threat (c)** (compromised internal endpoint + DNS exfiltration + external C2 server) using the exact IPs, MACs, and domain you profiled in Tier 2.
-     - Explicitly **preserve** legitimate `ws1`/`ws2` DNS, NTP, HTTP/HTTPS, and `admin` (`10.10.99.10`) SSH to `10.10.20.20:22`.
+1. **Steps 4–5 — Author Minimal, Non-Disruptive Containment Rules:**
+   - Write both a **Linux `nftables` `forward` chain** (default `drop`, explicit bidirectional IoC drops _above_ `ct state established,related accept`, plus `conntrack -D`) and a **Cisco IOS-style `WAN_IN` + `VLAN10_CONTAIN_IN` ACL pair** (with `DAI`, trusted uplink, static ARP ACL, and port shutdown/quarantine).
+   - Explicitly preserve `ws1`/`ws2` DNS, NTP, HTTP/HTTPS, and `admin` (`10.10.99.10`) SSH to `10.10.20.20:22`.
 
 <details>
-  <summary>Hint — Check rule ordering and interface direction</summary>
+  <summary>Hint — Rule ordering and interface binding</summary>
 
-Put explicit IoC `drop`/`deny` rules at the top before `accept`/`permit` rules, use `ct state established,related accept` in `nftables`, and apply `VLAN10_CONTAIN_IN` inbound on VLAN 10 so VLAN 99 Admin SSH is untouched.
+Review the separate `10.30.x` template in Lecture 7.2: place explicit IoC `drop`/`deny` rules at the top, bind `VLAN10_CONTAIN_IN` inbound on VLAN `10` so VLAN `99` Admin SSH stays unaffected, and verify static ARP bindings for gateway `10.10.10.1`.
 
 </details>
 
-2. **Full Post-Remediation Audit (`m07-post-remediation-verify.pcap`):**
-   - Prove with exact counts (using the **Verification Capture** viewer and/or `tshark`) that **all** residual Threat (a)–(c) IoCs (rogue/scanner/C2 IPs, rogue MAC, and `exfil` DNS queries) are `0`.
-   - Verify that Frame 1's ARP restores gateway `10.10.10.1` to its legitimate MAC (`02:00:10:00:00:01`), and confirm that DNS, HTTP, TLS, NTP, and Admin SSH (`10.10.99.10 -> 10.10.20.20:22`) all complete cleanly.
+2. **Step 6 — Full Post-Remediation Audit (`m07-post-remediation-verify.pcap`):**
+   - Document exact counts proving **zero** residual Threat (a)–(c) IoCs (rogue/scanner/C2 IPs, rogue MAC, `exfil` DNS) **and** healthy restored services: clean gateway Gratuitous ARP (`10.10.10.1`), `dns`, `http`, `tls`, `ntp`, and `admin` `ssh`.
 
 <details>
-  <summary>Hint — Compare protocol counts against Tier 2 baseline flows and inspect Frame 1</summary>
+  <summary>Hint — Run positive quick filters and check Frame 1 ARP</summary>
 
-Use the **Clean ARP**, **Healthy DNS**, **Healthy HTTP / TLS**, and **Admin SSH** quick filters in the Verification Capture viewer, and inspect Frame 1's **Address Resolution Protocol** layer. CLI equivalent: `tshark -r public/pcaps/m07-remediation/m07-post-remediation-verify.pcap -q -z io,phs` and `-Y "arp" -T fields -e frame.number -e arp.opcode -e arp.src.hw_mac -e arp.src.proto_ipv4`.
+Use the five positive quick filters in **Verification Capture** and inspect the earliest `arp` packet's sender MAC/IP. CLI equivalent: `tshark -r public/pcaps/m07-remediation/m07-post-remediation-verify.pcap -q -z io,phs`.
 
 </details>
 
-Instructors have complete verified command outputs, conversation tables, and full containment scripts in the [Module 7 Instructor Guide →](/instructor/m07-guide/).
+3. **Step 7 — Incident Summary & Containment Fault-Check:**
+   - Draft a 5-line executive handoff summary (root causes, impacted hosts, actions applied, verification proof, and long-term hardening).
+   - Predict what breaks immediately on the wire if an operator: (a) enables `ip arp inspection vlan 10` without `ip arp inspection trust` on the router uplink, or (b) places the `198.51.100.77` `drop` rule _below_ `ct state established,related accept` without running `conntrack -D`.
+
+Complete verified outputs, interleaved frame maps, and containment scripts live in the [Module 7 Instructor Guide →](/instructor/m07-guide/).

@@ -1,6 +1,6 @@
 ---
-title: '2.3 UDP & Transport Protocol Comparison'
-description: How fast, connectionless UDP works compared to TCP, when real-world apps choose each, and how TTL=1 expiration powers traceroute.
+title: '2.3 UDP, QUIC & ICMP TTL Errors'
+description: Causal TCP vs. UDP tradeoffs, head-of-line blocking and QUIC, the 8-byte UDP header, and how TTL=1 expiry produces quoted ICMP error headers.
 sidebar:
   order: 4
 ---
@@ -8,140 +8,32 @@ sidebar:
 import { Aside } from '@astrojs/starlight/components';
 import KnowledgeCheck from '../../../../components/KnowledgeCheck.astro';
 
-## The Big Picture: Certified Mail vs. Fast Postcards
+## When TCP's Guarantees Become a Liability
 
-In Lesson 2.2, we saw how **TCP** acts like **certified mail with tracking and delivery receipts**—it knocks first, numbers every byte, and resends anything lost.
+TCP's handshake, byte ordering, and automatic retransmissions solve packet loss—yet those exact guarantees break two major workloads:
 
-**UDP (User Datagram Protocol)** takes the opposite approach: it is **fast, lightweight postcards**. Your app hands a message to the OS, UDP slaps on a tiny **8-byte** header (`Source Port`, `Destination Port`, `Length`, and `Checksum`), and fires it onto the wire immediately—no handshake, no tracking numbers, and no automatic retries.
+1. **Latency-sensitive lookups & real-time media:** A single **DNS query** completes in `2` packets (`query + reply`) over UDP, whereas TCP adds handshake and teardown round trips before answering. In live voice/video, stalling newer frames while retransmitting a stale dropped packet increases delay worse than skipping the lost frame.
+2. **Multiplexed Head-of-Line (HoL) blocking:** Over a single TCP connection carrying many logical HTTP/2 requests, one dropped segment forces the OS kernel to freeze _every_ other stream waiting behind the missing sequence number until it is retransmitted.
 
----
-
-## Why It Matters ("So What?")
-
-- **Real-time apps hate waiting on retries:** In a live voice call, video stream, or online game, re-sending a dropped audio frame half a second later just causes stuttering. UDP lets the app skip the lost frame and keep moving in real time.
-- **Tiny lookups finish in 2 packets instead of 9:** A quick **DNS** lookup over UDP is just _1 question + 1 answer_, whereas opening and politely closing a TCP connection adds 7 extra handshake and teardown packets!
-- **Modern web (HTTP/3 & QUIC) runs on UDP:** HTTP/3 builds its own smart reliability on top of UDP so losing one packet doesn't freeze every other stream sharing the connection.
+**UDP (User Datagram Protocol)** strips transport down to an **`8`-byte header** (`Source Port`, `Destination Port`, `Length`, `Checksum`) with zero handshake, zero sequence numbers, and zero L4 retries—leaving reliability and stream semantics to the application when needed.
 
 ---
 
-## Visual Walkthrough: TCP vs. UDP & Traceroute (`TTL = 1`)
+## 1. TCP vs. UDP Tradeoffs — and Why HTTP/3 (QUIC) Uses UDP
 
-### 1. Comparing TCP and UDP
+| Dimension             | TCP                                             | UDP                                                  |
+| :-------------------- | :---------------------------------------------- | :--------------------------------------------------- |
+| **Header size**       | `20 B` minimum (plus options like `MSS`)        | Fixed **`8 B`** (`Length` includes header + payload) |
+| **Setup latency**     | `3`-way handshake before payload (`1` RTT)      | `0` setup packets — payload leaves immediately       |
+| **Loss recovery**     | Kernel retransmits missing byte ranges in order | None at L4 (app retries, skips, or manages streams)  |
+| **HoL blocking**      | Yes across streams sharing one TCP 4-tuple      | No — each datagram is independent                    |
+| **Typical protocols** | HTTPS (HTTP/1.1, HTTP/2), SSH, SMTP, SMB        | DNS, DHCP, NTP, VoIP/WebRTC, **HTTP/3 (QUIC)**       |
 
-<div
-  class="n101-diagram"
-  role="img"
-  aria-label="Comparison of TCP tracked delivery vs UDP fast postcard delivery"
->
-  <svg viewBox="0 0 820 175" xmlns="http://www.w3.org/2000/svg" font-family="var(--sl-font-mono)">
-    <text
-      x="410"
-      y="22"
-      text-anchor="middle"
-      fill="var(--n101-text)"
-      font-size="13"
-      font-weight="700"
-    >
-      {'TCP (Tracked Delivery) vs. UDP (Fast Postcards)'}
-    </text>
-    <rect
-      x="20"
-      y="38"
-      width="375"
-      height="120"
-      rx="6"
-      fill="var(--n101-accent-low)"
-      stroke="var(--n101-accent)"
-      stroke-width="1.5"
-    />
-    <text
-      x="207"
-      y="60"
-      text-anchor="middle"
-      fill="var(--n101-accent-high)"
-      font-size="12.5"
-      font-weight="700"
-    >
-      {'TCP: Certified Mail With Receipts'}
-    </text>
-    <text x="207" y="84" text-anchor="middle" fill="var(--n101-text)" font-size="11">
-      {'1. Handshakes first (SYN / SYN-ACK / ACK)'}
-    </text>
-    <text x="207" y="106" text-anchor="middle" fill="var(--n101-text)" font-size="11">
-      {'2. Tracks order & resends lost pieces'}
-    </text>
-    <text x="207" y="128" text-anchor="middle" fill="var(--n101-muted)" font-size="10.5">
-      {'Best for: Web pages, file transfers, SSH'}
-    </text>
-    <rect
-      x="425"
-      y="38"
-      width="375"
-      height="120"
-      rx="6"
-      fill="var(--n101-ok-bg)"
-      stroke="var(--n101-ok)"
-      stroke-width="1.5"
-    />
-    <text
-      x="612"
-      y="60"
-      text-anchor="middle"
-      fill="var(--n101-ok)"
-      font-size="12.5"
-      font-weight="700"
-    >
-      {'UDP: Fast Single Postcard (8-Byte Header)'}
-    </text>
-    <text x="612" y="84" text-anchor="middle" fill="var(--n101-text)" font-size="11">
-      {'1. Zero handshake — sends immediately'}
-    </text>
-    <text x="612" y="106" text-anchor="middle" fill="var(--n101-text)" font-size="11">
-      {'2. No retries if a packet drops'}
-    </text>
-    <text x="612" y="128" text-anchor="middle" fill="var(--n101-muted)" font-size="10.5">
-      {'Best for: DNS lookups, live video/voice, DHCP'}
-    </text>
-  </svg>
-</div>
-
-| Feature                               | TCP                                                       | UDP                                                                  |
-| :------------------------------------ | :-------------------------------------------------------- | :------------------------------------------------------------------- |
-| **Header Size**                       | `20` bytes minimum                                        | Fixed **`8` bytes** (`Src Port`, `Dst Port`, `Length`, `Checksum`)   |
-| **Setup Time**                        | 3-way handshake before data                               | Zero setup—sends on the very first packet                            |
-| **Lost Packets**                      | Automatically detects and resends                         | Not retried at Layer 4 (the app handles loss if needed)              |
-| **One Dropped Packet Stalls Others?** | Yes (**Head-of-Line blocking** while waiting for a retry) | No—each message is completely independent                            |
-| **Everyday Examples**                 | HTTPS (HTTP/1.1 & HTTP/2), SSH, email (SMTP)              | DNS queries, DHCP, NTP clock sync, Zoom/Discord media, HTTP/3 (QUIC) |
+**How QUIC resolves HoL blocking:** HTTP/3 runs **QUIC** over **UDP/443** rather than changing OS kernels worldwide. QUIC integrates TLS 1.3 encryption and independent multiplexed streams in user space: losing a packet on Stream A only stalls Stream A while Streams B and C keep delivering immediately.
 
 ---
 
-### 2. How `traceroute` Uses `TTL = 1` and UDP
-
-Every IP packet carries a **TTL (Time to Live)** counter (for example, `64`). Every router along the path subtracts `1` so packets can never loop forever if a route breaks.
-
-`traceroute` turns that safety mechanism into a map:
-
-1. Your computer sends a UDP probe with **`TTL = 1`**.
-2. The very first router subtracts `1`, hits **`TTL = 0`**, drops the packet, and sends back an **ICMP "Time-to-live exceeded" (Type 11, Code 0)** error message—revealing that first router's IP!
-3. Your computer then sends a probe with `TTL = 2` to discover router #2, `TTL = 3` for router #3, and so on.
-
-<Aside type="note" title="Why Filtering 'udp' in Wireshark Also Shows an ICMP Error">
-  When a router sends back an ICMP Time Exceeded error, it tucks a tiny copy of your original UDP
-  packet inside the error message so your computer knows *which* probe failed. Because Wireshark
-  inspects that embedded copy too, filtering for `udp` in Wireshark shows both the original UDP
-  probe **and** the returning ICMP Time Exceeded reply!
-</Aside>
-
----
-
-## Practical Networking 101 Takeaways
-
-1. **UDP `Length` includes its own 8-byte header:** A `21`-byte message inside UDP reports `Length = 29` (`8 + 21`), and inside IPv4 reports `IP Total Length = 49` (`20 + 29`).
-2. **Choose TCP when every byte must arrive intact; choose UDP when speed and low delay win** (or when an app like QUIC manages its own streams).
-3. **See `ICMP Type 11` in a capture? Look for `TTL = 1`:** That's the unmistakable fingerprint of `traceroute` (or an actual routing loop!).
-
-<details class="n101-rfc-ref">
-<summary>Standards & RFC Reference (Optional)</summary>
+## 2. The 8-Byte UDP Header
 
 ```text
 RFC 768 UDP Header (Fixed 8 Bytes)
@@ -154,66 +46,90 @@ RFC 768 UDP Header (Fixed 8 Bytes)
 +-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+
 ```
 
-- **UDP Header & Checksums (RFC 768 & RFC 8200 §8.1):** `Length` counts the `8 B` header + payload (minimum `8`). `Checksum` covers the pseudo-header + UDP header + payload; in IPv4, `0x0000` disables verification, whereas in **IPv6** the UDP checksum is mandatory because IPv6 has no L3 header checksum.
-- **ICMP Error Quoting (RFC 792) & `tshark` vs. `tcpdump`:** ICMP Type 11 Code 0 embeds the triggering packet's IPv4 header + first `8 B` of L4 header (`28 B`). `tshark -Y "udp"` and `-Y "ip.ttl == 1"` match both the probe and the ICMP error due to recursive dissection, whereas `tcpdump` BPF (`ip[8] == 1` or `udp port 33434`) evaluates strictly against the outer header.
+`Length` counts the **`8 B` UDP header plus its payload**. A `21 B` DNS query therefore reports `UDP Length = 29` and `IPv4 Total Length = 49` (`20 B` IP + `29 B` UDP). In IPv4, checksum `0x0000` is optional; in **IPv6**, the UDP checksum is mandatory because IPv6 has no L3 header checksum.
+
+---
+
+## 3. Loop Protection, `traceroute` & Quoted ICMP Headers
+
+Every IP packet carries **`TTL`** (IPv4) or **`Hop Limit`** (IPv6). Each router decrements that counter by `1`; if it hits `0`, the router drops the packet and returns **ICMP Time-to-live exceeded (Type `11`, Code `0`)** so routing loops cannot trap packets forever.
+
+`traceroute` exploits that safety valve by sending UDP probes (commonly to high ports such as `33434`) starting at **`TTL = 1`**, then `TTL = 2`, `TTL = 3`, collecting each hop's IP from the returning ICMP Type 11 replies.
+
+<Aside type="note" title="Why Wireshark Matches 'udp' on an ICMP Reply (While tcpdump Does Not)">
+  RFC 792 requires ICMP errors (Type 3, Type 11) to embed the triggering packet's **IP header plus
+  the first `8` bytes of its L4 header** so the sender knows *which* probe expired. - **Wireshark /
+  `tshark -Y "udp"`** recursively dissects that embedded triggering header and indexes both outer
+  and inner fields—so filtering `udp` or `ip.ttl == 1` matches **both** the outbound probe and the
+  returning ICMP error. - **`tcpdump` BPF (`udp port 33434`, `ip[8] == 1`)** inspects **strictly the
+  outer packet headers**—so it matches only the outbound probe, never the ICMP reply.
+</Aside>
+
+<details class="n101-rfc-ref">
+<summary>Standards & RFC Reference (Optional)</summary>
+
+- **UDP (RFC 768) & IPv6 Mandatory Checksum (RFC 8200 §8.1):** UDP defines an 8-byte header with 16-bit `Length` (minimum `8`). IPv6 prohibits zero checksums for plain UDP packets because IPv6 lacks an L3 header checksum.
+- **QUIC (RFC 9000 / HTTP/3 RFC 9114):** Runs over UDP to deliver encrypted, multiplexed, stream-independent reliability in user space with `1`-RTT (and optional `0`-RTT) setup.
+- **ICMP Error Quoting (RFC 792):** ICMP Type `11` Code `0` embeds `20 B` (minimum IPv4 header) + `8 B` of original L4 payload (`28 B`), enough to expose the triggering UDP source/destination ports (`33434`) for socket demultiplexing.
 
 </details>
 
 ---
 
 <KnowledgeCheck
-  title="Check Your Understanding: UDP, TCP & TTL"
+  title="Check Your Understanding: UDP, QUIC & ICMP Errors"
   questions={[
     {
       prompt:
-        'You are building a live voice-chat app where audio packets that arrive 400 ms late are useless and should simply be skipped. Which transport protocol fits best, and why?',
+        'A DNS client sends a 21-byte query payload over UDP and IPv4 (no IP options). What values appear in the UDP Length and IPv4 Total Length fields?',
       options: [
-        'TCP, because it guarantees every late audio packet is retried until delivered',
-        'UDP, because it sends immediately with zero handshake and won’t pause newer audio while waiting on a lost packet',
-        'ARP, because it broadcasts frames to everyone',
-        'ICMP, because it carries Echo Requests',
+        'UDP Length = 21, IPv4 Total Length = 41',
+        'UDP Length = 21, IPv4 Total Length = 49',
+        'UDP Length = 29, IPv4 Total Length = 49',
+        'UDP Length = 29, IPv4 Total Length = 63',
       ],
-      correctIndex: 1,
+      correctIndex: 2,
       explanation:
-        'Real-time voice and video prefer low latency over guaranteed retransmission of stale frames, making stateless UDP the right fit.',
+        'UDP Length includes its own 8-byte header (8 + 21 = 29). IPv4 Total Length adds the 20-byte IPv4 header (20 + 29 = 49), excluding the 14-byte Ethernet header.',
     },
     {
       prompt:
-        'A traceroute UDP probe leaves your laptop with TTL = 1. What happens when it reaches your first router?',
+        'Why did HTTP/3 (QUIC) move transport reliability and multiplexing from TCP onto UDP/443?',
       options: [
-        'The router increases TTL to 64 and forwards it to the destination',
-        'The router decrements TTL to 0, drops the packet, and sends back an ICMP Time Exceeded (Type 11) message so your laptop learns that router’s IP',
-        'The router switches the packet from UDP to TCP',
-        'The router strips the IP header and forwards only the MAC address',
+        'Because IPv6 routers drop TCP packets above 1280 bytes',
+        'To prevent a single lost packet from causing Head-of-Line blocking across independent multiplexed streams while cutting handshake RTTs',
+        'Because UDP encrypts payloads natively without TLS keys',
+        'To bypass the 1500-byte Ethernet MTU without fragmentation',
       ],
       correctIndex: 1,
       explanation:
-        'Routers decrement TTL by 1 at every hop. When TTL hits 0, the router drops the packet and replies with ICMP Type 11 Code 0 (Time Exceeded).',
-    },
-    {
-      prompt: 'Why does HTTP/3 (QUIC) run over UDP instead of TCP?',
-      options: [
-        'Because web browsers are no longer allowed to open TCP sockets',
-        'To avoid TCP’s Head-of-Line blocking across multiplexed streams and eliminate extra handshake round trips',
-        'Because UDP encrypts packets automatically without TLS',
-        'Because UDP packets can exceed 1500 bytes without fragmenting',
-      ],
-      correctIndex: 1,
-      explanation:
-        'QUIC builds stream-level reliability on top of UDP so losing one packet does not stall independent streams in the same connection.',
+        'Running QUIC in user space over UDP lets independent streams recover separately from loss and combines transport + TLS 1.3 setup cleanly.',
     },
     {
       prompt:
-        'You type "udp" into Wireshark’s display filter box and notice an ICMP "Time-to-live exceeded" packet in the results. Why did it appear?',
+        'On m02-udp-vs-tcp-ttl.pcap, why does tshark -Y "ip.ttl == 1" match Frame 13 (an ICMP reply sent with outer TTL=64), while tcpdump "ip[8] == 1" matches only Frame 12?',
       options: [
-        'ICMP Time Exceeded itself runs inside UDP port 53',
-        'The ICMP error embeds a copy of the original IP + UDP header that triggered it, and Wireshark inspects that quoted header too',
-        'Wireshark treats every router packet as UDP by default',
-        'The router forgot to change the EtherType',
+        'tcpdump ignores all ICMP packets unless -v is passed',
+        'tshark subtracts 63 from every ICMP reply’s TTL automatically',
+        'Frame 13 has two outer Ethernet headers stacked together',
+        'Frame 13 embeds the triggering IPv4 header (TTL=1) inside ICMP Type 11; tshark dissects embedded headers whereas BPF checks outer offset ip[8] only',
       ],
-      correctIndex: 1,
+      correctIndex: 3,
       explanation:
-        'ICMP error replies quote the offending packet’s IP header and first 8 transport bytes, so Wireshark’s recursive dissector matches "udp" on that quoted header.',
+        'RFC 792 requires ICMP errors to quote the offending IP header + 8 L4 bytes. Wireshark/tshark parses those quoted fields under the same names (ip.ttl, udp), while BPF inspects outer bytes strictly.',
+    },
+    {
+      prompt:
+        'A router receives a UDP packet with TTL = 1 addressed to a remote subnet. What action must the router take?',
+      options: [
+        'Decrement TTL to 0, drop the packet, and emit ICMP Time-to-live exceeded (Type 11, Code 0) back to the sender',
+        'Wrap the packet back to TTL = 64 and forward it anyway',
+        'Convert the UDP packet into a TCP RST segment',
+        'Recompute the UDP checksum and deliver it via ARP broadcast',
+      ],
+      correctIndex: 0,
+      explanation:
+        'Forwarding a packet after TTL drops to 0 is forbidden because it would allow infinite routing loops. The router drops it and notifies the sender via ICMP Type 11 Code 0.',
     },
   ]}
 />

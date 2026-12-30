@@ -160,4 +160,73 @@ describe('wiresharkFilter', () => {
     expect(res.valid).toBe(false);
     expect(res.error).toContain('unknown.field');
   });
+
+  it('matches Wireshark 4.x all_ne semantics for != vs !(field == val)', () => {
+    expect(evaluateViewerFilter('ip.addr != 10.10.20.20', samplePackets).matchedFrames).toEqual([
+      3,
+    ]);
+    expect(evaluateViewerFilter('!(ip.addr == 10.10.20.20)', samplePackets).matchedFrames).toEqual([
+      1, 3,
+    ]);
+    expect(
+      evaluateViewerFilter('eth.addr != 02:00:10:00:00:01', samplePackets).matchedFrames,
+    ).toEqual([1]);
+    expect(evaluateViewerFilter('tcp.port != 80', samplePackets).matchedFrames).toEqual([]);
+  });
+
+  it('supports IPv4 CIDR, frame.number, DNS response flag, TLS SNI, HTTP auth, ARP duplicate, and quoted ICMP headers', () => {
+    const extended: ViewerPacket[] = [
+      {
+        ...samplePackets[0],
+        frame: 4,
+        info: '10.10.10.11 is at 02:00:66:00:00:66',
+        arpOpcode: 2,
+        arpDuplicate: true,
+      },
+      {
+        ...samplePackets[1],
+        frame: 5,
+        protocol: 'HTTP',
+        httpMethod: 'POST',
+        httpAuth: 'Basic ZGVtbzpkZW1v',
+        tlsHandshakeType: 1,
+        tlsSni: 'app.example.com',
+      },
+      {
+        ...samplePackets[2],
+        frame: 6,
+        protocol: 'ICMP',
+        transport: null,
+        srcPort: null,
+        dstPort: null,
+        quotedTransport: 'UDP',
+        quotedSrcPort: 50000,
+        quotedDstPort: 33434,
+        icmpType: 11,
+        icmpCode: 0,
+        dnsQuery: null,
+        dnsIsResponse: null,
+      },
+    ];
+    const all = [...samplePackets, ...extended];
+
+    expect(evaluateViewerFilter('ip.addr == 10.10.20.0/24', all).matchedFrames).toEqual([
+      2, 3, 5, 6,
+    ]);
+    expect(evaluateViewerFilter('ip.addr == 10.10.20.0/33', all).valid).toBe(false);
+    expect(evaluateViewerFilter('frame.number <= 2', all).matchedFrames).toEqual([1, 2]);
+    expect(evaluateViewerFilter('dns.flags.response == 0', all).matchedFrames).toEqual([3]);
+    expect(
+      evaluateViewerFilter('tls.handshake.extensions_server_name == "app.example.com"', all)
+        .matchedFrames,
+    ).toEqual([5]);
+    expect(evaluateViewerFilter('tls.handshake.type == 1', all).matchedFrames).toEqual([5]);
+    expect(evaluateViewerFilter('http.authorization contains "Basic"', all).matchedFrames).toEqual([
+      5,
+    ]);
+    expect(evaluateViewerFilter('arp.duplicate-address-detected', all).matchedFrames).toEqual([4]);
+    expect(evaluateViewerFilter('arp.duplicate-address-frame', all).matchedFrames).toEqual([4]);
+    expect(evaluateViewerFilter('udp', all).matchedFrames).toEqual([3, 6]);
+    expect(evaluateViewerFilter('udp.dstport == 33434', all).matchedFrames).toEqual([6]);
+  });
 });
